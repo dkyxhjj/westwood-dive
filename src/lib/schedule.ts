@@ -6,11 +6,26 @@ import type { Daily, Prompt } from "./types";
 
 export const PROMPTS_PER_DIVE = 7;
 
-/** The Prompts tab's order: admin position, unset last, ties by id. */
+/** Admin position, unset last, ties by id. Used by the matching check and tests. */
 export function byPosition(a: Prompt, b: Prompt): number {
   const pa = a.position ?? Number.MAX_SAFE_INTEGER;
   const pb = b.position ?? Number.MAX_SAFE_INTEGER;
   return pa - pb || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+}
+
+/** How many published dives each prompt has been in, by prompt id. */
+export function useCounts(dailies: Pick<Daily, "promptIds">[]): Map<string, number> {
+  const uses = new Map<string, number>();
+  for (const d of dailies) for (const id of new Set(d.promptIds)) uses.set(id, (uses.get(id) ?? 0) + 1);
+  return uses;
+}
+
+/** The Prompts tab's order: least used first, then A to Z by text. */
+export function byUse(uses: Map<string, number>) {
+  return (a: Prompt, b: Prompt): number =>
+    (uses.get(a.id) ?? 0) - (uses.get(b.id) ?? 0) ||
+    a.text.localeCompare(b.text, "en", { sensitivity: "base", numeric: true }) ||
+    (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 }
 
 async function syncLastUsed() {

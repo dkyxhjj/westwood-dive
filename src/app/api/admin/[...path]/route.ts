@@ -7,7 +7,7 @@ import { parseImport, slug } from "@/lib/importAnswers";
 import { addAlias, deleteAnswer, getPromptOr404, withEditedAnswer, withNewAnswer, type EditAnswerInput, type NewAnswerInput } from "@/lib/content";
 import { compileMatcher } from "@/lib/matcher";
 import { normalize } from "@/lib/normalize";
-import { byPosition, playerCount, PROMPTS_PER_DIVE, publishNewDive, replaceCurrentDive } from "@/lib/schedule";
+import { byUse, playerCount, PROMPTS_PER_DIVE, publishNewDive, replaceCurrentDive, useCounts } from "@/lib/schedule";
 import { TIERS } from "@/lib/scoring";
 import { ADMIN_COOKIE, adminConfigured, checkAdminPassword, makeAdminSession } from "@/lib/security";
 import { dismissEverywhere, dismissInputs, dismissOneOffs, restoreInputs, reviewItem, reviewQueue, undoDismissal } from "@/lib/review";
@@ -47,11 +47,12 @@ async function GETx(req: Request, ctx: Ctx) {
 
   if (section === "prompts") {
     const prompts = await store.listPrompts();
+    const uses = useCounts(await store.listDailies());
     return json({
       normalMin: MIN_ANSWERS_TO_APPROVE,
       prompts: prompts
-        .sort(byPosition)
-        .map((p) => ({ ...p, answers: activeAnswers(p), minAnswers: minAnswersFor(p), warnings: compileMatcher(p).warnings })),
+        .sort(byUse(uses))
+        .map((p) => ({ ...p, answers: activeAnswers(p), minAnswers: minAnswersFor(p), timesUsed: uses.get(p.id) ?? 0, warnings: compileMatcher(p).warnings })),
     });
   }
 
@@ -90,7 +91,7 @@ async function GETx(req: Request, ctx: Ctx) {
     for (const d of dailies) {
       published.push({ runs: runs[d.date], puzzleNumber: d.puzzleNumber, promptIds: d.promptIds, version: d.version ?? 1, players: await playerCount(d) });
     }
-    const prompts = (await store.listPrompts()).sort(byPosition);
+    const prompts = (await store.listPrompts()).sort(byUse(useCounts(dailies)));
     const recent = dailies.slice(-3);
     const approved = prompts
       .filter((p) => p.status === "approved")

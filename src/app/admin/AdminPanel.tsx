@@ -268,13 +268,12 @@ function CompleteSetBox({ checked, min, onChange }: { checked: boolean; min?: nu
   );
 }
 
-type AdminPrompt = Prompt & { warnings: string[]; minAnswers: number };
+type AdminPrompt = Prompt & { warnings: string[]; minAnswers: number; timesUsed: number };
 
 function Prompts({ onMsg }: { onMsg: (m: string) => void }) {
   const [prompts, setPrompts] = useState<AdminPrompt[] | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const [adding, setAdding] = useState<AdminPrompt | null>(null);
-  const [moving, setMoving] = useState(false);
   const [normalMin, setNormalMin] = useState<number>();
   const load = useCallback(
     () =>
@@ -295,33 +294,19 @@ function Prompts({ onMsg }: { onMsg: (m: string) => void }) {
       onMsg((e as Error).message);
     }
   }
-  async function move(from: number, by: -1 | 1) {
-    const ids = prompts!.map((p) => p.id);
-    [ids[from], ids[from + by]] = [ids[from + by], ids[from]];
-    setMoving(true);
-    await run(() => call("/api/admin/prompts/order", { method: "POST", body: JSON.stringify({ ids }) }));
-    setMoving(false);
-  }
   if (!prompts) return null;
   return (
     <ul className="flex flex-col gap-2">
-      <li className="text-xs text-muted">Dives take approved prompts 7 at a time in this order, then start again from the top. Days already published don&apos;t change.</li>
-      {prompts.map((p, i) => (
+      <li className="text-xs text-muted">Sorted by how many dives each prompt has been in, fewest first, then A to Z.</li>
+      {prompts.map((p) => (
         <li key={p.id} className={card}>
           <div className="flex items-start justify-between gap-2">
-            <div className="flex shrink-0 flex-col gap-1">
-              <button className={btn} aria-label={`Move up: ${p.text}`} disabled={moving || i === 0} onClick={() => move(i, -1)}>
-                ↑
-              </button>
-              <button className={btn} aria-label={`Move down: ${p.text}`} disabled={moving || i === prompts.length - 1} onClick={() => move(i, 1)}>
-                ↓
-              </button>
-            </div>
             <button className="flex-1 text-left" onClick={() => setOpen(open === p.id ? null : p.id)}>
               <p className="font-semibold">{p.text}</p>
               {p.completeSet && <span className="inline-block rounded-full bg-tint/10 px-2 text-xs">Complete set</span>}
               <p className="text-xs text-muted">
                 {p.category} · {p.answers.length} answers · as of {p.asOf}
+                {p.timesUsed === 0 ? " · never used" : ` · used ${p.timesUsed === 1 ? "once" : `${p.timesUsed} times`}`}
                 {p.lastUsedOn ? ` · last used ${p.lastUsedOn}` : ""}
                 {p.answers.some((a) => !a.tier && !a.rankTier) ? ` · ${p.answers.filter((a) => !a.tier && !a.rankTier).length} need a tier` : ""}
               </p>
