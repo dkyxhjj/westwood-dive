@@ -6,7 +6,7 @@ import { AnswerRow } from "./AnswerRow";
 import { ReviewTab } from "./ReviewTab";
 import { ScheduleTab } from "./ScheduleTab";
 import { StatsTab } from "./StatsTab";
-import { ApiError, btn, call, card } from "./shared";
+import { ApiError, btn, call, card, post } from "./shared";
 import { TIERS } from "@/lib/scoring";
 import type { PreviewRow, Problem } from "@/lib/importAnswers";
 import type { Prompt } from "@/lib/types";
@@ -151,7 +151,8 @@ function Reports({ onMsg, onCount }: { onMsg: (m: string) => void; onCount: (n: 
   async function act(id: string, action: string, extra: object = {}) {
     setBusy(true);
     try {
-      await call("/api/admin/reports", { method: "POST", body: JSON.stringify({ id, action, ...extra }) });
+      const notice = await post("/api/admin/reports", { id, action, ...extra });
+      if (notice) onMsg(notice);
     } catch (e) {
       onMsg((e as Error).message);
     }

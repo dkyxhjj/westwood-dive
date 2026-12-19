@@ -87,21 +87,22 @@ export function AnswerRow({ promptId, answer: a, onChanged }: { promptId: string
         {tierSelect(a.tier ?? "", (tier) => run(() => patch({ tier: tier || null })))}
       </div>
       <p className="text-xs text-muted">{a.aliases.map((x) => x.text).join(" · ") || "no aliases"}</p>
-      <div className="mt-1 flex gap-1">
-        <input value={alias} onChange={(e) => setAlias(e.target.value)} placeholder="add alias" className="field min-w-0 flex-1 px-2 py-0.5 text-xs" />
-        <button
-          className={btn}
-          disabled={!alias || busy}
-          onClick={() =>
-            run(
-              () => call(`/api/admin/prompts/${promptId}/aliases`, { method: "POST", body: JSON.stringify({ answerId: a.id, alias }) }),
-              () => setAlias(""),
-            )
-          }
-        >
+      <form
+        className="mt-1 flex gap-1"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!alias || busy) return;
+          void run(
+            () => call(`/api/admin/prompts/${promptId}/aliases`, { method: "POST", body: JSON.stringify({ answerId: a.id, alias }) }),
+            () => setAlias(""),
+          );
+        }}
+      >
+        <input value={alias} onChange={(e) => setAlias(e.target.value)} aria-label={`New alias for ${a.canonical}`} placeholder="add alias" className="field min-w-0 flex-1 px-2 py-0.5 text-xs" />
+        <button className={btn} disabled={!alias || busy}>
           Add
         </button>
-      </div>
+      </form>
       {error && <p className="mt-1 text-xs text-error">{error}</p>}
       {deleting ? (
         <div role="alertdialog" aria-label={`Delete “${a.canonical}”?`} className="mt-2 flex flex-col gap-1.5">

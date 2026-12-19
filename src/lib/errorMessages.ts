@@ -82,6 +82,7 @@ export function errorMessage({ error = "", count, min }: ErrorBody): string {
   }
   if (code === "wrong_dive_size") return `Pick ${count} different prompts.`;
   if (code === "alias_belongs_to") return `That alias already belongs to "${detail}".`;
+  if (code === "alias_adds_nothing") return `That already matches ${detail}.`;
   if (code === "already_matches") return `That already matches the answer "${detail}".`;
   if (code === "not_approved") return `The prompt "${detail}" isn't approved.`;
   return Object.hasOwn(MESSAGES, code) ? MESSAGES[code] : FALLBACK_MESSAGE;

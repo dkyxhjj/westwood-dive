@@ -138,7 +138,7 @@ export interface ReportAction extends NewAnswerInput {
  * Accepting adds to the answer list and closes every open report it settles. Dismissing closes one
  * "alias" report, or every request for the same new answer. Points already scored are never touched.
  */
-export async function resolveReport({ id, action, answerId, keepTyped, ...input }: ReportAction) {
+export async function resolveReport({ id, action, answerId, keepTyped, ...input }: ReportAction): Promise<{ notice?: string } | void> {
   const store = getStore();
   const all = await store.listReports();
   const report = all.find((r) => r.id === id);
@@ -151,10 +151,14 @@ export async function resolveReport({ id, action, answerId, keepTyped, ...input 
 
   let prompt = await getPromptOr404(report.promptId);
   let accepted: string[];
+  let notice: string | undefined;
   if (action === "alias") {
     if (!answerId || !activeAnswers(prompt).some((a) => a.id === answerId)) throw new GameError("answer_not_found", 404);
     const text = wantsNew ? report.suggested : report.typed;
-    prompt = addAlias(prompt, answerId, text);
+    const added = addAlias(prompt, answerId, text);
+    // the report is still settled: the list already does what it asked for
+    if (added.already) notice = `alias_adds_nothing:${added.already}`;
+    prompt = added.prompt;
     accepted = [text];
   } else if (action === "new-answer") {
     if (!TIERS.some((t) => t.name === input.tier)) throw new GameError("bad_tier");
@@ -165,7 +169,7 @@ export async function resolveReport({ id, action, answerId, keepTyped, ...input 
     accepted = [name];
     // so that what the player typed matches too, when it differs from the name
     if (report.typed && !(wantsNew && keepTyped === false)) {
-      prompt = addAlias(prompt, added.id, report.typed);
+      prompt = addAlias(prompt, added.id, report.typed).prompt;
       accepted.push(report.typed);
     }
   } else {
@@ -177,4 +181,5 @@ export async function resolveReport({ id, action, answerId, keepTyped, ...input 
     (sameRequest(r) || (r.typed !== "" && keys.has(normalize(r.typed))) || (typeOf(r) === "new_answer" && keys.has(normalize(r.suggested))));
   await store.savePrompt(prompt);
   await store.setReportStatus(open.filter(settled).map((r) => r.id), "accepted");
+  return { notice };
 }

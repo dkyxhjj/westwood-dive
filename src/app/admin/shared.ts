@@ -19,5 +19,11 @@ export async function call<T>(url: string, init?: RequestInit): Promise<T> {
   return data as T;
 }
 
+/** Posts an admin action; resolves to a sentence to show when it worked but there's something to say. */
+export async function post(url: string, body: object): Promise<string | undefined> {
+  const { notice } = await call<{ notice?: string }>(url, { method: "POST", body: JSON.stringify(body) });
+  return notice && errorMessage({ error: notice });
+}
+
 export const btn = "chunk bg-cream px-3 py-1 text-xs font-semibold disabled:opacity-40";
 export const card = "paper p-4";

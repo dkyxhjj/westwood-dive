@@ -149,7 +149,9 @@ async function POSTx(req: Request, ctx: Ctx) {
     const p = await getPromptOr404(path[1]);
     const b = await body<{ answerId?: string; alias?: string }>(req);
     if (!b.answerId || !b.alias) throw new GameError("bad_body");
-    await store.savePrompt(addAlias(p, b.answerId, b.alias));
+    const { prompt, already } = addAlias(p, b.answerId, b.alias);
+    if (already) throw new GameError(`alias_adds_nothing:${already}`, 409);
+    await store.savePrompt(prompt);
     return json({ ok: true });
   }
 
@@ -164,6 +166,7 @@ async function POSTx(req: Request, ctx: Ctx) {
   // { action: "dismiss", id | ids }, "dismiss-everywhere" { id }, "dismiss-one-offs" { dive },
   // "restore" { ids }, "undo" { key }
   if (path[0] === "review") {
+    let notice: string | undefined;
     const b = await body<EditAnswerInput & { id: string; ids?: unknown; key?: unknown; dive?: unknown; action: string; answerId?: string; keepTyped?: unknown }>(req);
     if (b.action === "dismiss") await dismissInputs(b.ids ?? [(await reviewItem(b.id)).id]);
     else if (b.action === "dismiss-everywhere") await dismissEverywhere(b.id);
@@ -177,21 +180,23 @@ async function POSTx(req: Request, ctx: Ctx) {
         if (!b.answerId) throw new GameError("bad_body");
         // with a name, the answer is renamed in the same save
         const edited = b.name === undefined ? p : await withEditedAnswer(p, b.answerId, b);
-        await store.savePrompt(addAlias(edited, b.answerId, item.example));
+        const { prompt, already } = addAlias(edited, b.answerId, item.example);
+        await store.savePrompt(prompt);
+        // a rename saved something, so only a plain "add alias" has nothing to show for itself
+        if (already && b.name === undefined) notice = `alias_adds_nothing:${already}`;
       } else {
         const added = await withNewAnswer(p, { ...b, name: b.name ?? item.example });
-        await store.savePrompt(b.keepTyped === false ? added.prompt : addAlias(added.prompt, added.id, item.example));
+        await store.savePrompt(b.keepTyped === false ? added.prompt : addAlias(added.prompt, added.id, item.example).prompt);
       }
       // matching inputs leave the queue by themselves; this also covers a typed text not kept
       await store.resolveUnmatched(item.id);
     } else throw new GameError("bad_action");
-    return json({ ok: true });
+    return json({ ok: true, notice });
   }
 
   // POST /api/admin/reports { id, action: "alias" | "new-answer" | "dismiss", answerId?, name?, tier? }
   if (path[0] === "reports") {
-    await resolveReport(await body<ReportAction>(req));
-    return json({ ok: true });
+    return json({ ok: true, ...(await resolveReport(await body<ReportAction>(req))) });
   }
 
   // POST /api/admin/import { text, save?, completeSet? }  (completeSet overrides what the note says)

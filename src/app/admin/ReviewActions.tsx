@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { AnswerDialog } from "./AnswerDialog";
-import { btn, call } from "./shared";
+import { btn, post } from "./shared";
 
 export interface ReviewItem {
   /** The review queue's id for this input. */
@@ -37,8 +37,9 @@ export function ReviewActions({
   const [dialog, setDialog] = useState<"new" | "rename" | null>(null);
   const answer = choices.find((a) => a.id === pick);
   const send = async (body: object) => {
-    await call("/api/admin/review", { method: "POST", body: JSON.stringify({ ...body, id: item.id }) });
+    const notice = await post("/api/admin/review", { ...body, id: item.id });
     await onDone();
+    if (notice) onMsg(notice);
   };
   const act = (body: object) => send(body).catch((e: Error) => onMsg(e.message));
   const prompt = { text: item.promptText, category: item.promptCategory };

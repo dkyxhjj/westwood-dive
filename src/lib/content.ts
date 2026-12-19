@@ -16,17 +16,23 @@ export async function getPromptOr404(id: string): Promise<Prompt> {
   return p;
 }
 
-/** Adds an alias, refusing one that already points at a different answer in this prompt. */
-export function addAlias(p: Prompt, answerId: string, text: string): Prompt {
+/**
+ * Adds an alias, refusing one that already points at a different answer in this prompt. Text the
+ * game already accepts for this answer is still stored (it keeps matching if filler words or
+ * other answers change). Only text already listed adds nothing: then `already` names the answer.
+ */
+export function addAlias(p: Prompt, answerId: string, text: string): { prompt: Prompt; already?: string } {
   const key = normalize(text);
   if (key.length < 2) throw new GameError("alias_too_short");
+  const answer = activeAnswers(p).find((a) => a.id === answerId);
+  if (!answer) throw new GameError("answer_not_found", 404);
   const m = compileMatcher(p);
   const owner = m.exact.get(key);
   if (owner && owner !== answerId) throw new GameError(`alias_belongs_to:${m.canonicalById.get(owner)}`, 409);
-  if (owner === answerId) return p;
+  const added = text.trim();
+  if (added === answer.canonical || answer.aliases.some((a) => a.text === added)) return { prompt: p, already: answer.canonical };
   return {
-    ...p,
-    answers: p.answers.map((a) => (a.id === answerId ? { ...a, aliases: [...a.aliases, { text: text.trim(), kind: aliasKind(text) }] } : a)),
+    prompt: { ...p, answers: p.answers.map((a) => (a.id === answerId ? { ...a, aliases: [...a.aliases, { text: added, kind: aliasKind(added) }] } : a)) },
   };
 }
 
@@ -94,7 +100,7 @@ export async function withNewAnswer(p: Prompt, input: NewAnswerInput): Promise<{
     prompt = { ...prompt, answers: prompt.answers.map((a) => (a.id === added.id ? { ...a, tier } : a)) };
   }
   for (const alias of Array.isArray(input.aliases) ? input.aliases.map(String) : []) {
-    if (alias.trim()) prompt = addAlias(prompt, added.id, alias);
+    if (alias.trim()) prompt = addAlias(prompt, added.id, alias).prompt;
   }
   // the whole list again: nothing may clash that didn't before
   const before = new Set(compileMatcher(p).warnings);
