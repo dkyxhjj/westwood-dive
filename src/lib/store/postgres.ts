@@ -23,8 +23,15 @@ export const SCHEMA = [
   `create table if not exists wd_unmatched (id text primary key, date text not null, prompt_id text not null, normalized text not null, example text not null, count int not null, resolved boolean not null default false)`,
   `create table if not exists wd_reports (id text primary key, run_id text not null, prompt_id text not null, data jsonb not null, unique (run_id, prompt_id))`,
   `create table if not exists wd_ratelimit (key text not null, window_start bigint not null, count int not null, primary key (key, window_start))`,
+  `create table if not exists wd_tallied (run_id text primary key)`,
+  `create table if not exists wd_run_totals (key text primary key, count bigint not null)`,
   `create index if not exists wd_runs_date on wd_runs (date)`,
 ];
+
+/** One statement, so the run is marked and both counters move together or not at all. */
+const TALLY = `with fresh as (insert into wd_tallied (run_id) values ($1) on conflict do nothing returning run_id)
+  insert into wd_run_totals (key, count) select k, 1 from fresh, unnest(array['all', $2::text]) as k
+  on conflict (key) do update set count = wd_run_totals.count + 1`;
 
 export class PgStore implements Store {
   private ready: Promise<void> | null = null;
@@ -49,6 +56,13 @@ export class PgStore implements Store {
     if (n === 0) {
       for (const p of SEED_PROMPTS) {
         await this.query(`insert into wd_prompts (id, data) values ($1, $2::jsonb) on conflict (id) do nothing`, [p.id, JSON.stringify(stampRankTiers(structuredClone(p)))]);
+      }
+    }
+    // a database from before the counter: count what already finished
+    const [{ empty }] = await this.query(`select not exists (select 1 from wd_run_totals) as empty`);
+    if (empty) {
+      for (const r of await this.query(`select id, date from wd_runs where data->>'finishedAt' is not null`)) {
+        await this.query(TALLY, [r.id, r.date]);
       }
     }
   }
@@ -84,6 +98,17 @@ export class PgStore implements Store {
   }
   async deleteDaily(date: string) {
     await this.run(`delete from wd_dailies where date = $1`, [date]);
+  }
+
+  async countFinishedRun(runId: string, date: string) {
+    await this.run(TALLY, [runId, date]);
+  }
+  async getRunTotals(keys: string[]) {
+    const totals = Object.fromEntries(keys.map((k) => [k, 0]));
+    // one placeholder per key: the same SQL works through Neon and PGlite
+    const marks = keys.map((_, i) => `$${i + 1}`).join(", ");
+    for (const row of await this.run(`select key, count from wd_run_totals where key in (${marks})`, keys)) totals[row.key as string] = Number(row.count);
+    return totals;
   }
 
   async getRun(id: string) {
@@ -122,6 +147,13 @@ export class PgStore implements Store {
     return { counts, total };
   }
 
+  async answerScored(promptId: string, answerId: string) {
+    const [row] = await this.run(
+      `select exists (select 1 from wd_submissions where data->>'promptId' = $1 and data->>'answerId' = $2 and (data->>'points')::int > 0) as scored`,
+      [promptId, answerId],
+    );
+    return !!row.scored;
+  }
   async addSubmission(s: Submission) {
     await this.run(`insert into wd_submissions (id, run_id, date, data) values ($1, $2, $3, $4::jsonb) on conflict (id) do nothing`, [s.id, s.runId, s.date, JSON.stringify(s)]);
   }

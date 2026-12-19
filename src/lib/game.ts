@@ -6,7 +6,7 @@ import { hashIp, newId, runToken } from "./security";
 import { shareText } from "./share";
 import { getStore } from "./store";
 import { ANSWER_MS, GRACE_MS, pacificDate, PREVIEW_MS } from "./time";
-import { editionKey, type Prompt, type PromptSlot, type Run, type TierName } from "./types";
+import { activeAnswers, editionKey, type Prompt, type PromptSlot, type Run, type TierName } from "./types";
 
 const MAX_POINTS = TIERS[0].points;
 
@@ -30,6 +30,14 @@ function expireIfLate(slot: PromptSlot, now: number): boolean {
     return true;
   }
   return false;
+}
+
+/**
+ * Adds a run to the finished-run counter once every prompt is resolved, however that happened.
+ * Call after saving the run. Practice runs count too.
+ */
+async function tally(run: Run): Promise<void> {
+  if (run.slots.every((s) => s.status === "answered" || s.status === "timeout")) await getStore().countFinishedRun(run.id, run.date);
 }
 
 export { GameError };
@@ -117,6 +125,7 @@ export async function getRunPrompt(runId: string, index: number, now = Date.now(
     changed = true;
   }
   if (changed) await store.saveRun(run);
+  await tally(run);
   const prompt = await promptOrThrow(slot.promptId);
   return {
     index,
@@ -146,6 +155,7 @@ export async function submitAnswer(runId: string, index: number, rawText: string
   if (now < slot.previewEndsAt! - 250) return { valid: false, reason: "too_early", done: false };
   if (expireIfLate(slot, now)) {
     await store.saveRun(run);
+    await tally(run);
     return { valid: false, reason: "time_up", done: true };
   }
 
@@ -184,6 +194,7 @@ export async function submitAnswer(runId: string, index: number, rawText: string
   run.usedKeys.push(key);
   run.totalScore += s.points;
   await store.saveRun(run);
+  await tally(run);
   await store.addSubmission({
     id: newId(), runId, date: run.date, promptId: prompt.id, rawText: text, answerId: m.answerId,
     matchedBy: m.matchedBy, tier: s.tier, points: s.points, counted: run.counted, submittedAt: now,
@@ -208,6 +219,7 @@ export async function runState(runId: string, now = Date.now()) {
   let changed = false;
   for (const s of run.slots) changed = expireIfLate(s, now) || changed;
   if (changed) await store.saveRun(run);
+  await tally(run);
   const next = run.slots.findIndex((s) => s.status === "pending" || s.status === "open");
   return {
     runId: run.id,
@@ -231,6 +243,7 @@ export async function finishRun(runId: string, now = Date.now()) {
     run.finishedAt = now;
     await store.saveRun(run);
   }
+  await tally(run);
   const prompts = await Promise.all(run.slots.map((s) => promptOrThrow(s.promptId)));
   const slots = await Promise.all(
     run.slots.map(async (s, i) => ({
@@ -256,11 +269,26 @@ export async function finishRun(runId: string, now = Date.now()) {
   };
 }
 
+/**
+ * A player who leaves during the last prompt never sends another request, so its timeout is
+ * recorded here. Runs on a replaced version that never finished stay uncounted.
+ */
+async function closeAbandoned(date: string, version: number, now: number) {
+  for (const run of await getStore().listRuns(date)) {
+    if (run.finishedAt || (run.version ?? 1) !== version) continue;
+    if (!expireIfLate(run.slots[run.slots.length - 1], now)) continue;
+    if (run.slots.some((s) => s.status === "pending" || s.status === "open")) continue;
+    await getStore().saveRun(run);
+    await tally(run);
+  }
+}
+
 /** Nightly job: freezes the day's counts for the reveal. Safe to call more than once. */
-export async function finalizeDay(date: string) {
+export async function finalizeDay(date: string, now = Date.now()) {
   const store = getStore();
   const daily = await store.getDaily(date);
   if (!daily) return { date, finalized: 0 };
+  await closeAbandoned(date, daily.version ?? 1, now);
   const key = editionKey(date, daily.version); // only the newest version
   let finalized = 0;
   for (const id of daily.promptIds) {
@@ -278,7 +306,7 @@ export async function getReveal(date: string, now = Date.now()) {
   if (date >= pacificDate(now)) throw new GameError("not_available_yet", 403);
   const daily = await store.getDaily(date);
   if (!daily) throw new GameError("no_dive_that_day", 404);
-  await finalizeDay(date);
+  await finalizeDay(date, now);
   const prompts = await Promise.all(
     daily.promptIds.map(async (id) => {
       const p = await promptOrThrow(id);
@@ -290,7 +318,7 @@ export async function getReveal(date: string, now = Date.now()) {
         .map(([aid, c]) => ({ answer: byId.get(aid) ?? aid, count: c, percent: total ? Math.round((c / total) * 1000) / 10 : 0 }));
       const top = [...entries].sort((a, b) => b.count - a.count).slice(0, 5);
       const rarest = [...entries].sort((a, b) => a.count - b.count).slice(0, 5);
-      return { text: p.text, category: p.category, players: total, validAnswers: p.answers.length, top, rarest };
+      return { text: p.text, category: p.category, players: total, validAnswers: activeAnswers(p).length, top, rarest };
     }),
   );
   return { date, puzzleNumber: daily.puzzleNumber, version: daily.version ?? 1, prompts };

@@ -16,7 +16,12 @@ export interface Answer {
   tier?: TierName;
   /** Bucket from the prior's rank in the prompt, saved once. Missing when all priors are equal. */
   rankTier?: TierName;
+  /** Deleted after it had scored: no longer matches or lists, but past results still name it. */
+  hidden?: boolean;
 }
+
+/** The answers that still count: everything but the hidden ones. */
+export const activeAnswers = (prompt: { answers: Answer[] }) => prompt.answers.filter((a) => !a.hidden);
 
 export interface Prompt {
   id: string;

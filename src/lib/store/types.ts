@@ -28,6 +28,12 @@ export interface Store {
   /** Marks a counted run for this player today. Returns true only the first time. */
   claimCountedRun(date: string, playerId: string): Promise<boolean>;
 
+  // Finished-run counters, so nothing has to scan the runs
+  /** Adds a finished run to the all-time count and its date's count. Safe to repeat: a run counts once. */
+  countFinishedRun(runId: string, date: string): Promise<void>;
+  /** Keys are "all" or a date; a key with no runs is 0. */
+  getRunTotals(keys: string[]): Promise<Record<string, number>>;
+
   // For counted runs, live counts and finals, `date` is an edition key (see editionKey): store it as text.
 
   // Live counts (Redis in production)
@@ -36,6 +42,8 @@ export interface Store {
 
   // History
   addSubmission(s: Submission): Promise<void>;
+  /** Whether anyone has ever been given points for this answer. */
+  answerScored(promptId: string, answerId: string): Promise<boolean>;
   saveFinal(f: FinalCounts): Promise<void>;
   getFinal(date: string, promptId: string): Promise<FinalCounts | undefined>;
 

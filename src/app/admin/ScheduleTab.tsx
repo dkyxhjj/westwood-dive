@@ -10,6 +10,7 @@ interface Dive {
   locked: { edit: string | null; unpublish: string | null };
   version: number;
   players: number;
+  runs: number;
 }
 
 interface Schedule {
@@ -137,7 +138,9 @@ export function ScheduleTab({ onMsg }: { onMsg: (m: string) => void }) {
             <span className="ml-1.5 text-xs font-normal text-muted">v{d.version}</span>
             {d.date === data.today && <span className="ml-2 rounded-full bg-tint/10 px-2 text-xs">today</span>}
           </p>
-          <span className="text-xs text-muted">{longDate(d.date)}</span>
+          <span className="text-right text-xs text-muted">
+            {longDate(d.date)} · {d.runs.toLocaleString("en-US")} {d.runs === 1 ? "run" : "runs"}
+          </span>
         </div>
         {editing?.date === d.date ? (
           <div className="mt-2 flex flex-col gap-2">

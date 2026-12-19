@@ -88,6 +88,21 @@ describe.each([
     expect(await store.listReports()).toEqual([{ ...report("a"), status: "dismissed" }]);
   });
 
+  it("counts each finished run once, all time and by date", async () => {
+    const store = make();
+    for (const id of ["r1", "r1", "r2"]) await store.countFinishedRun(id, DAY);
+    await store.countFinishedRun("r3", "2026-12-19");
+    expect(await store.getRunTotals(["all", DAY, "2026-12-19", "2026-12-20"])).toEqual({ all: 3, [DAY]: 2, "2026-12-19": 1, "2026-12-20": 0 });
+  });
+
+  it("knows whether an answer has ever scored", async () => {
+    const store = make();
+    const sub = { runId: "r", date: DAY, promptId: "x", rawText: "a", matchedBy: null, tier: null, counted: false, submittedAt: T0 };
+    await store.addSubmission({ ...sub, id: "1", answerId: "a", points: 30 });
+    await store.addSubmission({ ...sub, id: "2", answerId: "b", points: 0 });
+    expect([await store.answerScored("x", "a"), await store.answerScored("x", "b"), await store.answerScored("y", "a")]).toEqual([true, false, false]);
+  });
+
   it("limits requests per window", async () => {
     const store = make();
     const hit = () => store.rateLimit("k", 2, 60_000);

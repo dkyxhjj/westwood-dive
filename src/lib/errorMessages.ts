@@ -21,6 +21,10 @@ const MESSAGES: Record<string, string> = {
   bad_typed: "The typed answer must be text.",
   dive_played: "Locked: someone has already played this dive.",
   later_dive_played: "Can't unpublish: a later dive has been played, and its number would change.",
+  delete_warning: "Players who already got this answer keep their points. Anyone typing it from now on won't match.",
+  answer_collides: "That name or alias clashes with another answer in this prompt.",
+  empty_category: "A prompt needs a category.",
+  wording_seen: "Players already saw the old wording. Change it anyway?",
   dive_replaced: "This dive was replaced. Start the new one.",
   duplicate_prompt_text: "Another prompt already has that name.",
   empty_prompt_text: "A prompt needs a name.",
@@ -73,6 +77,9 @@ export function errorMessage({ error = "", count, min }: ErrorBody): string {
   const detail = rest.join(":");
   if (code === "too_few_answers") {
     return `This prompt has ${count} ${count === 1 ? "answer" : "answers"}. It needs ${min} to be approved.`;
+  }
+  if (code === "drop_below_min") {
+    return `This prompt would drop to ${count} ${count === 1 ? "answer" : "answers"}. Add one first or mark it as a complete set.`;
   }
   if (code === "wrong_dive_size") return `Pick ${count} different prompts.`;
   if (code === "alias_belongs_to") return `That alias already belongs to "${detail}".`;

@@ -1,6 +1,6 @@
 import { damerauLevenshtein } from "./damerau";
 import { GLOBAL_FILLERS, normalize, tokens } from "./normalize";
-import type { Prompt } from "./types";
+import { activeAnswers, type Prompt } from "./types";
 
 /**
  * Server-side answer matcher, following the PRD order:
@@ -55,7 +55,7 @@ export function compileMatcher(prompt: Prompt): CompiledMatcher {
 
   // Pass 1: full normalized keys for every name (canonical + aliases).
   const names: { answerId: string; text: string; words: string[]; abbr: boolean }[] = [];
-  for (const a of prompt.answers) {
+  for (const a of activeAnswers(prompt)) {
     canonicalById.set(a.id, a.canonical);
     for (const n of [{ text: a.canonical, kind: "canonical" as const }, ...a.aliases]) {
       const words = tokens(n.text);
@@ -143,7 +143,7 @@ export function compileMatcher(prompt: Prompt): CompiledMatcher {
 const cache = new Map<string, { sig: string; m: CompiledMatcher }>();
 
 function signature(p: Prompt): string {
-  const s = JSON.stringify([p.fillers, p.answers.map((a) => [a.id, a.canonical, a.aliases])]);
+  const s = JSON.stringify([p.fillers, activeAnswers(p).map((a) => [a.id, a.canonical, a.aliases])]);
   let h = 2166136261;
   for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
   return `${s.length}:${h >>> 0}`;

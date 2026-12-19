@@ -15,12 +15,14 @@ interface Data {
   finals: Record<string, FinalCounts>;
   unmatched: Record<string, UnmatchedInput>;
   reports: Record<string, Report>;
+  tallied: Record<string, true>;
+  totals: Record<string, number>;
 }
 
 function empty(): Data {
   const prompts: Record<string, Prompt> = {};
   for (const p of SEED_PROMPTS) prompts[p.id] = stampRankTiers(structuredClone(p));
-  return { prompts, dailies: {}, runs: {}, played: {}, counts: {}, submissions: [], finals: {}, unmatched: {}, reports: {} };
+  return { prompts, dailies: {}, runs: {}, played: {}, counts: {}, submissions: [], finals: {}, unmatched: {}, reports: {}, tallied: {}, totals: {} };
 }
 
 /** Brings a prompt saved by an earlier version up to date. Hand-set tiers are kept. */
@@ -54,6 +56,8 @@ export class LocalStore implements Store {
         const loaded = JSON.parse(fs.readFileSync(file, "utf8")) as Partial<Data>;
         this.data = { ...empty(), ...loaded, prompts: { ...empty().prompts, ...(loaded.prompts ?? {}) } };
         for (const [id, p] of Object.entries(this.data.prompts)) this.data.prompts[id] = upgrade(p);
+        // a file from before the counter: count what already finished
+        if (!loaded.tallied) for (const r of Object.values(this.data.runs)) if (r.finishedAt) this.tally(r.id, r.date);
         this.persist(); // save the upgraded prompts straight away
       } catch (e) {
         console.error("[store] could not read", file, e);
@@ -110,6 +114,19 @@ export class LocalStore implements Store {
   async listRunDates() {
     return [...new Set(Object.values(this.data.runs).map((r) => r.date))];
   }
+  private tally(runId: string, date: string) {
+    if (this.data.tallied[runId]) return;
+    this.data.tallied[runId] = true;
+    for (const key of ["all", date]) this.data.totals[key] = (this.data.totals[key] ?? 0) + 1;
+    this.persist();
+  }
+  async countFinishedRun(runId: string, date: string) {
+    this.tally(runId, date);
+  }
+  async getRunTotals(keys: string[]) {
+    return Object.fromEntries(keys.map((k) => [k, this.data.totals[k] ?? 0]));
+  }
+
   async getRun(id: string) {
     return this.data.runs[id];
   }
@@ -138,6 +155,9 @@ export class LocalStore implements Store {
     return c ? { counts: { ...c.counts }, total: c.total } : { counts: {}, total: 0 };
   }
 
+  async answerScored(promptId: string, answerId: string) {
+    return this.data.submissions.some((s) => s.promptId === promptId && s.answerId === answerId && s.points > 0);
+  }
   async addSubmission(s: Submission) {
     this.data.submissions.push(s);
     this.persist();

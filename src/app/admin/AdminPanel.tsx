@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { AnswerDialog } from "./AnswerDialog";
+import { AnswerRow } from "./AnswerRow";
 import { ScheduleTab } from "./ScheduleTab";
 import { ApiError, btn, call, card } from "./shared";
 import { TIERS } from "@/lib/scoring";
@@ -15,6 +17,7 @@ export function AdminPanel() {
   const [msg, setMsg] = useState<string | null>(null);
 
   const [reportCount, setReportCount] = useState(0);
+  const [stats, setStats] = useState<{ total: number; today: number } | null>(null);
 
   useEffect(() => {
     call("/api/admin/prompts")
@@ -26,6 +29,9 @@ export function AdminPanel() {
     if (!authed) return;
     call<{ count: number }>("/api/admin/reports")
       .then((r) => setReportCount(r.count))
+      .catch(() => {});
+    call<{ total: number; today: number }>("/api/admin/stats")
+      .then(setStats)
       .catch(() => {});
   }, [authed, tab]);
 
@@ -46,6 +52,16 @@ export function AdminPanel() {
           Sign out
         </button>
       </div>
+      {stats && (
+        <dl className="paper flex justify-around px-4 py-2.5 text-center">
+          {[["Runs all time", stats.total], ["Runs today", stats.today]].map(([label, n]) => (
+            <div key={label}>
+              <dt className="text-xs text-muted">{label}</dt>
+              <dd className="text-lg font-semibold">{Number(n).toLocaleString("en-US")}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
       <nav className="paper flex flex-wrap justify-between !rounded-full py-1.5 pl-1.5 pr-2 text-sm">
         {(["review", "reports", "prompts", "schedule", "import"] as Tab[]).map((t) => (
           <button key={t} onClick={() => setTab(t)} className={`flex-auto whitespace-nowrap px-0.5 py-1.5 capitalize text-navy ${tab === t ? "chunk bg-gold" : "tab"}`}>
@@ -97,14 +113,17 @@ interface ReviewItem {
   date: string;
   promptId: string;
   promptText: string;
+  promptCategory: string;
   normalized: string;
   example: string;
   count: number;
 }
 
 function Review({ onMsg }: { onMsg: (m: string) => void }) {
-  const [data, setData] = useState<{ items: ReviewItem[]; answers: Record<string, { id: string; canonical: string }[]> } | null>(null);
+  const [data, setData] = useState<{ items: ReviewItem[]; answers: Record<string, { id: string; canonical: string; aliases: string[]; tier?: string }[]> } | null>(null);
   const [pick, setPick] = useState<Record<string, string>>({});
+  const [adding, setAdding] = useState<ReviewItem | null>(null);
+  const [renaming, setRenaming] = useState<ReviewItem | null>(null);
   const load = useCallback(() => call<typeof data>("/api/admin/review").then(setData), []);
   useEffect(() => {
     void load();
@@ -142,7 +161,10 @@ function Review({ onMsg }: { onMsg: (m: string) => void }) {
             <button className={btn} disabled={!pick[u.id]} onClick={() => act(u.id, "alias", pick[u.id])}>
               Add alias
             </button>
-            <button className={btn} onClick={() => act(u.id, "new-answer")}>
+            <button className={btn} disabled={!pick[u.id]} onClick={() => setRenaming(u)}>
+              Rename &amp; add alias
+            </button>
+            <button className={btn} onClick={() => setAdding(u)}>
               New answer
             </button>
             <button className={btn} onClick={() => act(u.id, "dismiss")}>
@@ -151,6 +173,40 @@ function Review({ onMsg }: { onMsg: (m: string) => void }) {
           </div>
         </li>
       ))}
+      {adding && (
+        <AnswerDialog
+          prompt={{ text: adding.promptText, category: adding.promptCategory }}
+          name={adding.example}
+          keep={{ field: "keepTyped", label: `Keep “${adding.example}” as an alias`, original: adding.example }}
+          onClose={() => setAdding(null)}
+          onSave={async (fields) => {
+            await call("/api/admin/review", { method: "POST", body: JSON.stringify({ ...fields, id: adding.id, action: "new-answer" }) });
+            await load();
+          }}
+        />
+      )}
+      {renaming &&
+        (() => {
+          const answer = data.answers[renaming.promptId]?.find((a) => a.id === pick[renaming.id]);
+          if (!answer) return null;
+          return (
+            <AnswerDialog
+              title="Rename answer"
+              nameLabel="Answer name"
+              prompt={{ text: renaming.promptText, category: renaming.promptCategory }}
+              name={answer.canonical}
+              aliases={answer.aliases.join(" | ")}
+              tier={answer.tier ?? ""}
+              keep={{ field: "keepOld", label: "Keep the old name as an alias", original: answer.canonical }}
+              note={`“${renaming.example}” will be accepted as this answer.`}
+              onClose={() => setRenaming(null)}
+              onSave={async (fields) => {
+                await call("/api/admin/review", { method: "POST", body: JSON.stringify({ ...fields, id: renaming.id, action: "alias", answerId: answer.id }) });
+                await load();
+              }}
+            />
+          );
+        })()}
     </ul>
   );
 }
@@ -167,13 +223,15 @@ interface ReportRow {
 interface ReportGroup {
   promptId: string;
   promptText: string;
+  promptCategory: string;
   answers: { id: string; canonical: string }[];
   reports: ReportRow[];
 }
 
 function Reports({ onMsg, onCount }: { onMsg: (m: string) => void; onCount: (n: number) => void }) {
   const [groups, setGroups] = useState<ReportGroup[] | null>(null);
-  const [pick, setPick] = useState<Record<string, { answerId?: string; name?: string; tier?: string }>>({});
+  const [pick, setPick] = useState<Record<string, { answerId?: string }>>({});
+  const [adding, setAdding] = useState<{ group: ReportGroup; report: ReportRow } | null>(null);
   const [busy, setBusy] = useState(false);
   const load = useCallback(
     () =>
@@ -231,16 +289,7 @@ function Reports({ onMsg, onCount }: { onMsg: (m: string) => void; onCount: (n: 
                   </button>
                 </div>
                 <div className="flex flex-wrap gap-2">
-                  <input aria-label="New answer name" value={p.name ?? r.suggested} maxLength={80} onChange={(e) => set({ name: e.target.value })} className="field px-2 py-1 text-xs" />
-                  <select aria-label="New answer tier" value={p.tier ?? ""} onChange={(e) => set({ tier: e.target.value })} className="field px-2 py-1 text-xs">
-                    <option value="">Tier…</option>
-                    {TIERS.map((t) => (
-                      <option key={t.name} value={t.name}>
-                        {t.name}
-                      </option>
-                    ))}
-                  </select>
-                  <button className={btn} disabled={busy || !p.tier} onClick={() => act(r.id, "new-answer", { name: p.name ?? r.suggested, tier: p.tier })}>
+                  <button className={btn} disabled={busy} onClick={() => setAdding({ group: g, report: r })}>
                     Add as new answer
                   </button>
                   <button className={btn} disabled={busy} onClick={() => act(r.id, "dismiss")}>
@@ -252,6 +301,19 @@ function Reports({ onMsg, onCount }: { onMsg: (m: string) => void; onCount: (n: 
           })}
         </section>
       ))}
+      {adding && (
+        <AnswerDialog
+          prompt={{ text: adding.group.promptText, category: adding.group.promptCategory }}
+          name={adding.report.suggested}
+          needsTier
+          note={`“${adding.report.typed}” will be accepted too.`}
+          onClose={() => setAdding(null)}
+          onSave={async (fields) => {
+            await call("/api/admin/reports", { method: "POST", body: JSON.stringify({ ...fields, id: adding.report.id, action: "new-answer" }) });
+            await load();
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -273,8 +335,7 @@ type AdminPrompt = Prompt & { warnings: string[]; minAnswers: number };
 function Prompts({ onMsg }: { onMsg: (m: string) => void }) {
   const [prompts, setPrompts] = useState<AdminPrompt[] | null>(null);
   const [open, setOpen] = useState<string | null>(null);
-  const [alias, setAlias] = useState<Record<string, string>>({});
-  const [newAns, setNewAns] = useState("");
+  const [adding, setAdding] = useState<AdminPrompt | null>(null);
   const [moving, setMoving] = useState(false);
   const [normalMin, setNormalMin] = useState<number>();
   const load = useCallback(
@@ -373,69 +434,28 @@ function Prompts({ onMsg }: { onMsg: (m: string) => void }) {
                 />
               </label>
               <p className="text-xs text-muted">Filler words: {p.fillers.join(", ") || "none"}</p>
-              <div className="flex gap-2">
-                <input value={newAns} onChange={(e) => setNewAns(e.target.value)} placeholder="New answer" className="field min-w-0 flex-1 px-3 py-1" />
-                <button
-                  className={btn}
-                  onClick={() =>
-                    run(async () => {
-                      await call(`/api/admin/prompts/${p.id}/aliases`, { method: "POST", body: JSON.stringify({ newAnswer: newAns }) });
-                      setNewAns("");
-                    })
-                  }
-                >
-                  Add answer
-                </button>
-              </div>
+              <button className={`${btn} self-start`} onClick={() => setAdding(p)}>
+                Add answer
+              </button>
               <ul className="flex max-h-96 flex-col gap-4 overflow-y-auto p-1 pr-2">
                 {p.answers.map((a) => (
-                  <li key={a.id} className="paper shrink-0 px-3 py-2">
-                    <div className="flex items-center justify-between gap-2">
-                      <p>
-                        <span className="font-semibold">{a.canonical}</span>
-                      </p>
-                      <select
-                        aria-label={`Rarity tier for ${a.canonical}`}
-                        value={a.tier ?? ""}
-                        onChange={(e) => run(() => call(`/api/admin/prompts/${p.id}/answers/${a.id}`, { method: "PATCH", body: JSON.stringify({ tier: e.target.value || null }) }))}
-                        className="field px-2 py-1 text-xs"
-                      >
-                        <option value="">{a.rankTier ? `default (${a.rankTier})` : "needs a tier"}</option>
-                        {TIERS.map((t) => (
-                          <option key={t.name} value={t.name}>
-                            {t.name}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                    <p className="text-xs text-muted">{a.aliases.map((x) => x.text).join(" · ") || "no aliases"}</p>
-                    <div className="mt-1 flex gap-1">
-                      <input
-                        value={alias[a.id] ?? ""}
-                        onChange={(e) => setAlias({ ...alias, [a.id]: e.target.value })}
-                        placeholder="add alias"
-                        className="field min-w-0 flex-1 px-2 py-0.5 text-xs"
-                      />
-                      <button
-                        className={btn}
-                        disabled={!alias[a.id]}
-                        onClick={() =>
-                          run(async () => {
-                            await call(`/api/admin/prompts/${p.id}/aliases`, { method: "POST", body: JSON.stringify({ answerId: a.id, alias: alias[a.id] }) });
-                            setAlias({ ...alias, [a.id]: "" });
-                          })
-                        }
-                      >
-                        Add
-                      </button>
-                    </div>
-                  </li>
+                  <AnswerRow key={a.id} promptId={p.id} answer={a} onChanged={load} />
                 ))}
               </ul>
             </div>
           )}
         </li>
       ))}
+      {adding && (
+        <AnswerDialog
+          prompt={adding}
+          onClose={() => setAdding(null)}
+          onSave={async (fields) => {
+            await call(`/api/admin/prompts/${adding.id}/answers`, { method: "POST", body: JSON.stringify(fields) });
+            await load();
+          }}
+        />
+      )}
     </ul>
   );
 }

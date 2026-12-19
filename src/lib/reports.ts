@@ -1,11 +1,11 @@
 /** Player reports of answers that should have been accepted. */
-import { addAlias, addAnswer, getPromptOr404 } from "./content";
+import { addAlias, getPromptOr404, withNewAnswer, type NewAnswerInput } from "./content";
 import { GameError, loadRun } from "./game";
 import { normalize } from "./normalize";
 import { TIERS } from "./scoring";
 import { newId } from "./security";
 import { getStore } from "./store";
-import type { Report, Run } from "./types";
+import { activeAnswers, type Report, type Run } from "./types";
 
 const REPORTS_PER_MINUTE = 10;
 export const MAX_ANSWER_LENGTH = 80;
@@ -78,7 +78,8 @@ export async function openReports() {
       return {
         promptId,
         promptText: prompt?.text ?? promptId,
-        answers: (prompt?.answers ?? []).map((a) => ({ id: a.id, canonical: a.canonical })).sort((a, b) => a.canonical.localeCompare(b.canonical)),
+        promptCategory: prompt?.category ?? "",
+        answers: activeAnswers(prompt ?? { answers: [] }).map((a) => ({ id: a.id, canonical: a.canonical })).sort((a, b) => a.canonical.localeCompare(b.canonical)),
         reports: open
           .filter((r) => r.promptId === promptId)
           .map(({ id, puzzleNumber, typed, suggested, note, createdAt, ...r }) => ({
@@ -96,19 +97,17 @@ export async function openReports() {
   return { count: open.length, groups };
 }
 
-export interface ReportAction {
+export interface ReportAction extends NewAnswerInput {
   id?: string;
   action?: string;
   answerId?: string;
-  name?: string;
-  tier?: string;
 }
 
 /**
  * Accepting adds what was typed to the answer list and closes every open report of the same thing.
  * Dismissing closes just the one report. Points already scored are never touched.
  */
-export async function resolveReport({ id, action, answerId, name, tier }: ReportAction) {
+export async function resolveReport({ id, action, answerId, ...input }: ReportAction) {
   const store = getStore();
   const all = await store.listReports();
   const report = all.find((r) => r.id === id);
@@ -118,17 +117,15 @@ export async function resolveReport({ id, action, answerId, name, tier }: Report
 
   let prompt = await getPromptOr404(report.promptId);
   if (action === "alias") {
-    if (!answerId || !prompt.answers.some((a) => a.id === answerId)) throw new GameError("answer_not_found", 404);
+    if (!answerId || !activeAnswers(prompt).some((a) => a.id === answerId)) throw new GameError("answer_not_found", 404);
     prompt = addAlias(prompt, answerId, report.typed);
   } else if (action === "new-answer") {
-    const rarity = TIERS.find((t) => t.name === tier)?.name;
-    if (!rarity) throw new GameError("bad_tier");
-    const canonical = String(name ?? "").trim() || report.suggested;
-    if (canonical.length > MAX_ANSWER_LENGTH) throw new GameError("name_too_long");
-    const added = addAnswer(prompt, canonical);
-    prompt = { ...added.prompt, answers: added.prompt.answers.map((a) => (a.id === added.id ? { ...a, tier: rarity } : a)) };
+    if (!TIERS.some((t) => t.name === input.tier)) throw new GameError("bad_tier");
+    const name = String(input.name ?? "").trim() || report.suggested;
+    if (name.length > MAX_ANSWER_LENGTH) throw new GameError("name_too_long");
+    const added = await withNewAnswer(prompt, { ...input, name });
     // so that what the player typed matches too, when it differs from the name
-    prompt = addAlias(prompt, added.id, report.typed);
+    prompt = addAlias(added.prompt, added.id, report.typed);
   } else {
     throw new GameError("bad_action");
   }

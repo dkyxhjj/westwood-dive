@@ -20,6 +20,7 @@ interface Today {
   lastDive: string | null;
   yesterday: string;
   msToReset: number;
+  runCount: number | null;
 }
 
 const ERRORS: Record<string, string> = {
@@ -214,13 +215,20 @@ export function GameShell() {
             </button>
           </div>
         ) : (
-          <button
-            onClick={() => g.start()}
-            disabled={!today || g.phase === "loading"}
-            className="chunk w-full bg-gold px-6 py-4 text-xl font-medium text-navy disabled:opacity-50"
-          >
-            {g.phase === "loading" ? "Diving…" : "Start today's dive"}
-          </button>
+          <div className="flex w-full flex-col items-center gap-2">
+            <button
+              onClick={() => g.start()}
+              disabled={!today || g.phase === "loading"}
+              className="chunk w-full bg-gold px-6 py-4 text-xl font-medium text-navy disabled:opacity-50"
+            >
+              {g.phase === "loading" ? "Diving…" : "Start today's dive"}
+            </button>
+            {today?.runCount != null && (
+              <p className="text-sm text-muted">
+                {today.runCount.toLocaleString("en-US")} {today.runCount === 1 ? "dive" : "dives"} played
+              </p>
+            )}
+          </div>
         )}
         <Link href="/how-to-play" className="text-sm text-link underline underline-offset-4">
           How to play

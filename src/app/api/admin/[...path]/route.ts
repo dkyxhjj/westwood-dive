@@ -3,7 +3,7 @@ import { MIN_ANSWERS_TO_APPROVE, MIN_COMPLETE_SET_ANSWERS, minAnswersFor } from 
 import { GameError } from "@/lib/game";
 import { handle, json, rateLimit, requireAdmin } from "@/lib/http";
 import { parseImport, slug } from "@/lib/importAnswers";
-import { addAlias, addAnswer, getPromptOr404 } from "@/lib/content";
+import { addAlias, deleteAnswer, getPromptOr404, withEditedAnswer, withNewAnswer, type EditAnswerInput, type NewAnswerInput } from "@/lib/content";
 import { compileMatcher } from "@/lib/matcher";
 import { normalize } from "@/lib/normalize";
 import { autoPublish, byPosition, editDive, lockReasons, planPrompts, playerCount, PROMPTS_PER_DAY, publishDive, replaceToday, unpublishDive } from "@/lib/schedule";
@@ -12,7 +12,7 @@ import { ADMIN_COOKIE, adminConfigured, checkAdminPassword, makeAdminSession } f
 import { openReports, resolveReport, type ReportAction } from "@/lib/reports";
 import { getStore } from "@/lib/store";
 import { addDays, isDateString, pacificDate } from "@/lib/time";
-import type { Answer, Prompt, PromptStatus, TierName } from "@/lib/types";
+import { activeAnswers, type Answer, type Prompt, type PromptStatus } from "@/lib/types";
 
 type Ctx = { params: Promise<{ path: string[] }> };
 
@@ -33,7 +33,7 @@ async function GETx(_req: Request, ctx: Ctx) {
       normalMin: MIN_ANSWERS_TO_APPROVE,
       prompts: prompts
         .sort(byPosition)
-        .map((p) => ({ ...p, minAnswers: minAnswersFor(p), warnings: compileMatcher(p).warnings })),
+        .map((p) => ({ ...p, answers: activeAnswers(p), minAnswers: minAnswersFor(p), warnings: compileMatcher(p).warnings })),
     });
   }
 
@@ -43,20 +43,28 @@ async function GETx(_req: Request, ctx: Ctx) {
       .filter((u) => !u.resolved)
       .sort((a, b) => b.count - a.count || b.date.localeCompare(a.date))
       .slice(0, 200)
-      .map((u) => ({ ...u, promptText: prompts.get(u.promptId)?.text ?? u.promptId }));
-    const answers: Record<string, { id: string; canonical: string }[]> = {};
-    for (const u of items) answers[u.promptId] ??= (prompts.get(u.promptId)?.answers ?? []).map((a) => ({ id: a.id, canonical: a.canonical })).sort((a, b) => a.canonical.localeCompare(b.canonical));
+      .map((u) => ({ ...u, promptText: prompts.get(u.promptId)?.text ?? u.promptId, promptCategory: prompts.get(u.promptId)?.category ?? "" }));
+    const answers: Record<string, { id: string; canonical: string; aliases: string[]; tier?: string }[]> = {};
+    for (const u of items) answers[u.promptId] ??= activeAnswers(prompts.get(u.promptId) ?? { answers: [] }).map((a) => ({ id: a.id, canonical: a.canonical, aliases: a.aliases.map((x) => x.text), tier: a.tier })).sort((a, b) => a.canonical.localeCompare(b.canonical));
     return json({ items, answers });
   }
 
   if (section === "reports") return json(await openReports());
 
+  if (section === "stats") {
+    const today = pacificDate();
+    const totals = await store.getRunTotals(["all", today]);
+    return json({ total: totals.all, today: totals[today] });
+  }
+
   if (section === "schedule") {
     const today = pacificDate();
     // reading the schedule never publishes anything
     const published = [];
-    for (const d of await store.listDailies()) {
-      published.push({ date: d.date, puzzleNumber: d.puzzleNumber, promptIds: d.promptIds, locked: await lockReasons(d.date), version: d.version ?? 1, players: await playerCount(d) });
+    const dailies = await store.listDailies();
+    const runs = await store.getRunTotals(dailies.map((d) => d.date));
+    for (const d of dailies) {
+      published.push({ runs: runs[d.date], date: d.date, puzzleNumber: d.puzzleNumber, promptIds: d.promptIds, locked: await lockReasons(d.date), version: d.version ?? 1, players: await playerCount(d) });
     }
     const prompts = (await store.listPrompts()).sort(byPosition);
     const approved = prompts.filter((p) => p.status === "approved").map((p) => ({ id: p.id, text: p.text }));
@@ -106,32 +114,37 @@ async function POSTx(req: Request, ctx: Ctx) {
     return json({ ok: true });
   }
 
-  // POST /api/admin/prompts/{id}/aliases  { answerId, alias } or { newAnswer }
+  // POST /api/admin/prompts/{id}/aliases  { answerId, alias }
   if (path[0] === "prompts" && path[2] === "aliases") {
     const p = await getPromptOr404(path[1]);
-    const b = await body<{ answerId?: string; alias?: string; newAnswer?: string }>(req);
-    if (b.newAnswer) {
-      const r = addAnswer(p, b.newAnswer);
-      await store.savePrompt(r.prompt);
-      return json({ ok: true, answerId: r.id });
-    }
+    const b = await body<{ answerId?: string; alias?: string }>(req);
     if (!b.answerId || !b.alias) throw new GameError("bad_body");
     await store.savePrompt(addAlias(p, b.answerId, b.alias));
     return json({ ok: true });
   }
 
+  // POST /api/admin/prompts/{id}/answers  NewAnswerInput
+  if (path[0] === "prompts" && path[2] === "answers" && path.length === 3) {
+    const added = await withNewAnswer(await getPromptOr404(path[1]), await body<NewAnswerInput>(req));
+    await store.savePrompt(added.prompt);
+    return json({ ok: true, answerId: added.id });
+  }
+
   // POST /api/admin/review { id, action: "alias" | "new-answer" | "dismiss", answerId? }
   if (path[0] === "review") {
-    const b = await body<{ id: string; action: string; answerId?: string }>(req);
+    const b = await body<EditAnswerInput & { id: string; action: string; answerId?: string; keepTyped?: unknown }>(req);
     const item = (await store.listUnmatched()).find((u) => u.id === b.id);
     if (!item) throw new GameError("not_found", 404);
     if (b.action === "alias" || b.action === "new-answer") {
       const p = await getPromptOr404(item.promptId);
       if (b.action === "alias") {
         if (!b.answerId) throw new GameError("bad_body");
-        await store.savePrompt(addAlias(p, b.answerId, item.example));
+        // with a name, the answer is renamed in the same save
+        const edited = b.name === undefined ? p : await withEditedAnswer(p, b.answerId, b);
+        await store.savePrompt(addAlias(edited, b.answerId, item.example));
       } else {
-        await store.savePrompt(addAnswer(p, item.example).prompt);
+        const added = await withNewAnswer(p, { ...b, name: b.name ?? item.example });
+        await store.savePrompt(b.keepTyped === false ? added.prompt : addAlias(added.prompt, added.id, item.example));
       }
     }
     await store.resolveUnmatched(item.id);
@@ -172,16 +185,10 @@ async function PATCHx(req: Request, ctx: Ctx) {
   const path = (await ctx.params).path;
   await requireAdmin();
   const store = getStore();
-  // PATCH /api/admin/prompts/{id}/answers/{answerId} { tier }  (null clears it)
+  // PATCH /api/admin/prompts/{id}/answers/{answerId} EditAnswerInput  ({ tier: null } clears it)
   if (path[0] === "prompts" && path[2] === "answers" && path.length === 4) {
     const p = await getPromptOr404(path[1]);
-    if (!p.answers.some((a) => a.id === path[3])) throw new GameError("answer_not_found", 404);
-    const { tier } = await body<{ tier?: unknown }>(req);
-    if (tier !== null && !TIERS.some((t) => t.name === tier)) throw new GameError("bad_tier");
-    await store.savePrompt({
-      ...p,
-      answers: p.answers.map((a) => (a.id === path[3] ? { ...a, tier: (tier ?? undefined) as TierName | undefined } : a)),
-    });
+    await store.savePrompt(await withEditedAnswer(p, path[3], await body<EditAnswerInput>(req)));
     return json({ ok: true });
   }
   // PATCH /api/admin/prompts/{id} { status?, completeSet?, sourceNote?, text?, asOf?, fillers? }
@@ -193,8 +200,8 @@ async function PATCHx(req: Request, ctx: Ctx) {
     // Approving, or unticking "complete set" on an approved prompt, must leave it within the rule.
     const next = { status: b.status ?? p.status, completeSet: b.completeSet ?? p.completeSet };
     const min = minAnswersFor(next);
-    if (next.status === "approved" && (b.status === "approved" || b.completeSet === false) && p.answers.length < min) {
-      throw new GameError("too_few_answers", 400, { count: p.answers.length, min });
+    if (next.status === "approved" && (b.status === "approved" || b.completeSet === false) && activeAnswers(p).length < min) {
+      throw new GameError("too_few_answers", 400, { count: activeAnswers(p).length, min });
     }
     if (b.asOf && !isDateString(b.asOf)) throw new GameError("bad_date");
     let text: string | undefined;
@@ -235,9 +242,14 @@ async function PUTx(req: Request, ctx: Ctx) {
   throw new GameError("not_found", 404);
 }
 
-async function DELETEx(_req: Request, ctx: Ctx) {
+async function DELETEx(req: Request, ctx: Ctx) {
   const path = (await ctx.params).path;
   await requireAdmin();
+  // DELETE /api/admin/prompts/{id}/answers/{answerId}?confirmed=1
+  if (path[0] === "prompts" && path[2] === "answers" && path.length === 4) {
+    const confirmed = new URL(req.url).searchParams.get("confirmed") === "1";
+    return json({ ok: true, ...(await deleteAnswer(await getPromptOr404(path[1]), path[3], confirmed)) });
+  }
   // DELETE /api/admin/schedule/{date}  unpublishes a dive nobody has played
   if (path[0] === "schedule" && path.length === 2 && isDateString(path[1])) {
     await unpublishDive(path[1]);
