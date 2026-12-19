@@ -36,6 +36,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <main className="flex-1 pb-10 pt-5">{children}</main>
           <footer className="sheet mb-4 px-5 py-4 text-center text-sm text-muted">
             A fan-made game. Not affiliated with, sponsored or endorsed by UCLA or the Regents of the University of California.
+            <p className="mt-2">
+              <Link href="/contact" className="font-semibold underline underline-offset-4">
+                Contact
+              </Link>
+            </p>
             {process.env.CAMPUS_CREDIT && <p className="mt-2">Photo: {process.env.CAMPUS_CREDIT}</p>}
           </footer>
         </div>

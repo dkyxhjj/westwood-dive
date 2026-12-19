@@ -35,6 +35,9 @@ export default function HowToPlay() {
         </tbody>
       </table>
       <p className="text-sm text-muted">How many other players gave an answer doesn&apos;t change its points. One dive a day counts; replays are practice. A new dive starts at midnight Pacific.</p>
+      <Link href="/contact" className="text-center text-sm text-link underline underline-offset-4">
+        Contact
+      </Link>
       <Link href="/" className="chunk bg-gold px-6 py-3.5 text-center text-lg font-medium text-navy">
         Back to today&apos;s dive
       </Link>

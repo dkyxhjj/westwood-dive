@@ -1,7 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { DraftDive } from "./DraftDive";
 import { btn, call, card } from "./shared";
+import { loadDraft, saveDraft, tidy, type BankPrompt, type Slots as DraftSlots } from "@/lib/diveDraft";
 
 interface Dive {
   date: string;
@@ -18,7 +20,7 @@ interface Schedule {
   tomorrow: string;
   published: Dive[];
   next: string[];
-  approved: { id: string; text: string }[];
+  approved: BankPrompt[];
   names: Record<string, string>;
   perDay: number;
   autoPublish: boolean;
@@ -31,7 +33,7 @@ const LOCK_TEXT: Record<string, string> = {
 
 const longDate = (date: string) => new Date(`${date}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", timeZone: "UTC" });
 
-/** One row per slot: pick a prompt (picking one already used swaps the two) or move it. */
+/** For editing a published dive. One row per slot: pick a prompt (picking one already used swaps the two) or move it. */
 function Slots({ ids, data, onChange }: { ids: string[]; data: Schedule; onChange: (ids: string[]) => void }) {
   const swap = (a: number, b: number) => {
     const next = [...ids];
@@ -87,7 +89,7 @@ function Confirm({ question, yes, onYes, onNo, busy }: { question: string; yes: 
 
 export function ScheduleTab({ onMsg }: { onMsg: (m: string) => void }) {
   const [data, setData] = useState<Schedule | null>(null);
-  const [draft, setDraft] = useState<string[] | null>(null); // null: the prefilled next dive
+  const [draft, setDraft] = useState<DraftSlots | null>(null); // null: not changed since the page loaded
   const [later, setLater] = useState("");
   const [publishing, setPublishing] = useState<string | null>(null); // date awaiting confirmation
   const [editing, setEditing] = useState<{ date: string; ids: string[] } | null>(null);
@@ -99,7 +101,15 @@ export function ScheduleTab({ onMsg }: { onMsg: (m: string) => void }) {
   }, [load]);
   if (!data) return null;
 
-  const ids = draft ?? data.next;
+  // picks so far, else what was saved last time; blank unless auto publish suggests a dive
+  const slots = tidy(draft ?? loadDraft(localStorage) ?? data.next, data.perDay, data.approved.map((p) => p.id));
+  const ids = slots.filter((id): id is string => id !== null);
+  const left = data.perDay - ids.length;
+  const change = (next: DraftSlots) => {
+    setDraft(next);
+    saveDraft(localStorage, next);
+    setPublishing(null); // the question on screen was about the old picks
+  };
   const date = later || data.tomorrow;
   const taken = (d: string) => data.published.some((x) => x.date === d);
   const todays = data.published.find((x) => x.date === data.today);
@@ -190,7 +200,7 @@ export function ScheduleTab({ onMsg }: { onMsg: (m: string) => void }) {
 
   const current = data.published.filter((d) => d.date >= data.today);
   const past = data.published.filter((d) => d.date < data.today).reverse();
-  const ready = ids.length > 0 && ids.every((id) => data.approved.some((a) => a.id === id));
+  const ready = left === 0;
 
   return (
     <div className="flex flex-col gap-2">
@@ -215,11 +225,17 @@ export function ScheduleTab({ onMsg }: { onMsg: (m: string) => void }) {
 
       <h2 className="label mt-4 text-muted">Next dive (draft)</h2>
       <div className={`${card} flex flex-col gap-3`}>
-        {ids.length === 0 ? (
+        {data.approved.length === 0 ? (
           <p className="text-sm text-muted">Approve a prompt to start a dive.</p>
         ) : (
           <>
-            <Slots ids={ids} data={data} onChange={setDraft} />
+            <DraftDive slots={slots} bank={data.approved} onChange={change} />
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-xs text-muted">{left > 0 ? `${left} ${left === 1 ? "slot" : "slots"} left to fill before you can publish.` : "All slots filled."}</p>
+              <button className={`${btn} shrink-0 whitespace-nowrap`} disabled={ids.length === 0} onClick={() => change(slots.map(() => null))}>
+                Clear all
+              </button>
+            </div>
             {publishing ? (
               <Confirm
                 question={replacing ? replaceQuestion() : `Publish Dive #${numberFor(publishing)} for ${longDate(publishing)}?`}
@@ -230,6 +246,7 @@ export function ScheduleTab({ onMsg }: { onMsg: (m: string) => void }) {
                   run(
                     () => put({ date: publishing, promptIds: ids, replace: replacing }),
                     () => {
+                      saveDraft(localStorage, []);
                       setDraft(null);
                       setLater("");
                       setPublishing(null);

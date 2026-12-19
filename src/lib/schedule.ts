@@ -88,10 +88,10 @@ export async function lockReasons(date: string): Promise<{ edit: string | null; 
 
 async function checkPrompts(promptIds: unknown): Promise<string[]> {
   const approved = await approvedPrompts();
-  const size = Math.min(PROMPTS_PER_DAY, approved.length);
-  if (size === 0) throw new GameError("no_approved_prompts");
-  if (!Array.isArray(promptIds) || promptIds.length !== size || new Set(promptIds).size !== size) {
-    throw new GameError("wrong_dive_size", 400, { count: size });
+  if (approved.length === 0) throw new GameError("no_approved_prompts");
+  // picked by hand, a dive is always full
+  if (!Array.isArray(promptIds) || promptIds.length !== PROMPTS_PER_DAY || new Set(promptIds).size !== PROMPTS_PER_DAY) {
+    throw new GameError("wrong_dive_size", 400, { count: PROMPTS_PER_DAY });
   }
   for (const id of promptIds) {
     if (!approved.some((p) => p.id === id)) throw new GameError(`not_approved:${id}`);

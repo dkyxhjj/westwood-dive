@@ -67,12 +67,24 @@ async function GETx(_req: Request, ctx: Ctx) {
       published.push({ runs: runs[d.date], date: d.date, puzzleNumber: d.puzzleNumber, promptIds: d.promptIds, locked: await lockReasons(d.date), version: d.version ?? 1, players: await playerCount(d) });
     }
     const prompts = (await store.listPrompts()).sort(byPosition);
-    const approved = prompts.filter((p) => p.status === "approved").map((p) => ({ id: p.id, text: p.text }));
+    const recent = dailies.slice(-3);
+    const approved = prompts
+      .filter((p) => p.status === "approved")
+      .map((p) => ({
+        id: p.id,
+        text: p.text,
+        category: p.category,
+        answers: activeAnswers(p).length,
+        completeSet: !!p.completeSet,
+        lastDive: dailies.filter((d) => d.promptIds.includes(p.id)).at(-1)?.puzzleNumber ?? null,
+        recent: recent.some((d) => d.promptIds.includes(p.id)),
+      }));
     return json({
       today,
       tomorrow: addDays(today, 1),
       published,
-      next: await planPrompts((published.at(-1)?.puzzleNumber ?? 0) + 1),
+      // only auto publish fills the draft in; by hand it starts blank
+      next: autoPublish() ? await planPrompts((published.at(-1)?.puzzleNumber ?? 0) + 1) : [],
       approved,
       names: Object.fromEntries(prompts.map((p) => [p.id, p.text])),
       perDay: PROMPTS_PER_DAY,
