@@ -36,9 +36,9 @@ export function TierPreview() {
       </div>
 
       {playing.name === "Not accepted" ? (
-        <NotAccepted key={playing.run} text={answer} />
+        <NotAccepted key={playing.run} />
       ) : (
-        <div className="relative h-60">
+        <div className="relative h-72">
           <TierGraphic key={playing.run} timeout={!tier} tier={tier?.name} answer={answer} points={tier?.points} />
         </div>
       )}

@@ -172,39 +172,39 @@
 }
 
 /*
- * The finished-for-today screen has its own blues. Set on the root, so the page, header and
- * footer around it follow while it's on screen.
+ * The pool style: title page, a dive, and the finished screen. Set on the root when a `.pool`
+ * screen is up, so the page, header and footer around it follow.
  */
 @layer components {
-  :root:has(.done-home) {
+  :root:has(.pool) {
     --color-blue: #2f5f9a;
     --color-navy: #0f1f3a;
     --color-cream: #dceeff;
     --color-gold: #f7d046;
   }
-  :root:has(.done-home) :is(.paper, .chunk, .sheet) {
+  :root:has(.pool) :is(.paper, .field, .chunk, .sheet) {
     --color-fg: #0f1f3a;
     --color-heading: #0f1f3a;
     --color-tint: #0f1f3a;
     --color-muted: #3a5578;
   }
-  :root:has(.done-home) :is(.sheet, .stat-tile) {
+  :root:has(.pool) :is(.sheet, .stat-tile) {
     background-color: #e8f4ff;
   }
   /* a navy focus ring is too faint on the deeper blue; on the light cards it stays navy */
-  :root:has(.done-home) :focus-visible {
+  :root:has(.pool) :focus-visible {
     outline-color: #fff8e7;
   }
-  :root:has(.done-home) :is(.paper, .sheet) :focus-visible {
+  :root:has(.pool) :is(.paper, .sheet) :focus-visible {
     outline-color: var(--color-navy);
   }
-  .done-home :is(.score-card, .stat-tile) {
+  .pool :is(.pool-card, .stat-tile) {
     box-shadow: 3px 3px 0 var(--color-navy);
   }
-  .done-home .score-card {
+  .pool .pool-card {
     background-image: linear-gradient(to bottom, #eaf5ff, #bfe0ff);
   }
-  .done-home .streak-tile {
+  .pool .streak-tile {
     background-color: #ffe6da;
   }
   .result-square {
@@ -212,6 +212,17 @@
     border-radius: 6px;
     box-shadow: 0 3px 4px rgb(15 31 58 / 0.3);
   }
+}
+
+/* The title page sits in the middle of a tall screen, with the footer right under it.
+   Outside the layers, so it wins over the layout's own utilities. */
+:root:has(.title-home) main {
+  flex: none;
+  margin-top: auto;
+  padding-bottom: 1rem;
+}
+:root:has(.title-home) footer {
+  margin-bottom: auto;
 }
 
 /* The only animation: a wrong answer shakes, as How to Play says. */
@@ -224,7 +235,13 @@
 }
 .shake { animation: shake 0.35s ease-in-out; }
 
+/* the countdown's last five seconds */
+@keyframes ring-pulse {
+  50% { scale: 1.06; }
+}
+.ring-pulse { animation: ring-pulse 1s ease-in-out infinite; }
+
 @media (prefers-reduced-motion: reduce) {
-  .shake { animation: none !important; }
+  .shake, .ring-pulse { animation: none !important; }
   .chunk, .tab { transition: none; }
 }

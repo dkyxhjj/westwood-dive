@@ -1,0 +1,43 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+import { ringColor } from "@/components/CountdownRing";
+import { TierGraphic } from "@/components/tiers/TierGraphic";
+import { TitleScreen } from "@/components/TitleScreen";
+import { categoryLabel } from "@/lib/categoryLabel";
+import { TIERS } from "@/lib/scoring";
+
+const title = (props: Partial<Parameters<typeof TitleScreen>[0]>) =>
+  renderToStaticMarkup(createElement(TitleScreen, { dive: 3, streak: 0, played: 86, onStart: () => {}, ...props })).replace(/<!-- -->/g, "");
+
+describe("title page", () => {
+  it("shows the dive, how it works, every tier's points and both chips", () => {
+    const html = title({});
+    for (const text of ["Dive #3", "Read the prompt", "Answer in 25 seconds", "Rarer = more points", "Finish to keep your streak", "86 dives played", "Start the dive"]) expect(html).toContain(text);
+    for (const t of TIERS) expect(html).toContain(`>${t.name}</span>`);
+  });
+
+  it("shows a streak when there is one, and no count when it is hidden", () => {
+    const html = title({ streak: 3, played: null });
+    expect(html).toContain("3-dive streak");
+    expect(html).not.toContain("dives played");
+  });
+});
+
+describe("a dive", () => {
+  it("reads category slugs as words", () => {
+    expect(["home-country", "ucla-ge-course", "socal-city", "Athletics"].map(categoryLabel)).toEqual(["Home country", "UCLA GE course", "SoCal city", "Athletics"]);
+  });
+
+  it("turns the ring amber at 10 seconds and coral at 5", () => {
+    expect([11, 10, 6, 5].map(ringColor)).toEqual(["#0f1f3a", "#c27803", "#c27803", "#ff8a5b"]);
+  });
+
+  it("puts the answer, tier and points on every result card", () => {
+    for (const t of TIERS) {
+      const html = renderToStaticMarkup(createElement(TierGraphic, { tier: t.name, answer: "Northwestern", points: t.points }));
+      for (const text of ["Northwestern", `>${t.name}</p>`, `--tg-to:${t.points}`]) expect(html).toContain(text);
+    }
+    expect(renderToStaticMarkup(createElement(TierGraphic, { timeout: true }))).toContain("Out of air");
+  });
+});

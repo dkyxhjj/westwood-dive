@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { DiveTab, Icon, Wave, WAVE_PATH } from "./pool";
 import { useEffect, useState } from "react";
 import { TIERS, tierByName } from "@/lib/scoring";
 import type { FinishSummary, Streak } from "@/store/game";
@@ -30,15 +31,6 @@ export function tierLine(slots: FinishSummary["slots"]): string {
     .join(" · ");
 }
 
-/** Small line drawings above the stat labels. Decoration only: the label says what each is. */
-function Icon({ children, className = "" }: { children: React.ReactNode; className?: string }) {
-  return (
-    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden>
-      {children}
-    </svg>
-  );
-}
-
 const flame = (
   <Icon className="text-[#ff8a5b]">
     <path fill="currentColor" d="M13 2c0 4 6 6 6 12a7 7 0 0 1-14 0c0-2.500 1-4.500 2.500-6 0 2 1 3 2 3.500C9 8 10 4 13 2Z" />
@@ -51,11 +43,7 @@ const goggles = (
     <path d="M11 11h2M2 11 1 9M22 11l1-2" />
   </Icon>
 );
-const wave = (
-  <Icon>
-    <path d="M2 9q2.500-3 5 0t5 0 5 0 5 0M2 16q2.500-3 5 0t5 0 5 0 5 0" />
-  </Icon>
-);
+const wave = <Icon>{WAVE_PATH}</Icon>;
 
 function Tile({ icon, label, value, under, className = "" }: { icon: React.ReactNode; label: string; value: string; under?: string; className?: string }) {
   return (
@@ -141,13 +129,11 @@ export function DoneView({
 }) {
   const [shown, setShown] = useState<number | null>(null);
   return (
-    <div className="done-home -mt-4 -mb-6 flex flex-col items-center gap-3 text-center">
+    <div className="pool -mt-4 -mb-6 flex flex-col items-center gap-3 text-center">
       <div className="relative mt-3 w-full">
-        <p className="label absolute -top-3 left-4 z-10 rounded-md border-2 border-navy bg-gold px-2.5 text-navy">Dive #{played.puzzleNumber}</p>
-        <section className="paper score-card relative w-full overflow-hidden px-3 pb-8 pt-5">
-          <svg className="pointer-events-none absolute inset-x-0 bottom-0 h-8 w-full" viewBox="0 0 400 32" preserveAspectRatio="none" aria-hidden>
-            <path fill="#9cccf5" fillOpacity="0.5" d="M0 14Q50 0 100 14T200 14T300 14T400 14V32H0Z" />
-          </svg>
+        <DiveTab dive={played.puzzleNumber} />
+        <section className="paper pool-card relative w-full overflow-hidden px-3 pb-8 pt-5">
+          <Wave />
           <div className="relative flex flex-col items-center gap-2">
             <p className="font-display font-medium tabular-nums">
               <span className="text-[3.5rem] leading-none">{played.totalScore}</span> <span className="text-xl text-muted">/ {played.maxScore}</span>

@@ -1,15 +1,17 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { liveStreak, readStreak, resultKey, useGame, type FinishSummary, type Streak } from "@/store/game";
-import { CountdownRing } from "./CountdownRing";
+import { categoryLabel } from "@/lib/categoryLabel";
+import { CountdownRing, useMsLeft } from "./CountdownRing";
 import { DepthGauge } from "./DepthGauge";
 import { DoneHome, type PublicStats } from "./DoneHome";
 import { NoDive } from "./NoDive";
 import { QuitDialog } from "./QuitDialog";
+import { Wave } from "./pool";
 import { ResultsSummary } from "./ResultsSummary";
 import { RevealPanel } from "./RevealPanel";
+import { TitleScreen } from "./TitleScreen";
 import { announce } from "./tiers/announce";
 import { NotAccepted } from "./tiers/NotAccepted";
 import { TierGraphic } from "./tiers/TierGraphic";
@@ -29,6 +31,51 @@ const ERRORS: Record<string, string> = {
   dive_replaced: "This dive was replaced. Start the new one.",
   run_not_found: "That run expired. Start a new one.",
 };
+
+/** The one input, kept for the whole run so the phone keyboard stays up. */
+function AnswerInput({ inputRef, value, onChange, open, preview, previewEndsAt, serverNow }: {
+  inputRef: React.RefObject<HTMLInputElement | null>;
+  value: string;
+  onChange: (v: string) => void;
+  open: boolean;
+  preview: boolean;
+  previewEndsAt: number;
+  serverNow: () => number;
+}) {
+  const secs = Math.ceil(useMsLeft(previewEndsAt, serverNow) / 1000);
+  return (
+    <div className="relative">
+      <input
+        ref={inputRef}
+        autoFocus
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        readOnly={!open}
+        placeholder={open ? "Type your answer" : preview ? `Starts in ${secs}…` : ""}
+        autoComplete="off"
+        autoCorrect="off"
+        autoCapitalize="off"
+        spellCheck={false}
+        enterKeyHint="send"
+        maxLength={80}
+        aria-label="Your answer"
+        className={`field w-full !rounded-full py-4 pl-5 pr-16 text-lg font-semibold placeholder:text-muted ${open ? "" : "text-muted"}`}
+      />
+      {/* pressing it must not take focus from the input, or the phone keyboard closes */}
+      <button
+        type="submit"
+        aria-label="Submit answer"
+        disabled={!open}
+        onMouseDown={(e) => e.preventDefault()}
+        className="absolute right-2 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border-2 border-navy bg-gold disabled:opacity-40"
+      >
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0f1f3a" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+          <path d="M4 12h15M13 5l7 7-7 7" />
+        </svg>
+      </button>
+    </div>
+  );
+}
 
 export function GameShell() {
   const g = useGame();
@@ -145,9 +192,9 @@ export function GameShell() {
     const p = g.prompt;
     const fb = g.feedback;
     return (
-      <div className="flex flex-col gap-6">
+      <div className="pool -mt-3 flex flex-col gap-4">
         <div className="flex flex-col gap-2">
-          <div className="flex items-center justify-between gap-3 text-sm font-medium tabular-nums text-muted">
+          <div className="flex items-center justify-between gap-3 text-sm font-semibold tabular-nums text-muted">
             <span>
               Prompt {(p?.index ?? 0) + 1} of {g.run.promptCount}
             </span>
@@ -156,8 +203,8 @@ export function GameShell() {
               {g.results.reduce((s, r) => s + (r.points ?? 0), 0)} pts
             </span>
           </div>
-          <div className="flex items-center justify-between">
-            <DepthGauge count={g.run.promptCount} results={g.results} current={p?.index ?? 0} />
+          <div className="flex items-center gap-3">
+            <DepthGauge count={g.run.promptCount} done={g.results.length} current={p?.index ?? 0} />
             <button type="button" onClick={() => setQuitting(true)} className="text-sm text-link underline underline-offset-4">
               Quit
             </button>
@@ -177,20 +224,23 @@ export function GameShell() {
           />
         )}
 
-        <div key={p?.index} className="relative min-h-60 paper main-card p-6">
+        <div key={p?.index} className="paper pool-card relative min-h-72">
+          <div className="absolute inset-0 overflow-hidden rounded-[14px]">
+            <Wave />
+          </div>
           {p && (
-            <>
-              <div className="mb-3 flex items-start justify-between gap-4">
-                <span className="label text-muted">{p.category}</span>
-                {g.phase === "preview" && <CountdownRing start={p.previewEndsAt - 3000} end={p.previewEndsAt} serverNow={g.serverNow} label="ready" />}
+            <div className="relative p-5 pb-9">
+              <div className="mb-3 flex h-22 items-start justify-between gap-4">
+                <span className="rounded-full bg-tint/10 px-3 py-0.5 text-sm font-bold">{categoryLabel(p.category)}</span>
+                {g.phase === "preview" && <CountdownRing preview start={p.previewEndsAt - 3000} end={p.previewEndsAt} serverNow={g.serverNow} />}
                 {g.phase === "answering" && <CountdownRing start={p.previewEndsAt} end={p.deadline} serverNow={g.serverNow} />}
               </div>
-              <h2 className="text-2xl font-medium leading-snug text-heading">{p.text}</h2>
+              <h2 className="text-3xl font-medium leading-snug text-heading">{p.text}</h2>
               <p className="mt-2 text-sm text-muted">
                 {g.phase === "preview" && "Think of the rarest answer you can…"}
                 {g.phase === "answering" && "Rarer correct answers score more."}
               </p>
-            </>
+            </div>
           )}
           {g.phase === "feedback" && fb && (
             <div className="absolute -inset-0.5 z-10">
@@ -202,31 +252,26 @@ export function GameShell() {
           {g.phase === "feedback" && fb ? announce(fb) : ""}
         </p>
 
-        <form onSubmit={onSubmit} ref={formRef}>
-          <input
-            ref={inputRef}
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            readOnly={g.phase !== "answering"}
-            placeholder={g.phase === "answering" ? "Type an answer, press Enter" : g.phase === "preview" ? "Get ready…" : ""}
-            autoComplete="off"
-            autoCorrect="off"
-            autoCapitalize="off"
-            spellCheck={false}
-            enterKeyHint="send"
-            maxLength={80}
-            aria-label="Your answer"
-            className={`field w-full px-4 py-3.5 text-lg font-semibold placeholder:text-muted ${
-              g.phase === "answering" ? "" : "text-muted"
-            }`}
-          />
-        </form>
-        <div className="flex min-h-16 flex-col gap-2">
-          {g.phase === "answering" && g.rejected && <NotAccepted key={g.shake} text={g.rejected} />}
-          {g.phase === "feedback" && g.run.counted && p?.index === g.run.promptCount - 1 && <p className="text-center text-sm font-semibold">Finish to see how you rank today</p>}
-          <p className="text-center text-sm text-error" aria-live="polite">
-            {g.invalidMsg}
-          </p>
+        <div className="flex flex-col gap-2">
+          <form onSubmit={onSubmit} ref={formRef}>
+            <AnswerInput
+              inputRef={inputRef}
+              value={text}
+              onChange={setText}
+              open={g.phase === "answering"}
+              preview={g.phase === "preview"}
+              previewEndsAt={p?.previewEndsAt ?? 0}
+              serverNow={g.serverNow}
+            />
+          </form>
+          <p className="text-center text-sm text-muted">Enter to submit · typos are OK</p>
+          <div className="flex min-h-18 flex-col gap-1">
+            <p className="text-center text-sm font-bold text-error" aria-live="polite">
+              {g.invalidMsg}
+            </p>
+            {g.phase === "answering" && g.rejected && <NotAccepted key={g.shake} />}
+            {g.phase === "feedback" && g.run.counted && p?.index === g.run.promptCount - 1 && <p className="text-center text-sm font-semibold">Finish to see how you rank today</p>}
+          </div>
         </div>
       </div>
     );
@@ -238,37 +283,15 @@ export function GameShell() {
 
   // Home
   return (
-    <div className="flex flex-col gap-8">
-      <section className="flex flex-col items-center gap-5 pt-6 text-center">
-        <p className="label text-muted">{today ? `Dive #${today.puzzleNumber}` : "…"}</p>
-        <h1 className="text-4xl font-medium leading-tight text-heading">
-          Rarest right answer wins.
-        </h1>
-        <p className="max-w-xs text-muted">Name something that fits each prompt in 25 seconds. The rarer the answer, the more it&apos;s worth.</p>
-        {shown && shown.current > 0 && (
-          <p className="rounded-full bg-tint/10 px-3 py-1 text-sm font-semibold">
-            🔥 {shown.current}-dive streak <span className="text-muted">· best {shown.best}</span>
-          </p>
-        )}
-        <div className="flex w-full flex-col items-center gap-2">
-          <button
-            onClick={() => g.start()}
-            disabled={!today || g.phase === "loading"}
-            className="chunk w-full bg-gold px-6 py-4 text-xl font-medium text-navy disabled:opacity-50"
-          >
-            {g.phase === "loading" ? "Diving…" : "Start the dive"}
-          </button>
-          <p className="text-sm font-semibold">Finish the dive to keep your streak</p>
-          {runs?.total != null && (
-            <p className="text-sm text-muted">
-              {runs.total.toLocaleString("en-US")} {runs.total === 1 ? "dive" : "dives"} played
-            </p>
-          )}
-        </div>
-        <Link href="/how-to-play" className="text-sm text-link underline underline-offset-4">
-          How to play
-        </Link>
-      </section>
+    <div className="pool -mt-4 flex flex-col gap-6">
+      <TitleScreen
+        dive={today?.puzzleNumber ?? null}
+        streak={shown?.current ?? 0}
+        played={runs?.total ?? null}
+        loading={g.phase === "loading"}
+        disabled={!today || g.phase === "loading"}
+        onStart={() => g.start()}
+      />
       {today?.previous != null && <RevealPanel dive={today.previous} />}
     </div>
   );

@@ -1,15 +1,19 @@
-import { tierByName, TIMEOUT_EMOJI } from "@/lib/scoring";
-import type { Feedback } from "@/store/game";
-
-/** Progress through the 7 prompts, one marker per prompt, coloured by tier once answered. */
-export function DepthGauge({ count, results, current }: { count: number; results: Feedback[]; current: number }) {
+/** Progress through the 7 prompts: segments fill as you go, with a diver on the current one. */
+export function DepthGauge({ count, done, current }: { count: number; done: number; current: number }) {
   return (
-    <div className="flex items-center gap-1.5" aria-label={`Prompt ${current + 1} of ${count}`}>
-      {Array.from({ length: count }, (_, i) => {
-        const r = results[i];
-        const bg = r ? (r.tier ? tierByName(r.tier).color : "rgb(255 248 231 / 0.6)") : i === current ? "var(--color-cream)" : "rgb(255 248 231 / 0.35)";
-        return <span key={i} title={r?.tier ?? (r ? TIMEOUT_EMOJI : "")} className={`h-2 rounded-full ${i === current && !r ? "w-6" : "w-3"}`} style={{ background: bg }} />;
-      })}
+    <div className="flex flex-1 gap-1 rounded-full border-2 border-navy bg-cream px-2 py-1" role="img" aria-label={`Prompt ${current + 1} of ${count}`}>
+      {Array.from({ length: count }, (_, i) => (
+        <span key={i} className="relative h-2 flex-1 rounded-full" style={{ background: i < done ? "var(--color-navy)" : "#a9c8ea" }}>
+          {i === current && (
+            <svg className="absolute left-1/2 top-1/2 h-5 w-7 -translate-x-1/2 -translate-y-1/2" viewBox="0 0 28 20">
+              <path d="M3 6l5 4-5 4z" fill="#0f1f3a" />
+              <rect x="7" y="6.500" width="13" height="7" rx="3.500" fill="#f7d046" stroke="#0f1f3a" strokeWidth="1.500" />
+              <circle cx="21" cy="10" r="4.500" fill="#fff" stroke="#0f1f3a" strokeWidth="1.500" />
+              <circle cx="27" cy="3" r="1.200" fill="#0f1f3a" />
+            </svg>
+          )}
+        </span>
+      ))}
     </div>
   );
 }

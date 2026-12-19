@@ -1,17 +1,32 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import { tierByName } from "@/lib/scoring";
 import type { TierName } from "@/lib/types";
-import { CommonGraphic, CommonMark } from "./CommonGraphic";
-import { EpicGraphic, EpicMark } from "./EpicGraphic";
-import { LegendaryGraphic, LegendaryMark } from "./LegendaryGraphic";
-import { RareGraphic, RareMark } from "./RareGraphic";
+import { SCENES, TierDot } from "./DepthScene";
 import { TimedOutGraphic, TimedOutMark } from "./TimedOutGraphic";
-import { UncommonGraphic, UncommonMark } from "./UncommonGraphic";
+import "./tiers.css";
 
-const GRAPHICS = { Common: CommonGraphic, Uncommon: UncommonGraphic, Rare: RareGraphic, Epic: EpicGraphic, Legendary: LegendaryGraphic };
-const MARKS = { Common: CommonMark, Uncommon: UncommonMark, Rare: RareMark, Epic: EpicMark, Legendary: LegendaryMark };
+/** The answer, tier and points over that tier's scene. */
+function DiveCard({ tier, answer, points }: { tier: TierName; answer: string; points: number }) {
+  const { name, color } = tierByName(tier);
+  const { water, dark, draw: Draw } = SCENES[name];
+  return (
+    <div className={`tg ${dark ? "tg-dark" : ""}`} style={{ background: `linear-gradient(to bottom, ${water[0]}, ${water[1]})` }}>
+      <svg className="tg-scene" viewBox="0 0 320 240" preserveAspectRatio="xMidYMax slice" aria-hidden>
+        <Draw />
+      </svg>
+      <div className="relative flex w-full flex-col items-center gap-1">
+        <p className={`tg-answer ${answer.length > 28 ? "tg-answer-long" : ""}`}>{answer}</p>
+        <p className="rounded-full border-2 border-[#0f1f3a] px-3 text-sm font-bold text-[#0f1f3a]" style={{ background: color }}>
+          {name}
+        </p>
+        {/* counts up from zero; hidden from screen readers, which get announce() instead */}
+        <p aria-hidden className="tg-points" style={{ "--tg-to": points } as CSSProperties} />
+      </div>
+    </div>
+  );
+}
 
 /**
  * The end-of-prompt graphic, filling its parent. A tap anywhere jumps to the final frame;
@@ -40,13 +55,10 @@ export function TierGraphic({ timeout, tier, answer = "", points = 0 }: { timeou
     if (name === "Legendary" && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) navigator.vibrate?.(60);
   }, [name]);
 
-  const Graphic = name ? GRAPHICS[name] : null;
-  return <div className={`tg-motion h-full w-full ${skip ? "tg-skip" : ""}`}>{Graphic ? <Graphic answer={answer} points={points} /> : <TimedOutGraphic />}</div>;
+  return <div className={`tg-motion h-full w-full ${skip ? "tg-skip" : ""}`}>{name ? <DiveCard tier={name} answer={answer} points={points} /> : <TimedOutGraphic />}</div>;
 }
 
 /** Small version for the results list. */
 export function TierMark({ tier }: { tier: TierName | null | undefined }) {
-  if (!tier) return <TimedOutMark />;
-  const Mark = MARKS[tierByName(tier).name as keyof typeof MARKS];
-  return <Mark />;
+  return tier ? <TierDot tier={tierByName(tier).name} /> : <TimedOutMark />;
 }
