@@ -9,7 +9,9 @@ import { normalize } from "@/lib/normalize";
 import { byPosition, playerCount, PROMPTS_PER_DIVE, publishNewDive, replaceCurrentDive } from "@/lib/schedule";
 import { TIERS } from "@/lib/scoring";
 import { ADMIN_COOKIE, adminConfigured, checkAdminPassword, makeAdminSession } from "@/lib/security";
+import { dismissEverywhere, dismissInputs, dismissOneOffs, restoreInputs, reviewItem, reviewQueue, undoDismissal } from "@/lib/review";
 import { openReports, resolveReport, type ReportAction } from "@/lib/reports";
+import { diveRunPage, diveSummary, exportRuns, playerHistory, promptPicks, runDetail } from "@/lib/stats";
 import { getStore } from "@/lib/store";
 import { isDateString, pacificDate } from "@/lib/time";
 import { activeAnswers, type Answer, type Prompt, type PromptStatus } from "@/lib/types";
@@ -22,8 +24,23 @@ async function body<T>(req: Request): Promise<T> {
   return b;
 }
 
-async function GETx(_req: Request, ctx: Ctx) {
-  const [section] = (await ctx.params).path;
+/** Streamed, so a big export isn't held to a response size limit. */
+function csv({ filename, lines }: Awaited<ReturnType<typeof exportRuns>>): Response {
+  const encoder = new TextEncoder();
+  const stream = new ReadableStream({
+    async pull(controller) {
+      const { value, done } = await lines.next();
+      if (done) controller.close();
+      else controller.enqueue(encoder.encode(value));
+    },
+  });
+  return new Response(stream, {
+    headers: { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="${filename}"`, "Cache-Control": "no-store" },
+  });
+}
+
+async function GETx(req: Request, ctx: Ctx) {
+  const [section, view] = (await ctx.params).path;
   await requireAdmin();
   const store = getStore();
 
@@ -37,20 +54,27 @@ async function GETx(_req: Request, ctx: Ctx) {
     });
   }
 
+  // GET /api/admin/review?dive=N&view=open|filtered|archived|dismissed&all=1
   if (section === "review") {
-    const prompts = new Map((await store.listPrompts()).map((p) => [p.id, p]));
-    const numbers = new Map((await store.listDailies()).map((d) => [d.date, d.puzzleNumber]));
-    const items = (await store.listUnmatched())
-      .filter((u) => !u.resolved)
-      .sort((a, b) => b.count - a.count || b.date.localeCompare(a.date))
-      .slice(0, 200)
-      .map((u) => ({ ...u, puzzleNumber: numbers.get(u.date), promptText: prompts.get(u.promptId)?.text ?? u.promptId, promptCategory: prompts.get(u.promptId)?.category ?? "" }));
-    const answers: Record<string, { id: string; canonical: string; aliases: string[]; tier?: string }[]> = {};
-    for (const u of items) answers[u.promptId] ??= activeAnswers(prompts.get(u.promptId) ?? { answers: [] }).map((a) => ({ id: a.id, canonical: a.canonical, aliases: a.aliases.map((x) => x.text), tier: a.tier })).sort((a, b) => a.canonical.localeCompare(b.canonical));
-    return json({ items, answers });
+    const query = new URL(req.url).searchParams;
+    return json(await reviewQueue({ dive: query.get("dive"), view: query.get("view"), all: query.get("all") === "1" }));
   }
 
   if (section === "reports") return json(await openReports());
+
+  // GET /api/admin/stats/{summary|answers|runs|run|player|export}  (dive is a number; default current)
+  if (section === "stats" && view) {
+    const query = new URL(req.url).searchParams;
+    const dive = query.get("dive");
+    const filter = { dive, countedOnly: query.get("counted") === "1", search: query.get("player") ?? "" };
+    if (view === "summary") return json(await diveSummary(dive));
+    if (view === "answers") return json(await promptPicks(dive, query.get("prompt")));
+    if (view === "runs") return json(await diveRunPage(filter, Number(query.get("page") ?? 1)));
+    if (view === "run") return json(await runDetail(query.get("id")));
+    if (view === "player") return json(await playerHistory(query.get("run")));
+    if (view === "export") return csv(await exportRuns(filter));
+    throw new GameError("not_found", 404);
+  }
 
   if (section === "stats") {
     const id = (await currentDive())?.date;
@@ -136,12 +160,18 @@ async function POSTx(req: Request, ctx: Ctx) {
     return json({ ok: true, answerId: added.id });
   }
 
-  // POST /api/admin/review { id, action: "alias" | "new-answer" | "dismiss", answerId? }
+  // POST /api/admin/review { action: "alias" | "new-answer", id, answerId? }, or to clear inputs away:
+  // { action: "dismiss", id | ids }, "dismiss-everywhere" { id }, "dismiss-one-offs" { dive },
+  // "restore" { ids }, "undo" { key }
   if (path[0] === "review") {
-    const b = await body<EditAnswerInput & { id: string; action: string; answerId?: string; keepTyped?: unknown }>(req);
-    const item = (await store.listUnmatched()).find((u) => u.id === b.id);
-    if (!item) throw new GameError("not_found", 404);
-    if (b.action === "alias" || b.action === "new-answer") {
+    const b = await body<EditAnswerInput & { id: string; ids?: unknown; key?: unknown; dive?: unknown; action: string; answerId?: string; keepTyped?: unknown }>(req);
+    if (b.action === "dismiss") await dismissInputs(b.ids ?? [(await reviewItem(b.id)).id]);
+    else if (b.action === "dismiss-everywhere") await dismissEverywhere(b.id);
+    else if (b.action === "dismiss-one-offs") return json({ ok: true, ...(await dismissOneOffs(b.dive)) });
+    else if (b.action === "restore") await restoreInputs(b.ids);
+    else if (b.action === "undo") await undoDismissal(b.key);
+    else if (b.action === "alias" || b.action === "new-answer") {
+      const item = await reviewItem(b.id);
       const p = await getPromptOr404(item.promptId);
       if (b.action === "alias") {
         if (!b.answerId) throw new GameError("bad_body");
@@ -152,8 +182,9 @@ async function POSTx(req: Request, ctx: Ctx) {
         const added = await withNewAnswer(p, { ...b, name: b.name ?? item.example });
         await store.savePrompt(b.keepTyped === false ? added.prompt : addAlias(added.prompt, added.id, item.example));
       }
-    }
-    await store.resolveUnmatched(item.id);
+      // matching inputs leave the queue by themselves; this also covers a typed text not kept
+      await store.resolveUnmatched(item.id);
+    } else throw new GameError("bad_action");
     return json({ ok: true });
   }
 

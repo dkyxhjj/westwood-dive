@@ -114,6 +114,16 @@ export interface UnmatchedInput {
   resolved: boolean;
 }
 
+/** A decision about a review queue input. Dismissals are keyed "prompt:input", restores by item. */
+export interface ReviewMark {
+  id: string;
+  kind: "dismissed" | "restored";
+  /** Null: dismissed on every prompt. */
+  promptId: string | null;
+  example: string;
+  at: number;
+}
+
 export interface FinalCounts {
   date: string;
   promptId: string;

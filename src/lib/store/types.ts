@@ -1,4 +1,42 @@
-import type { Daily, FinalCounts, Prompt, Report, ReportStatus, Run, Submission, UnmatchedInput } from "../types";
+import type { SlotOutcome } from "../runState";
+import type { Daily, FinalCounts, Prompt, Report, ReportStatus, ReviewMark, Run, Submission, TierName, UnmatchedInput } from "../types";
+
+export interface RejectedInput {
+  date: string;
+  promptId: string;
+  runId: string;
+  playerId: string;
+  text: string;
+  at: number;
+}
+
+/** Runs of one dive version that share these facts, and how many there are. */
+export interface RunGroup {
+  counted: boolean;
+  done: boolean;
+  /** Recently enough on the clock that an unfinished run may still be going. */
+  active: boolean;
+  score: number;
+  runs: number;
+}
+
+/** Counted runs' prompts that turned out the same way. */
+export interface SlotGroup {
+  promptId: string;
+  outcome: SlotOutcome;
+  answerId: string | null;
+  tier: TierName | null;
+  runs: number;
+  points: number;
+}
+
+export interface RunPage {
+  countedOnly: boolean;
+  /** The start of a player tag (see playerTag); "" for everyone. */
+  tag: string;
+  limit: number;
+  offset: number;
+}
 
 /**
  * Storage interface. The MVP ships a local implementation (memory + JSON file).
@@ -38,6 +76,17 @@ export interface Store {
   /** How many counted runs of this dive version have finished, and their scores added up. */
   scoreStats(date: string, version: number): Promise<{ count: number; total: number }>;
 
+  // Admin statistics. `date` is the dive's id; versions are told apart by the runs.
+  diveRunGroups(date: string, version: number, now: number): Promise<{ groups: RunGroup[]; players: number }>;
+  diveSlotGroups(date: string, version: number, now: number): Promise<SlotGroup[]>;
+  /** Runs of every version, newest first, and how many match in all. */
+  pageRuns(date: string, page: RunPage): Promise<{ runs: Run[]; total: number }>;
+  listPlayerRuns(playerId: string): Promise<Run[]>;
+  /** What these runs typed, oldest first. */
+  runSubmissions(runIds: string[]): Promise<Submission[]>;
+  /** Every input turned down on this prompt in a counted run. */
+  rejectedInputs(date: string, version: number, promptId: string): Promise<{ runId: string; text: string }[]>;
+
   // Live counts (Redis in production)
   incrementCount(date: string, promptId: string, answerId: string): Promise<{ count: number; total: number }>;
   getCounts(date: string, promptId: string): Promise<{ counts: Record<string, number>; total: number }>;
@@ -53,6 +102,13 @@ export interface Store {
   logUnmatched(date: string, promptId: string, normalized: string, example: string): Promise<void>;
   listUnmatched(): Promise<UnmatchedInput[]>;
   resolveUnmatched(id: string): Promise<void>;
+  unresolveUnmatched(id: string): Promise<void>;
+  /** Every input turned down, with who typed it. */
+  listRejected(): Promise<RejectedInput[]>;
+  listReviewMarks(): Promise<ReviewMark[]>;
+  /** Adds, or replaces the mark with the same id. */
+  saveReviewMarks(marks: ReviewMark[]): Promise<void>;
+  deleteReviewMark(id: string): Promise<void>;
 
   // Player reports of missed answers
   /** Returns false, saving nothing, if this run already reported this prompt. */

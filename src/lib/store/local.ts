@@ -1,9 +1,11 @@
 import fs from "node:fs";
 import path from "node:path";
 import { SEED_PROMPTS } from "@/content/prompts";
+import { isActive, isDone, slotOutcome } from "../runState";
 import { stampRankTiers } from "../scoring";
-import type { Answer, Daily, FinalCounts, Prompt, Report, ReportStatus, Run, Submission, UnmatchedInput } from "../types";
-import type { Store } from "./types";
+import { playerTag } from "../security";
+import type { Answer, Daily, FinalCounts, Prompt, Report, ReportStatus, ReviewMark, Run, Submission, UnmatchedInput } from "../types";
+import type { RunGroup, RunPage, SlotGroup, Store } from "./types";
 
 interface Data {
   prompts: Record<string, Prompt>;
@@ -17,12 +19,13 @@ interface Data {
   reports: Record<string, Report>;
   tallied: Record<string, true>;
   totals: Record<string, number>;
+  marks: Record<string, ReviewMark>;
 }
 
 function empty(): Data {
   const prompts: Record<string, Prompt> = {};
   for (const p of SEED_PROMPTS) prompts[p.id] = stampRankTiers(structuredClone(p));
-  return { prompts, dailies: {}, runs: {}, played: {}, counts: {}, submissions: [], finals: {}, unmatched: {}, reports: {}, tallied: {}, totals: {} };
+  return { prompts, dailies: {}, runs: {}, played: {}, counts: {}, submissions: [], finals: {}, unmatched: {}, reports: {}, tallied: {}, totals: {}, marks: {} };
 }
 
 /** Brings a prompt saved by an earlier version up to date. Hand-set tiers are kept. */
@@ -133,6 +136,49 @@ export class LocalStore implements Store {
     const runs = Object.values(this.data.runs).filter((r) => r.date === date && (r.version ?? 1) === version && r.counted && r.finishedAt);
     return { count: runs.length, total: runs.reduce((sum, r) => sum + r.totalScore, 0) };
   }
+  private version(date: string, version: number) {
+    return Object.values(this.data.runs).filter((r) => r.date === date && (r.version ?? 1) === version);
+  }
+  async diveRunGroups(date: string, version: number, now: number) {
+    const runs = this.version(date, version);
+    const groups = new Map<string, RunGroup>();
+    for (const r of runs) {
+      const g = { counted: r.counted, done: isDone(r, now), active: isActive(r, now), score: r.totalScore };
+      const key = JSON.stringify(g);
+      groups.set(key, { ...g, runs: (groups.get(key)?.runs ?? 0) + 1 });
+    }
+    return { groups: [...groups.values()], players: new Set(runs.map((r) => r.playerId)).size };
+  }
+  async diveSlotGroups(date: string, version: number, now: number) {
+    const groups = new Map<string, SlotGroup>();
+    for (const r of this.version(date, version)) {
+      if (!r.counted) continue;
+      for (const s of r.slots) {
+        const g = { promptId: s.promptId, outcome: slotOutcome(s, now), answerId: s.answerId ?? null, tier: s.tier ?? null };
+        const key = JSON.stringify(g);
+        const was = groups.get(key);
+        groups.set(key, { ...g, runs: (was?.runs ?? 0) + 1, points: (was?.points ?? 0) + (s.points ?? 0) });
+      }
+    }
+    return [...groups.values()];
+  }
+  async pageRuns(date: string, { countedOnly, tag, limit, offset }: RunPage) {
+    const runs = Object.values(this.data.runs)
+      .filter((r) => r.date === date && (!countedOnly || r.counted) && (!tag || playerTag(r.playerId).startsWith(tag)))
+      .sort((a, b) => b.startedAt - a.startedAt || (a.id < b.id ? 1 : -1));
+    return { runs: runs.slice(offset, offset + limit), total: runs.length };
+  }
+  async listPlayerRuns(playerId: string) {
+    return Object.values(this.data.runs).filter((r) => r.playerId === playerId);
+  }
+  async runSubmissions(runIds: string[]) {
+    const wanted = new Set(runIds);
+    return this.data.submissions.filter((s) => wanted.has(s.runId)).sort((a, b) => a.submittedAt - b.submittedAt);
+  }
+  async rejectedInputs(date: string, version: number, promptId: string) {
+    const counted = new Set(this.version(date, version).filter((r) => r.counted).map((r) => r.id));
+    return this.data.submissions.filter((s) => s.promptId === promptId && s.answerId === null && counted.has(s.runId)).map((s) => ({ runId: s.runId, text: s.rawText }));
+  }
   async claimCountedRun(date: string, playerId: string) {
     const k = `${date}:${playerId}`;
     if (this.data.played[k]) return false;
@@ -181,6 +227,29 @@ export class LocalStore implements Store {
   async resolveUnmatched(id: string) {
     const u = this.data.unmatched[id];
     if (u) u.resolved = true;
+    this.persist();
+  }
+
+  async unresolveUnmatched(id: string) {
+    const u = this.data.unmatched[id];
+    if (u) u.resolved = false;
+    this.persist();
+  }
+  async listRejected() {
+    return this.data.submissions.flatMap((s) => {
+      const run = this.data.runs[s.runId];
+      return s.answerId === null && run ? [{ date: s.date, promptId: s.promptId, runId: s.runId, playerId: run.playerId, text: s.rawText, at: s.submittedAt }] : [];
+    });
+  }
+  async listReviewMarks() {
+    return Object.values(this.data.marks);
+  }
+  async saveReviewMarks(marks: ReviewMark[]) {
+    for (const m of marks) this.data.marks[m.id] = m;
+    this.persist();
+  }
+  async deleteReviewMark(id: string) {
+    delete this.data.marks[id];
     this.persist();
   }
 

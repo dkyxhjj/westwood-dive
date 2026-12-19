@@ -3,13 +3,15 @@
 import { useCallback, useEffect, useState } from "react";
 import { AnswerDialog } from "./AnswerDialog";
 import { AnswerRow } from "./AnswerRow";
+import { ReviewTab } from "./ReviewTab";
 import { ScheduleTab } from "./ScheduleTab";
+import { StatsTab } from "./StatsTab";
 import { ApiError, btn, call, card } from "./shared";
 import { TIERS } from "@/lib/scoring";
 import type { PreviewRow, Problem } from "@/lib/importAnswers";
 import type { Prompt } from "@/lib/types";
 
-type Tab = "review" | "reports" | "prompts" | "schedule" | "import";
+type Tab = "review" | "reports" | "stats" | "prompts" | "schedule" | "import";
 
 export function AdminPanel() {
   const [authed, setAuthed] = useState<boolean | null>(null);
@@ -63,7 +65,7 @@ export function AdminPanel() {
         </dl>
       )}
       <nav className="paper flex flex-wrap justify-between !rounded-full py-1.5 pl-1.5 pr-2 text-sm">
-        {(["review", "reports", "prompts", "schedule", "import"] as Tab[]).map((t) => (
+        {(["review", "reports", "stats", "prompts", "schedule", "import"] as Tab[]).map((t) => (
           <button key={t} onClick={() => setTab(t)} className={`flex-auto whitespace-nowrap px-0.5 py-1.5 capitalize text-navy ${tab === t ? "chunk bg-gold" : "tab"}`}>
             {t}
             {t === "reports" && reportCount > 0 ? ` (${reportCount})` : ""}
@@ -75,8 +77,9 @@ export function AdminPanel() {
           {msg}
         </p>
       )}
-      {tab === "review" && <Review onMsg={setMsg} />}
+      {tab === "review" && <ReviewTab onMsg={setMsg} />}
       {tab === "reports" && <Reports onMsg={setMsg} onCount={setReportCount} />}
+      {tab === "stats" && <StatsTab onMsg={setMsg} />}
       {tab === "prompts" && <Prompts onMsg={setMsg} />}
       {tab === "schedule" && <ScheduleTab onMsg={setMsg} />}
       {tab === "import" && <Import onMsg={setMsg} />}
@@ -105,110 +108,6 @@ function Login({ onDone }: { onDone: () => void }) {
       <button className="chunk bg-gold px-4 py-2.5 font-medium text-navy">Sign in</button>
       {err && <p className="text-sm text-error">{err}</p>}
     </form>
-  );
-}
-
-interface ReviewItem {
-  id: string;
-  date: string;
-  puzzleNumber?: number;
-  promptId: string;
-  promptText: string;
-  promptCategory: string;
-  normalized: string;
-  example: string;
-  count: number;
-}
-
-function Review({ onMsg }: { onMsg: (m: string) => void }) {
-  const [data, setData] = useState<{ items: ReviewItem[]; answers: Record<string, { id: string; canonical: string; aliases: string[]; tier?: string }[]> } | null>(null);
-  const [pick, setPick] = useState<Record<string, string>>({});
-  const [adding, setAdding] = useState<ReviewItem | null>(null);
-  const [renaming, setRenaming] = useState<ReviewItem | null>(null);
-  const load = useCallback(() => call<typeof data>("/api/admin/review").then(setData), []);
-  useEffect(() => {
-    void load();
-  }, [load]);
-  async function act(id: string, action: string, answerId?: string) {
-    try {
-      await call("/api/admin/review", { method: "POST", body: JSON.stringify({ id, action, answerId }) });
-      await load();
-    } catch (e) {
-      onMsg((e as Error).message);
-    }
-  }
-  if (!data) return null;
-  if (data.items.length === 0) return <p className="text-muted">Nothing in the review queue. Rejected answers show up here with a count.</p>;
-  return (
-    <ul className="flex flex-col gap-2">
-      {data.items.map((u) => (
-        <li key={u.id} className={card}>
-          <div className="flex items-baseline justify-between gap-2">
-            <p className="font-semibold">&ldquo;{u.example}&rdquo;</p>
-            <span className="text-xs text-muted">
-              ×{u.count} · {u.puzzleNumber ? `Dive #${u.puzzleNumber}` : u.date}
-            </span>
-          </div>
-          <p className="mb-2 text-xs text-muted">{u.promptText}</p>
-          <div className="flex flex-wrap items-center gap-2">
-            <select value={pick[u.id] ?? ""} onChange={(e) => setPick({ ...pick, [u.id]: e.target.value })} className="field max-w-48 px-2 py-1 text-xs">
-              <option value="">Add as alias of…</option>
-              {(data.answers[u.promptId] ?? []).map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.canonical}
-                </option>
-              ))}
-            </select>
-            <button className={btn} disabled={!pick[u.id]} onClick={() => act(u.id, "alias", pick[u.id])}>
-              Add alias
-            </button>
-            <button className={btn} disabled={!pick[u.id]} onClick={() => setRenaming(u)}>
-              Rename &amp; add alias
-            </button>
-            <button className={btn} onClick={() => setAdding(u)}>
-              New answer
-            </button>
-            <button className={btn} onClick={() => act(u.id, "dismiss")}>
-              Dismiss
-            </button>
-          </div>
-        </li>
-      ))}
-      {adding && (
-        <AnswerDialog
-          prompt={{ text: adding.promptText, category: adding.promptCategory }}
-          name={adding.example}
-          keep={{ field: "keepTyped", label: `Keep “${adding.example}” as an alias`, original: adding.example }}
-          onClose={() => setAdding(null)}
-          onSave={async (fields) => {
-            await call("/api/admin/review", { method: "POST", body: JSON.stringify({ ...fields, id: adding.id, action: "new-answer" }) });
-            await load();
-          }}
-        />
-      )}
-      {renaming &&
-        (() => {
-          const answer = data.answers[renaming.promptId]?.find((a) => a.id === pick[renaming.id]);
-          if (!answer) return null;
-          return (
-            <AnswerDialog
-              title="Rename answer"
-              nameLabel="Answer name"
-              prompt={{ text: renaming.promptText, category: renaming.promptCategory }}
-              name={answer.canonical}
-              aliases={answer.aliases.join(" | ")}
-              tier={answer.tier ?? ""}
-              keep={{ field: "keepOld", label: "Keep the old name as an alias", original: answer.canonical }}
-              note={`“${renaming.example}” will be accepted as this answer.`}
-              onClose={() => setRenaming(null)}
-              onSave={async (fields) => {
-                await call("/api/admin/review", { method: "POST", body: JSON.stringify({ ...fields, id: renaming.id, action: "alias", answerId: answer.id }) });
-                await load();
-              }}
-            />
-          );
-        })()}
-    </ul>
   );
 }
 

@@ -2,6 +2,9 @@
 
 import { create } from "zustand";
 import type { TierName } from "@/lib/types";
+import { nextStreak, type Streak } from "@/lib/streak";
+
+export { liveStreak, nextStreak, type Streak } from "@/lib/streak";
 
 export type Phase = "idle" | "loading" | "preview" | "answering" | "feedback" | "done" | "error";
 
@@ -60,22 +63,6 @@ const FEEDBACK_MS = 2_000;
 export const runKey = (date: string) => `wd_run_${date}`; // `date` is the dive's id
 export const resultKey = (date: string) => `wd_result_${date}`;
 const STREAK_KEY = "wd_streak";
-
-/** Consecutive dives played, by number. However far apart they were doesn't matter. */
-export interface Streak {
-  last: number | null;
-  current: number;
-  best: number;
-}
-
-export function nextStreak(s: Streak, dive: number): Streak {
-  if (s.last !== null && s.last >= dive) return s;
-  const current = s.last === dive - 1 ? s.current + 1 : 1;
-  return { last: dive, current, best: Math.max(s.best, current) };
-}
-
-/** What the streak is worth now: nothing once a whole dive has gone by unplayed. */
-export const liveStreak = (s: Streak, currentDive: number) => (s.last !== null && s.last >= currentDive - 1 ? s.current : 0);
 
 export function readStreak(): Streak {
   try {

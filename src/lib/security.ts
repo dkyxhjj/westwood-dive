@@ -26,6 +26,14 @@ export function hashIp(ip: string): string {
   return sign(`ip:${ip}`).slice(0, 16);
 }
 
+/**
+ * The short name admins see for a player, never the cookie itself. MD5 so Postgres can compute it
+ * too; a player id is 128 random bits, so it can't be worked back.
+ */
+export function playerTag(playerId: string): string {
+  return crypto.createHash("md5").update(playerId).digest("hex").slice(0, 6);
+}
+
 export function newId(bytes = 12): string {
   return crypto.randomBytes(bytes).toString("base64url");
 }

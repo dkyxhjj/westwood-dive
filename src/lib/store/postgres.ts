@@ -1,8 +1,10 @@
 import { SEED_PROMPTS } from "@/content/prompts";
+import { IDLE_MS, type SlotOutcome } from "../runState";
 import { stampRankTiers } from "../scoring";
-import type { Daily, FinalCounts, Prompt, Report, ReportStatus, Run, Submission, UnmatchedInput } from "../types";
+import { GRACE_MS } from "../time";
+import type { Daily, FinalCounts, Prompt, Report, ReportStatus, ReviewMark, Run, Submission, TierName, UnmatchedInput } from "../types";
 import { upgrade } from "./local";
-import type { Store } from "./types";
+import type { RunPage, Store } from "./types";
 
 /** One parameterised statement. Neon in production, PGlite in tests. */
 export type Query = (text: string, params?: unknown[]) => Promise<Record<string, unknown>[]>;
@@ -25,9 +27,18 @@ export const SCHEMA = [
   `create table if not exists wd_ratelimit (key text not null, window_start bigint not null, count int not null, primary key (key, window_start))`,
   `create table if not exists wd_tallied (run_id text primary key)`,
   `create table if not exists wd_run_totals (key text primary key, count bigint not null)`,
+  `create table if not exists wd_review_marks (id text primary key, data jsonb not null)`,
   `create index if not exists wd_runs_date on wd_runs (date)`,
   `create index if not exists wd_runs_player on wd_runs ((data->>'playerId'))`,
+  `create index if not exists wd_runs_newest on wd_runs (date, ((data->>'startedAt')::bigint) desc, id desc)`,
+  `create index if not exists wd_submissions_run on wd_submissions (run_id)`,
+  `create index if not exists wd_submissions_prompt on wd_submissions (date, (data->>'promptId'))`,
 ];
+
+/** One dive version's runs ($1 dive, $2 version). */
+const OF_VERSION = `date = $1 and coalesce((data->>'version')::int, 1) = $2`;
+/** The SQL of slotOutcome's "ran out" (runState.ts); $3 is now less the grace period. */
+const EXPIRED = `(s->>'status' = 'timeout' or (s->>'status' = 'open' and (s->>'deadline')::bigint < $3))`;
 
 /** One statement, so the run is marked and both counters move together or not at all. */
 const TALLY = `with fresh as (insert into wd_tallied (run_id) values ($1) on conflict do nothing returning run_id)
@@ -130,6 +141,78 @@ export class PgStore implements Store {
     );
     return { count: Number(row.n), total: Number(row.total) };
   }
+  async diveRunGroups(date: string, version: number, now: number) {
+    const rows = await this.run(
+      `select counted, done, active, score, count(*)::int as runs from (
+         select data->>'counted' = 'true' as counted,
+           (data->>'finishedAt' is not null or not exists (
+             select 1 from jsonb_array_elements(data->'slots') s where s->>'status' <> 'answered' and ${EXPIRED} is not true)) as done,
+           greatest((data->>'startedAt')::bigint, coalesce((select max((s->>'deadline')::bigint) from jsonb_array_elements(data->'slots') s), 0)) >= $4 as active,
+           (data->>'totalScore')::int as score
+         from wd_runs where ${OF_VERSION}
+       ) r group by counted, done, active, score`,
+      [date, version, now - GRACE_MS, now - IDLE_MS],
+    );
+    const [{ players }] = await this.run(`select count(distinct data->>'playerId')::int as players from wd_runs where ${OF_VERSION}`, [date, version]);
+    return {
+      groups: rows.map((r) => ({ counted: !!r.counted, done: !!r.done, active: !!r.active, score: Number(r.score), runs: Number(r.runs) })),
+      players: Number(players),
+    };
+  }
+  async diveSlotGroups(date: string, version: number, now: number) {
+    const rows = await this.run(
+      `select s->>'promptId' as prompt_id,
+         case when s->>'status' = 'answered' then 'answered'
+              when ${EXPIRED} then case when s->>'rejected' is null then 'timeout' else 'miss' end
+              else 'unreached' end as outcome,
+         s->>'answerId' as answer_id, s->>'tier' as tier,
+         count(*)::int as runs, coalesce(sum((s->>'points')::int), 0)::int as points
+       from wd_runs, jsonb_array_elements(data->'slots') s
+       where ${OF_VERSION} and data->>'counted' = 'true'
+       group by 1, 2, 3, 4`,
+      [date, version, now - GRACE_MS],
+    );
+    return rows.map((r) => ({
+      promptId: r.prompt_id as string,
+      outcome: r.outcome as SlotOutcome,
+      answerId: r.answer_id as string | null,
+      tier: r.tier as TierName | null,
+      runs: Number(r.runs),
+      points: Number(r.points),
+    }));
+  }
+  async pageRuns(date: string, { countedOnly, tag, limit, offset }: RunPage) {
+    const params: unknown[] = [date];
+    let where = `date = $1`;
+    if (countedOnly) where += ` and data->>'counted' = 'true'`;
+    if (tag) where += ` and left(md5(data->>'playerId'), 6) like $${params.push(tag)} || '%'`;
+    const [{ n }] = await this.run(`select count(*)::int as n from wd_runs where ${where}`, params);
+    const runs = await this.records<Run>(
+      `select data from wd_runs where ${where} order by (data->>'startedAt')::bigint desc, id desc limit $${params.length + 1} offset $${params.length + 2}`,
+      [...params, limit, offset],
+    );
+    return { runs, total: Number(n) };
+  }
+  async listPlayerRuns(playerId: string) {
+    return this.records<Run>(`select data from wd_runs where data->>'playerId' = $1`, [playerId]);
+  }
+  async runSubmissions(runIds: string[]) {
+    // one JSON parameter, however many runs: the same SQL works through Neon and PGlite
+    return this.records<Submission>(
+      `select data from wd_submissions where run_id in (select jsonb_array_elements_text($1::jsonb)) order by (data->>'submittedAt')::bigint`,
+      [JSON.stringify(runIds)],
+    );
+  }
+  async rejectedInputs(date: string, version: number, promptId: string) {
+    const rows = await this.run(
+      `select s.run_id, s.data->>'rawText' as text from wd_submissions s join wd_runs r on r.id = s.run_id
+       where s.date = $1 and s.data->>'promptId' = $3 and s.data->>'answerId' is null
+         and coalesce((r.data->>'version')::int, 1) = $2 and r.data->>'counted' = 'true'
+       order by (s.data->>'submittedAt')::bigint`,
+      [date, version, promptId],
+    );
+    return rows.map((r) => ({ runId: r.run_id as string, text: r.text as string }));
+  }
   async claimCountedRun(date: string, playerId: string) {
     const rows = await this.run(`insert into wd_played (date, player_id) values ($1, $2) on conflict do nothing returning player_id`, [date, playerId]);
     return rows.length === 1;
@@ -184,6 +267,32 @@ export class PgStore implements Store {
   }
   async resolveUnmatched(id: string) {
     await this.run(`update wd_unmatched set resolved = true where id = $1`, [id]);
+  }
+
+  async unresolveUnmatched(id: string) {
+    await this.run(`update wd_unmatched set resolved = false where id = $1`, [id]);
+  }
+  async listRejected() {
+    const rows = await this.run(
+      `select s.date, s.data->>'promptId' as prompt_id, s.run_id, r.data->>'playerId' as player_id, s.data->>'rawText' as text, (s.data->>'submittedAt')::bigint as at
+       from wd_submissions s join wd_runs r on r.id = s.run_id where s.data->>'answerId' is null`,
+    );
+    return rows.map((r) => ({ date: r.date as string, promptId: r.prompt_id as string, runId: r.run_id as string, playerId: r.player_id as string, text: r.text as string, at: Number(r.at) }));
+  }
+  async listReviewMarks() {
+    return this.records<ReviewMark>(`select data from wd_review_marks`);
+  }
+  async saveReviewMarks(marks: ReviewMark[]) {
+    if (marks.length === 0) return;
+    // one statement, however many: a bulk dismiss shouldn't be hundreds of round trips
+    await this.run(
+      `insert into wd_review_marks (id, data) select m->>'id', m from jsonb_array_elements($1::jsonb) m
+       on conflict (id) do update set data = excluded.data`,
+      [JSON.stringify([...new Map(marks.map((m) => [m.id, m])).values()])],
+    );
+  }
+  async deleteReviewMark(id: string) {
+    await this.run(`delete from wd_review_marks where id = $1`, [id]);
   }
 
   async addReport(r: Report) {
