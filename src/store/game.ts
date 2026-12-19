@@ -109,6 +109,8 @@ interface GameState {
   timeUp: () => void;
   advance: () => Promise<void>;
   reset: () => void;
+  /** The Quit button, once confirmed. */
+  quit: () => Promise<void>;
 }
 
 async function api<T>(url: string, run: RunInfo | null, init?: RequestInit): Promise<T> {
@@ -146,6 +148,19 @@ export const useGame = create<GameState>((set, get) => ({
   serverNow: () => Date.now() + get().clockOffset,
 
   reset: () => set({ phase: "idle", run: null, prompt: null, feedback: null, results: [], summary: null, error: null, invalidMsg: null }),
+
+  quit: async () => {
+    const { run } = get();
+    if (!run) return;
+    try {
+      await api(`/api/run/${run.runId}/quit`, run, { method: "POST" });
+    } catch (e) {
+      set({ invalidMsg: "Couldn't quit. Try again." });
+      if (!replaced(e, run)) return;
+    }
+    localStorage.removeItem(runKey(run.date));
+    get().reset();
+  },
 
   start: async () => {
     set({ phase: "loading", error: null, results: [], summary: null, feedback: null });
@@ -196,6 +211,7 @@ export const useGame = create<GameState>((set, get) => ({
       const t0 = Date.now();
       const p = await api<PromptInfo & { serverNow: number; status: string; result: (Feedback & { status: string }) | null }>(`/api/run/${run.runId}/prompt/${i}`, run);
       const t1 = Date.now();
+      if (get().run?.runId !== run.runId) return; // quit while loading
       const clockOffset = p.serverNow - (t0 + t1) / 2;
       set({ clockOffset, prompt: { index: p.index, text: p.text, category: p.category, previewEndsAt: p.previewEndsAt, deadline: p.deadline } });
       if (p.status === "answered" || p.status === "timeout") {
@@ -208,6 +224,7 @@ export const useGame = create<GameState>((set, get) => ({
       const now = Date.now() + clockOffset;
       set({ phase: now < p.previewEndsAt ? "preview" : "answering" });
     } catch (e) {
+      if (get().run?.runId !== run.runId) return;
       replaced(e, run);
       set({ phase: "error", error: (e as Error).message });
     }
@@ -228,10 +245,11 @@ export const useGame = create<GameState>((set, get) => ({
         run,
         { method: "POST", body: JSON.stringify({ index: prompt.index, text }) },
       );
+      if (get().run?.runId !== run.runId) return;
       if (r.valid) {
         const fb: Feedback = { valid: true, answer: r.answer, tier: r.tier, points: r.points };
         set((s) => ({ phase: "feedback", feedback: fb, results: [...s.results, fb], invalidMsg: null, rejected: null }));
-        setTimeout(() => get().advance(), FEEDBACK_MS);
+        setTimeout(() => get().run?.runId === run.runId && get().advance(), FEEDBACK_MS);
       } else if (r.reason === "time_up") {
         get().timeUp();
       } else {
@@ -249,13 +267,13 @@ export const useGame = create<GameState>((set, get) => ({
   },
 
   timeUp: () => {
-    const { phase, prompt } = get();
+    const { phase, prompt, run } = get();
     if (phase !== "answering" || !prompt) return;
     const fb: Feedback = { valid: false, timeout: true, points: 0 };
     set((s) => ({ phase: "feedback", feedback: fb, results: [...s.results, fb], invalidMsg: null, rejected: null }));
     // The server only releases the next prompt once this one's deadline + grace has passed.
     const wait = Math.max(FEEDBACK_MS, prompt.deadline + GRACE_MS + 300 - get().serverNow());
-    setTimeout(() => get().advance(), wait);
+    setTimeout(() => get().run?.runId === run?.runId && get().advance(), wait);
   },
 
   advance: async () => {
@@ -269,10 +287,9 @@ export const useGame = create<GameState>((set, get) => ({
     set({ phase: "loading" });
     try {
       const summary: FinishSummary = { ...(await api<FinishSummary>(`/api/run/${run.runId}/finish`, run, { method: "POST" })), token: run.token };
-      if (summary.counted || !localStorage.getItem(resultKey(summary.date))) {
-        localStorage.setItem(resultKey(summary.date), JSON.stringify(summary));
-        bumpStreak(summary.puzzleNumber);
-      }
+      if (summary.counted || !localStorage.getItem(resultKey(summary.date))) localStorage.setItem(resultKey(summary.date), JSON.stringify(summary));
+      // only a finished counted run: a practice run after quitting doesn't earn the dive back
+      if (summary.counted) bumpStreak(summary.puzzleNumber);
       set({ summary, phase: "done" });
     } catch (e) {
       if ((e as Error).message === "run_not_complete" && !prompt) {

@@ -60,7 +60,7 @@ describe("dive flow", () => {
     expect(state.nextIndex).toBe(-1);
     const fin = await finishRun(start.runId, now);
     expect(fin.slots[6].tier).toBeNull();
-    expect(fin.share).toMatch(/^Bruin Dive #1 · \d+\/700\n/);
+    expect(fin.share).toMatch(/^Bruin Dive #1 · \d+\/700( · 🏅 Full dive)?\n/);
     expect([...fin.share.split("\n")[1]].length).toBe(7);
 
     // a second run on the same dive does not count

@@ -14,9 +14,14 @@ export interface RejectedInput {
 export interface RunGroup {
   counted: boolean;
   done: boolean;
-  /** Recently enough on the clock that an unfinished run may still be going. */
+  /** The player pressed Quit. */
+  quit: boolean;
+  /** Recently enough seen that an unfinished run may still be going. */
   active: boolean;
   score: number;
+  /** Prompts shown. */
+  reached: number;
+  afterMiss: boolean;
   runs: number;
 }
 
@@ -63,9 +68,12 @@ export interface Store {
   /** Marks a counted run for this player on this dive. Returns true only the first time. */
   claimCountedRun(date: string, playerId: string): Promise<boolean>;
 
-  // Finished-run counters, so nothing has to scan the runs
-  /** Adds a finished run to the all-time count and its date's count. Safe to repeat: a run counts once. */
-  countFinishedRun(runId: string, date: string): Promise<void>;
+  /** Sets an unfinished run's lastSeenAt and nothing else. */
+  touchRun(id: string, at: number): Promise<void>;
+
+  // Run counters, so nothing has to scan the runs
+  /** Adds a run to the all-time count and its date's count. Safe to repeat: a run counts once. */
+  countRun(runId: string, date: string): Promise<void>;
   /** Keys are "all" or a date; a key with no runs is 0. */
   getRunTotals(keys: string[]): Promise<Record<string, number>>;
 
@@ -86,6 +94,9 @@ export interface Store {
   runSubmissions(runIds: string[]): Promise<Submission[]>;
   /** Every input turned down on this prompt in a counted run. */
   rejectedInputs(date: string, version: number, promptId: string): Promise<{ runId: string; text: string }[]>;
+
+  /** Finished counted runs of this dive version, and how many scored under `score`. */
+  scoreRank(date: string, version: number, score: number): Promise<{ count: number; lower: number }>;
 
   // Live counts (Redis in production)
   incrementCount(date: string, promptId: string, answerId: string): Promise<{ count: number; total: number }>;

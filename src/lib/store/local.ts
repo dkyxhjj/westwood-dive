@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { SEED_PROMPTS } from "@/content/prompts";
-import { isActive, isDone, slotOutcome } from "../runState";
+import { afterMiss, isActive, isDone, reached, slotOutcome } from "../runState";
 import { stampRankTiers } from "../scoring";
 import { playerTag } from "../security";
 import type { Answer, Daily, FinalCounts, Prompt, Report, ReportStatus, ReviewMark, Run, Submission, UnmatchedInput } from "../types";
@@ -59,8 +59,8 @@ export class LocalStore implements Store {
         const loaded = JSON.parse(fs.readFileSync(file, "utf8")) as Partial<Data>;
         this.data = { ...empty(), ...loaded, prompts: { ...empty().prompts, ...(loaded.prompts ?? {}) } };
         for (const [id, p] of Object.entries(this.data.prompts)) this.data.prompts[id] = upgrade(p);
-        // a file from before the counter: count what already finished
-        if (!loaded.tallied) for (const r of Object.values(this.data.runs)) if (r.finishedAt) this.tally(r.id, r.date);
+        // runs saved before every run was counted (a run counts once, so this is safe to repeat)
+        for (const r of Object.values(this.data.runs)) this.tally(r.id, r.date);
         this.persist(); // save the upgraded prompts straight away
       } catch (e) {
         console.error("[store] could not read", file, e);
@@ -115,7 +115,7 @@ export class LocalStore implements Store {
     for (const key of ["all", date]) this.data.totals[key] = (this.data.totals[key] ?? 0) + 1;
     this.persist();
   }
-  async countFinishedRun(runId: string, date: string) {
+  async countRun(runId: string, date: string) {
     this.tally(runId, date);
   }
   async getRunTotals(keys: string[]) {
@@ -128,6 +128,15 @@ export class LocalStore implements Store {
   async saveRun(r: Run) {
     this.data.runs[r.id] = r;
     this.persist();
+  }
+  async touchRun(id: string, at: number) {
+    const run = this.data.runs[id];
+    if (run) run.lastSeenAt = at;
+    this.persist();
+  }
+  async scoreRank(date: string, version: number, score: number) {
+    const runs = this.version(date, version).filter((r) => r.counted && r.finishedAt);
+    return { count: runs.length, lower: runs.filter((r) => r.totalScore < score).length };
   }
   async countPlayerRuns(playerId: string) {
     return Object.values(this.data.runs).filter((r) => r.playerId === playerId && r.counted && r.finishedAt).length;
@@ -143,7 +152,15 @@ export class LocalStore implements Store {
     const runs = this.version(date, version);
     const groups = new Map<string, RunGroup>();
     for (const r of runs) {
-      const g = { counted: r.counted, done: isDone(r, now), active: isActive(r, now), score: r.totalScore };
+      const g = {
+        counted: r.counted,
+        done: isDone(r),
+        quit: r.quitAt !== undefined && !r.finishedAt,
+        active: isActive(r, now),
+        score: r.totalScore,
+        reached: reached(r),
+        afterMiss: afterMiss(r),
+      };
       const key = JSON.stringify(g);
       groups.set(key, { ...g, runs: (groups.get(key)?.runs ?? 0) + 1 });
     }
@@ -154,7 +171,7 @@ export class LocalStore implements Store {
     for (const r of this.version(date, version)) {
       if (!r.counted) continue;
       for (const s of r.slots) {
-        const g = { promptId: s.promptId, outcome: slotOutcome(s, now), answerId: s.answerId ?? null, tier: s.tier ?? null };
+        const g = { promptId: s.promptId, outcome: slotOutcome(s, now, r.quitAt !== undefined), answerId: s.answerId ?? null, tier: s.tier ?? null };
         const key = JSON.stringify(g);
         const was = groups.get(key);
         groups.set(key, { ...g, runs: (was?.runs ?? 0) + 1, points: (was?.points ?? 0) + (s.points ?? 0) });

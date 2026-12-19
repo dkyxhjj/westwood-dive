@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { TIERS, TIMEOUT_EMOJI, tierByName } from "@/lib/scoring";
 import type { FinishSummary, Streak } from "@/store/game";
+import { FullDiveBadge } from "./FullDiveBadge";
+import { RankLine, useRank } from "./RankLine";
 
 export interface PublicStats {
   total: number | null;
@@ -44,6 +46,7 @@ export function DoneView({
   streak,
   mine,
   runs,
+  betterThan = null,
   copy,
   onShare,
   onPractice,
@@ -52,6 +55,7 @@ export function DoneView({
   streak: Streak | null;
   mine: MyStats | null;
   runs: PublicStats | null;
+  betterThan?: number | null;
   copy: "idle" | "copied" | "failed";
   onShare: () => void;
   onPractice: () => void;
@@ -77,6 +81,8 @@ export function DoneView({
           })}
         </div>
         <p className="text-sm">{tierLine(played.slots)}</p>
+        <FullDiveBadge slots={played.slots} />
+        <RankLine betterThan={betterThan} />
         {mine?.average != null && <p className="text-sm text-muted">Average on this dive: {format(mine.average)}</p>}
       </section>
 
@@ -115,6 +121,8 @@ export function DoneHome({ played, streak, onPractice }: { played: FinishSummary
   const [runs, setRuns] = useState<PublicStats | null>(null);
   const [copy, setCopy] = useState<"idle" | "copied" | "failed">("idle");
 
+  const betterThan = useRank(played.runId, played.token);
+
   useEffect(() => {
     void getJson<MyStats>("/api/stats/me").then(setMine);
     void getJson<PublicStats>("/api/stats/public").then(setRuns);
@@ -129,5 +137,5 @@ export function DoneHome({ played, streak, onPractice }: { played: FinishSummary
     }
   }
 
-  return <DoneView played={played} streak={streak} mine={mine} runs={runs} copy={copy} onShare={share} onPractice={onPractice} />;
+  return <DoneView played={played} streak={streak} mine={mine} runs={runs} betterThan={betterThan} copy={copy} onShare={share} onPractice={onPractice} />;
 }

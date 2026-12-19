@@ -37,9 +37,11 @@ There is no lint script configured.
 
 **Done screen**: `DoneHome.tsx` shows home once the current dive is finished, from `/api/stats/public` (global counts only, CDN-cached 30s, nulls when hidden) and `/api/stats/me` (your total, this dive's average from 5 counted runs).
 
-**Run counter**: `tally` in `game.ts` calls `Store.countFinishedRun` (idempotent per run) once every prompt is resolved; `finalizeDive` closes runs abandoned on their last prompt. Totals are stored counters (`all` and per dive id), never a scan. `SHOW_RUN_COUNT=false` hides the home page line.
+**Run counter**: `startRun` calls `Store.countRun` (idempotent per run), so quit and abandoned runs are in it and it equals counted plus practice. Totals are stored counters (`all` and per dive id), never a scan. `SHOW_RUN_COUNT=false` hides the home page line.
 
-**Admin stats** (`src/lib/stats.ts`, `/api/admin/stats/*`, `StatsTab.tsx`): admin only. Players appear only as `playerTag` (6 hex of MD5, also computed in SQL); never send a player id, cookie or IP hash. Dive totals are grouped inside the store (`diveRunGroups`, `diveSlotGroups`) so a dive's runs aren't all loaded; `runState.ts` defines finished/quit/miss/timeout and `postgres.ts` repeats those rules in SQL, so change both together.
+**Leaving and finishing**: a run is finished, quit (`quitAt`, the Quit button), abandoned (no request for `IDLE_MS`; `lastSeenAt` is set by `liveRun`) or in progress (`runStatus`). A prompt left open is never turned into a timeout behind the player's back, including the last one. Only a finished counted run bumps the streak (`src/store/game.ts`; `playerHistory` does the same).
+
+**Admin stats** (`src/lib/stats.ts`, `/api/admin/stats/*`, `StatsTab.tsx`): admin only. Players appear only as `playerTag` (6 hex of MD5, also computed in SQL); never send a player id, cookie or IP hash. Dive totals are grouped inside the store (`diveRunGroups`, `diveSlotGroups`) so a dive's runs aren't all loaded; `runState.ts` defines finished/quit/abandoned/miss/timeout and `postgres.ts` repeats those rules in SQL, so change both together.
 
 **Anti-cheat surface**: answer lists and correctness never reach the client; prompts are released one at a time and only once the previous slot is resolved (`getRunPrompt` enforces ordering); the server clock plus a fixed grace period (`GRACE_MS`) decides timeouts, not the client's timer; run tokens are HMAC-signed (`runToken`/`verify` in `security.ts`); one *counted* run per player per day is claimed via `claimCountedRun` (cookie-based anonymous player id + hashed IP) per dive, with later runs on it treated as uncounted practice; per-IP rate limiting goes through `Store.rateLimit`.
 

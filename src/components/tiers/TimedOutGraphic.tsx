@@ -8,12 +8,15 @@ function Hourglass({ size }: { size: number }) {
   );
 }
 
+/** What a missed prompt says, in place of a plain fail. */
+export const ENCOURAGEMENT = "Rare answers are still out there";
+
 export function TimedOutGraphic() {
   return (
     <div className="tg !gap-2" style={{ animation: "tg-fade 0.4s ease-out both" }}>
       <Hourglass size={72} />
-      <p className="text-2xl font-medium">Out of time</p>
-      <p aria-hidden>0 points</p>
+      <p className="px-4 text-center text-2xl font-medium">{ENCOURAGEMENT}</p>
+      <p aria-hidden>Out of time · 0 points</p>
     </div>
   );
 }

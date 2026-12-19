@@ -91,8 +91,8 @@ describe.each([
 
   it("counts each finished run once, all time and by date", async () => {
     const store = make();
-    for (const id of ["r1", "r1", "r2"]) await store.countFinishedRun(id, DAY);
-    await store.countFinishedRun("r3", "2026-12-19");
+    for (const id of ["r1", "r1", "r2"]) await store.countRun(id, DAY);
+    await store.countRun("r3", "2026-12-19");
     expect(await store.getRunTotals(["all", DAY, "2026-12-19", "2026-12-20"])).toEqual({ all: 3, [DAY]: 2, "2026-12-19": 1, "2026-12-20": 0 });
   });
 

@@ -70,7 +70,7 @@ describe("the finished screen", () => {
   });
 
   it("hides the run count when SHOW_RUN_COUNT is false", async () => {
-    await getStore().countFinishedRun("x", DAY);
+    await getStore().countRun("x", DAY);
     expect(await open()).toEqual({ total: 1, dive: 1 });
     vi.stubEnv("SHOW_RUN_COUNT", "false");
     expect(await open()).toEqual({ total: null, dive: null });

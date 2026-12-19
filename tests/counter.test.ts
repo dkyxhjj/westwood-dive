@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GET as publicStats } from "@/app/api/stats/public/route";
 import { GET as adminGet, POST as adminPost } from "@/app/api/admin/[...path]/route";
-import { finalizeDive, finishRun, getRunPrompt, runState, startRun, submitAnswer } from "@/lib/game";
+import { finalizeDive, finishRun, getRunPrompt, quitRun, runState, startRun, submitAnswer } from "@/lib/game";
 import { submitReport } from "@/lib/reports";
 import { publishNewDive, replaceCurrentDive } from "@/lib/schedule";
 import { firstSeven } from "./helpers";
@@ -63,35 +63,15 @@ describe("run counter", () => {
     expect((await get("schedule")).body.published[0].runs).toBe(1);
   });
 
-  it("counts practice runs, and a timeout on the last prompt", async () => {
-    for (const player of ["p1", "p1"]) {
-      const { runId } = await start(player);
-      const last = await timeOut(runId);
-      await submitAnswer(runId, 6, "too late", last); // no finish call
-    }
-    expect(await total()).toBe(2);
-  });
-
-  it("picks up a run abandoned on its last prompt, when the dive is closed", async () => {
-    const { runId } = await start();
-    const now = await timeOut(runId);
-    expect(await total()).toBe(0);
-    await finalizeDive(DAY, now);
-    await finalizeDive(DAY, now);
-    expect(await total()).toBe(1);
-  });
-
-  it("leaves out unfinished runs, including ones on a replaced version", async () => {
-    const early = await start("p1");
-    await timeOut(early.runId, 3);
-    const onLast = await start("p2");
-    const now = await timeOut(onLast.runId);
+  it("counts every run as it starts: practice, quit and abandoned too", async () => {
+    await start("p1"); // left on the start
+    const practice = await start("p1");
+    await timeOut(practice.runId, 3);
+    await quitRun((await start("p2")).runId, T0);
+    expect(await total()).toBe(3);
     await finalizeDive(DAY, T0);
-    expect(await total()).toBe(0);
     await replaceCurrentDive(await firstSeven());
-    await finalizeDive(DAY, now);
-    await expect(finishRun(onLast.runId, now)).rejects.toThrow("dive_replaced");
-    expect(await total()).toBe(0);
+    expect(await total()).toBe(3);
   });
 
   it("is admin-only", async () => {
@@ -102,7 +82,7 @@ describe("run counter", () => {
   it("shows on the home page unless SHOW_RUN_COUNT is false", async () => {
     const home = async () => (await (await publicStats()).json()).total;
     expect(await home()).toBe(0);
-    await getStore().countFinishedRun("x", DAY);
+    await getStore().countRun("x", DAY);
     expect(await home()).toBe(1);
     vi.stubEnv("SHOW_RUN_COUNT", "false");
     expect(await home()).toBeNull();

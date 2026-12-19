@@ -9,6 +9,6 @@ describe("screen reader announcement", () => {
   });
 
   it("says when time ran out", () => {
-    expect(announce({ timeout: true, points: 0 })).toBe("Out of time, 0 points");
+    expect(announce({ timeout: true, points: 0 })).toBe("Out of time, 0 points. Rare answers are still out there");
   });
 });

@@ -99,7 +99,7 @@ describe.each([
     const { scores } = await seed();
     const { body } = await get("stats/summary");
     const average = (scores[0] + scores[1]) / 2;
-    expect(body.tiles).toEqual({ counted: 3, practice: 1, players: 3, average, median: average, highest: Math.max(...scores), quits: 1, allTime: 3 });
+    expect(body.tiles).toEqual({ counted: 3, practice: 1, players: 3, average, median: average, highest: Math.max(...scores), quitButton: 0, abandoned: 1, allTime: 4 });
     expect(body.spread.reduce((a: number, b: number) => a + b)).toBe(2);
     const count = (name: string) => body.tiers.find((t: { name: string }) => t.name === name).count;
     expect([count("Miss"), count("Timed out")]).toEqual([1, 5]);
@@ -129,7 +129,7 @@ describe.each([
     const { one, two, quit } = await seed();
     const { body, text } = await get("stats/runs");
     expect(body.runs.map((r: { id: string }) => r.id)[0]).toBe(quit);
-    expect(body.runs.map((r: { status: string }) => r.status)).toEqual(["quit", "finished", "finished", "finished"]);
+    expect(body.runs.map((r: { status: string }) => r.status)).toEqual(["abandoned", "finished", "finished", "finished"]);
     expect(body.runs[0].player).toBe(playerTag(THREE));
     expect(body.runs[0].player).toMatch(/^[0-9a-f]{6}$/);
     expect(body.runs[0].squares.slice(1)).toEqual(all("⬜").slice(1));

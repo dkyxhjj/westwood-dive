@@ -40,6 +40,15 @@ const OF_VERSION = `date = $1 and coalesce((data->>'version')::int, 1) = $2`;
 /** The SQL of slotOutcome's "ran out" (runState.ts); $3 is now less the grace period. */
 const EXPIRED = `(s->>'status' = 'timeout' or (s->>'status' = 'open' and (s->>'deadline')::bigint < $3))`;
 
+/**
+ * Once per database: adds every run not yet counted (only finished ones used to be). One
+ * statement, so the marker and the counts are saved together or not at all.
+ */
+const COUNT_EVERY_RUN = `with marker as (insert into wd_tallied (run_id) values ('*every-run') on conflict do nothing returning run_id),
+  fresh as (insert into wd_tallied (run_id) select id from wd_runs where exists (select 1 from marker) on conflict do nothing returning run_id)
+  insert into wd_run_totals (key, count) select k, count(*) from fresh join wd_runs r on r.id = fresh.run_id, unnest(array['all', r.date]) as k group by k
+  on conflict (key) do update set count = wd_run_totals.count + excluded.count`;
+
 /** One statement, so the run is marked and both counters move together or not at all. */
 const TALLY = `with fresh as (insert into wd_tallied (run_id) values ($1) on conflict do nothing returning run_id)
   insert into wd_run_totals (key, count) select k, 1 from fresh, unnest(array['all', $2::text]) as k
@@ -70,13 +79,7 @@ export class PgStore implements Store {
         await this.query(`insert into wd_prompts (id, data) values ($1, $2::jsonb) on conflict (id) do nothing`, [p.id, JSON.stringify(stampRankTiers(structuredClone(p)))]);
       }
     }
-    // a database from before the counter: count what already finished
-    const [{ empty }] = await this.query(`select not exists (select 1 from wd_run_totals) as empty`);
-    if (empty) {
-      for (const r of await this.query(`select id, date from wd_runs where data->>'finishedAt' is not null`)) {
-        await this.query(TALLY, [r.id, r.date]);
-      }
-    }
+    await this.query(COUNT_EVERY_RUN);
   }
 
   private async run(text: string, params: unknown[] = []) {
@@ -109,7 +112,7 @@ export class PgStore implements Store {
     return this.records<Daily>(`select data from wd_dailies order by (data->>'puzzleNumber')::int`);
   }
 
-  async countFinishedRun(runId: string, date: string) {
+  async countRun(runId: string, date: string) {
     await this.run(TALLY, [runId, date]);
   }
   async getRunTotals(keys: string[]) {
@@ -129,6 +132,17 @@ export class PgStore implements Store {
   async listRuns(date: string) {
     return this.records<Run>(`select data from wd_runs where date = $1`, [date]);
   }
+  async touchRun(id: string, at: number) {
+    await this.run(`update wd_runs set data = jsonb_set(data, '{lastSeenAt}', to_jsonb($2::bigint)) where id = $1`, [id, at]);
+  }
+  async scoreRank(date: string, version: number, score: number) {
+    const [row] = await this.run(
+      `select count(*)::int as n, (count(*) filter (where (data->>'totalScore')::int < $3))::int as lower
+       from wd_runs where ${OF_VERSION} and data->>'counted' = 'true' and data->>'finishedAt' is not null`,
+      [date, version, score],
+    );
+    return { count: Number(row.n), lower: Number(row.lower) };
+  }
   async countPlayerRuns(playerId: string) {
     const [row] = await this.run(`select count(*)::int as n from wd_runs where data->>'playerId' = $1 and data->>'counted' = 'true' and data->>'finishedAt' is not null`, [playerId]);
     return Number(row.n);
@@ -142,20 +156,40 @@ export class PgStore implements Store {
     return { count: Number(row.n), total: Number(row.total) };
   }
   async diveRunGroups(date: string, version: number, now: number) {
+    // the SQL of isDone, isActive, reached and afterMiss (runState.ts)
     const rows = await this.run(
-      `select counted, done, active, score, count(*)::int as runs from (
-         select data->>'counted' = 'true' as counted,
-           (data->>'finishedAt' is not null or not exists (
-             select 1 from jsonb_array_elements(data->'slots') s where s->>'status' <> 'answered' and ${EXPIRED} is not true)) as done,
-           greatest((data->>'startedAt')::bigint, coalesce((select max((s->>'deadline')::bigint) from jsonb_array_elements(data->'slots') s), 0)) >= $4 as active,
-           (data->>'totalScore')::int as score
-         from wd_runs where ${OF_VERSION}
-       ) r group by counted, done, active, score`,
-      [date, version, now - GRACE_MS, now - IDLE_MS],
+      `select counted, done, quit, active, score, reached, after_miss, count(*)::int as runs from (
+         select counted, done, quit, active, score, reached,
+           case when reached = 0 or slots->(reached - 1)->>'status' = 'answered' then false
+                when slots->(reached - 1)->>'status' = 'timeout' or slots->(reached - 1)->>'rejected' is not null then true
+                else reached > 1 and slots->(reached - 2)->>'status' <> 'answered' end as after_miss
+         from (
+           select data->'slots' as slots,
+             data->>'counted' = 'true' as counted,
+             (data->>'finishedAt' is not null or (data->>'quitAt' is null and not exists (
+               select 1 from jsonb_array_elements(data->'slots') s where s->>'status' not in ('answered', 'timeout')))) as done,
+             (data->>'quitAt' is not null and data->>'finishedAt' is null) as quit,
+             coalesce((data->>'lastSeenAt')::bigint,
+               greatest((data->>'startedAt')::bigint, coalesce((select max((s->>'deadline')::bigint) from jsonb_array_elements(data->'slots') s), 0))) >= $3 as active,
+             (data->>'totalScore')::int as score,
+             (select count(*)::int from jsonb_array_elements(data->'slots') s where s->>'status' <> 'pending') as reached
+           from wd_runs where ${OF_VERSION}
+         ) a
+       ) b group by counted, done, quit, active, score, reached, after_miss`,
+      [date, version, now - IDLE_MS],
     );
     const [{ players }] = await this.run(`select count(distinct data->>'playerId')::int as players from wd_runs where ${OF_VERSION}`, [date, version]);
     return {
-      groups: rows.map((r) => ({ counted: !!r.counted, done: !!r.done, active: !!r.active, score: Number(r.score), runs: Number(r.runs) })),
+      groups: rows.map((r) => ({
+        counted: !!r.counted,
+        done: !!r.done,
+        quit: !!r.quit,
+        active: !!r.active,
+        score: Number(r.score),
+        reached: Number(r.reached),
+        afterMiss: !!r.after_miss,
+        runs: Number(r.runs),
+      })),
       players: Number(players),
     };
   }
@@ -163,6 +197,7 @@ export class PgStore implements Store {
     const rows = await this.run(
       `select s->>'promptId' as prompt_id,
          case when s->>'status' = 'answered' then 'answered'
+              when data->>'quitAt' is not null and s->>'status' = 'open' then case when s->>'rejected' is null then 'unreached' else 'miss' end
               when ${EXPIRED} then case when s->>'rejected' is null then 'timeout' else 'miss' end
               else 'unreached' end as outcome,
          s->>'answerId' as answer_id, s->>'tier' as tier,

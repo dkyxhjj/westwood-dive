@@ -13,6 +13,7 @@ export default function HowToPlay() {
         <li>Each prompt shows for 3 seconds, then you have 25 seconds to type an answer and press Enter.</li>
         <li>Wrong or unknown answers shake, and you can keep trying until time runs out. Your first accepted answer locks in.</li>
         <li>You can&apos;t use the same answer twice in one dive. Running out of time scores 0.</li>
+        <li>Finish the dive to keep your streak. Answer all 7 and you get a Full dive badge (no extra points).</li>
         <li>Each answer has a rarity tier, set by hand. The rarer the tier, the more points it&apos;s worth.</li>
       </ol>
       <p className="text-fg">Nicknames count: BPlate, YRL, Pauley, CS and friends. Small typos are forgiven on longer names; made-up words aren&apos;t.</p>

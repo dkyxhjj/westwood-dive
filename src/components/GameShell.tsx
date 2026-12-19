@@ -7,6 +7,7 @@ import { CountdownRing } from "./CountdownRing";
 import { DepthGauge } from "./DepthGauge";
 import { DoneHome, type PublicStats } from "./DoneHome";
 import { NoDive } from "./NoDive";
+import { QuitDialog } from "./QuitDialog";
 import { ResultsSummary } from "./ResultsSummary";
 import { RevealPanel } from "./RevealPanel";
 import { announce } from "./tiers/announce";
@@ -36,6 +37,7 @@ export function GameShell() {
   const [runs, setRuns] = useState<PublicStats | null>(null);
   const [played, setPlayed] = useState<FinishSummary | null>(null);
   const [text, setText] = useState("");
+  const [quitting, setQuitting] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
 
@@ -104,6 +106,11 @@ export function GameShell() {
     }
   }, [g.phase, g.summary, played]);
 
+  // a run that ends behind the quit dialog takes it along
+  useEffect(() => {
+    if (g.phase === "done" || g.phase === "error" || g.phase === "idle") setQuitting(false);
+  }, [g.phase]);
+
   function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (g.phase !== "answering") return;
@@ -139,18 +146,42 @@ export function GameShell() {
     const fb = g.feedback;
     return (
       <div className="flex flex-col gap-6">
-        <div className="flex items-center justify-between">
-          <DepthGauge count={g.run.promptCount} results={g.results} current={p?.index ?? 0} />
-          <span className="text-sm font-medium tabular-nums text-muted"><span className="label mr-1">Score</span>{g.results.reduce((s, r) => s + (r.points ?? 0), 0)} pts</span>
+        <div className="flex flex-col gap-2">
+          <div className="flex items-center justify-between gap-3 text-sm font-medium tabular-nums text-muted">
+            <span>
+              Prompt {(p?.index ?? 0) + 1} of {g.run.promptCount}
+            </span>
+            <span>
+              <span className="label mr-1">Score</span>
+              {g.results.reduce((s, r) => s + (r.points ?? 0), 0)} pts
+            </span>
+          </div>
+          <div className="flex items-center justify-between">
+            <DepthGauge count={g.run.promptCount} results={g.results} current={p?.index ?? 0} />
+            <button type="button" onClick={() => setQuitting(true)} className="text-sm text-link underline underline-offset-4">
+              Quit
+            </button>
+          </div>
         </div>
+        {quitting && (
+          <QuitDialog
+            counted={g.run.counted}
+            onStay={() => {
+              setQuitting(false);
+              setTimeout(() => inputRef.current?.focus(), 0);
+            }}
+            onQuit={() => {
+              setQuitting(false);
+              void g.quit();
+            }}
+          />
+        )}
 
         <div key={p?.index} className="relative min-h-60 paper main-card p-6">
           {p && (
             <>
               <div className="mb-3 flex items-start justify-between gap-4">
-                <span className="label text-muted">
-                  {p.category} · {p.index + 1}/{g.run.promptCount}
-                </span>
+                <span className="label text-muted">{p.category}</span>
                 {g.phase === "preview" && <CountdownRing start={p.previewEndsAt - 3000} end={p.previewEndsAt} serverNow={g.serverNow} label="ready" />}
                 {g.phase === "answering" && <CountdownRing start={p.previewEndsAt} end={p.deadline} serverNow={g.serverNow} />}
               </div>
@@ -192,6 +223,7 @@ export function GameShell() {
         </form>
         <div className="flex min-h-16 flex-col gap-2">
           {g.phase === "answering" && g.rejected && <NotAccepted key={g.shake} text={g.rejected} />}
+          {g.phase === "feedback" && g.run.counted && p?.index === g.run.promptCount - 1 && <p className="text-center text-sm font-semibold">Finish to see how you rank today</p>}
           <p className="text-center text-sm text-error" aria-live="polite">
             {g.invalidMsg}
           </p>
@@ -226,6 +258,7 @@ export function GameShell() {
           >
             {g.phase === "loading" ? "Diving…" : "Start the dive"}
           </button>
+          <p className="text-sm font-semibold">Finish the dive to keep your streak</p>
           {runs?.total != null && (
             <p className="text-sm text-muted">
               {runs.total.toLocaleString("en-US")} {runs.total === 1 ? "dive" : "dives"} played

@@ -1,7 +1,7 @@
 /** Admin statistics. Everything here is for the admin routes only; players are shown by tag. */
 import { GameError } from "./errors";
 import { getMatcher } from "./matcher";
-import { runStatus, slotOutcome } from "./runState";
+import { reached, runStatus, slotOutcome, afterMiss } from "./runState";
 import { scoreAnswer, TIERS, TIMEOUT_EMOJI, tierByName } from "./scoring";
 import { playerTag } from "./security";
 import { getStore } from "./store";
@@ -50,20 +50,24 @@ export async function diveSummary(number: string | null, now = Date.now()) {
   const spread = Array.from({ length: BUCKETS }, () => 0);
   for (const [score, runs] of scores) spread[Math.min(Math.floor(score / 100), BUCKETS - 1)] += runs;
 
+  const stopped = groups.filter((g) => g.counted && !g.done && (g.quit || !g.active));
+  const stops = stopped.reduce((t, g) => t + g.runs, 0);
+  const dropOff = daily.promptIds.map((_, i) => sum((g) => g.counted && g.reached > i));
+
   const slots = await store.diveSlotGroups(daily.date, version, now);
-  const reached = slots.filter((s) => s.outcome !== "unreached");
+  const played = slots.filter((s) => s.outcome !== "unreached");
   const total = (rows: typeof slots) => rows.reduce((t, s) => t + s.runs, 0);
-  const all = total(reached);
+  const all = total(played);
   const tiers = [
-    ...TIERS.map((t) => ({ name: t.name as string, count: total(reached.filter((s) => s.outcome === "answered" && tierByName(s.tier!).name === t.name)) })),
-    { name: "Miss", count: total(reached.filter((s) => s.outcome === "miss")) },
-    { name: "Timed out", count: total(reached.filter((s) => s.outcome === "timeout")) },
+    ...TIERS.map((t) => ({ name: t.name as string, count: total(played.filter((s) => s.outcome === "answered" && tierByName(s.tier!).name === t.name)) })),
+    { name: "Miss", count: total(played.filter((s) => s.outcome === "miss")) },
+    { name: "Timed out", count: total(played.filter((s) => s.outcome === "timeout")) },
   ].map((t) => ({ ...t, percent: percent(t.count, all) }));
 
   const prompts = await Promise.all(
     daily.promptIds.map(async (promptId) => {
       const prompt = await store.getPrompt(promptId);
-      const rows = reached.filter((s) => s.promptId === promptId);
+      const rows = played.filter((s) => s.promptId === promptId);
       const count = total(rows);
       const picks = new Map<string, number>();
       for (const s of rows) if (s.outcome === "answered") picks.set(s.answerId!, (picks.get(s.answerId!) ?? 0) + s.runs);
@@ -91,10 +95,13 @@ export async function diveSummary(number: string | null, now = Date.now()) {
       average: average(finished.reduce((t, g) => t + g.score * g.runs, 0), n),
       median: median(scores, n),
       highest: scores.at(-1)?.[0] ?? null,
-      quits: sum((g) => g.counted && !g.done && !g.active),
+      quitButton: sum((g) => g.counted && g.quit),
+      abandoned: sum((g) => g.counted && !g.done && !g.quit && !g.active),
       allTime: (await store.getRunTotals(["all"])).all,
     },
     spread,
+    dropOff,
+    quitsAfterMiss: stops ? Math.round((stopped.reduce((t, g) => t + (g.afterMiss ? g.runs : 0), 0) / stops) * 100) : null,
     tiers,
     prompts,
   };
@@ -155,12 +162,15 @@ export async function promptPicks(number: string | null, promptId: string | null
 
 function square(run: Run, i: number, now: number): string {
   const slot = run.slots[i];
-  const outcome = slotOutcome(slot, now);
+  const outcome = slotOutcome(slot, now, run.quitAt !== undefined);
   if (outcome === "answered") return tierByName(slot.tier!).emoji;
   return outcome === "unreached" ? "⬜" : TIMEOUT_EMOJI;
 }
 
-const runRow = (run: Run, now: number) => ({
+const runRow = (run: Run, now: number) => {
+  const status = runStatus(run, now);
+  const left = status === "quit" || status === "abandoned";
+  return {
   id: run.id,
   player: playerTag(run.playerId),
   dive: run.puzzleNumber,
@@ -168,9 +178,13 @@ const runRow = (run: Run, now: number) => ({
   startedAt: run.startedAt,
   counted: run.counted,
   score: run.totalScore,
-  status: runStatus(run, now),
+  status,
+  /** The prompt (1 to 7) a quit or abandoned run stopped on. */
+  stoppedAt: left ? reached(run) : null,
+  afterMiss: left && afterMiss(run),
   squares: run.slots.map((_, i) => square(run, i, now)),
-});
+  };
+};
 
 export interface RunFilter {
   dive: string | null;
@@ -203,7 +217,7 @@ function answerRows(run: Run, submissions: Submission[], now: number) {
     const turnedDown = mine.filter((s) => s.answerId === null).map((s) => s.rawText);
     return {
       promptId: slot.promptId,
-      outcome: slotOutcome(slot, now),
+      outcome: slotOutcome(slot, now, run.quitAt !== undefined),
       typed: accepted?.rawText ?? turnedDown.at(-1) ?? "",
       turnedDown,
       matched: slot.answerText ?? null,
@@ -229,7 +243,7 @@ export async function runDetail(runId: string | null, now = Date.now()) {
 
 /**
  * One player across dives, found by one of their runs so their real id stays on the server.
- * The streak counts finished runs, practice too, as the player's own screen does.
+ * The streak counts finished counted runs, as the player's own screen does.
  */
 export async function playerHistory(runId: string | null, now = Date.now()) {
   const store = getStore();
@@ -237,7 +251,7 @@ export async function playerHistory(runId: string | null, now = Date.now()) {
   if (!run) throw new GameError("run_not_found", 404);
   const runs = await store.listPlayerRuns(run.playerId);
   let streak: Streak = { last: null, current: 0, best: 0 };
-  for (const n of runs.filter((r) => r.finishedAt).map((r) => r.puzzleNumber).sort((a, b) => a - b)) streak = nextStreak(streak, n);
+  for (const n of runs.filter((r) => r.counted && r.finishedAt).map((r) => r.puzzleNumber).sort((a, b) => a - b)) streak = nextStreak(streak, n);
   const current = (await store.listDailies()).at(-1)?.puzzleNumber ?? 0;
   const counted = runs.filter((r) => r.counted && r.finishedAt).map((r) => r.totalScore);
   return {

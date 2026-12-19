@@ -36,6 +36,7 @@ npm run build && npm start      # production build
 | Player reports of missed answers (another name for an existing answer, or a new one), reviewed in the admin Reports tab, where requests for the same new answer are grouped | `src/lib/reports.ts`, `ReportMissed.tsx` |
 | Admin panel (password, owner only): review queue (grouped, current dive, one-offs and junk hidden, older dives archived, reversible dismissals) with one-click "add alias" / "new answer", prompts (approve/retire, edit source note, add answers and aliases), hand-set rarity tiers, dive order (up/down), hand publishing of dives (next-dive draft, publish, edit or unpublish until played), paste or upload import as draft (prompt, category, an optional source note line and links line, then `canonical,aliases,tier` lines, with a preview and line-numbered checks) | `/admin`, `src/app/api/admin/[...path]/route.ts` |
 | Admin Stats tab: a dive's summary, score spread, tier mix, answer picks, rejected inputs, every run (players shown as a short hash) and a CSV export | `src/lib/stats.ts`, `StatsTab.tsx` |
+| Finishing: prompt and score header, Quit button, Full dive badge, "better than X%" from 10 counted runs; admin drop-off chart | `GameShell.tsx`, `runRank` in `src/lib/game.ts`, `src/lib/runState.ts` |
 | Brand rules: own name, navy, ivory and muted gold theme, tier colours without blue/gold, `BD` monogram, no logos or marks; background photo `public/campus.webp`, credit from `public/campus-credit.txt`, "not affiliated" footer | `src/app/layout.tsx`, `globals.css` |
 
 ### API (matches the PRD endpoint table)
@@ -52,7 +53,7 @@ npm run build && npm start      # production build
 ## Defaults I picked where the PRD left it open
 
 - **No daily reset:** the newest dive stays live until the next one is published. Nothing about the time of day creates, ends or swaps a dive.
-- **Publishing:** by hand, from seven blank slots. "Publish as new dive" makes the next number current, closes the previous one and reveals its answers. "Replace current dive" keeps the number and bumps the version, so everyone can play it again. One counted run per player per dive; a streak is consecutive dives.
+- **Publishing:** by hand, from seven blank slots. "Publish as new dive" makes the next number current, closes the previous one and reveals its answers. "Replace current dive" keeps the number and bumps the version, so everyone can play it again. One counted run per player per dive; a streak is consecutive dives whose counted run was finished.
 - **Points:** come from the answer's tier only, so they don't depend on who else has played.
 - **Tie rule for fuzzy matches:** accept a single candidate, or a clear winner by edit distance; reject when two answers are equally close (PRD: "If two answers are equally close, reject").
 - **Extra matcher guards:** an input that only adds or drops whole words isn't treated as a typo ("Michigan Tech" doesn't match "Michigan"); a filler-stripped key that is the start of another answer's name isn't added ("Bruin" alone doesn't mean Bruin Plaza). ALL-CAPS codes (COM SCI, STATS) are exact-match only.

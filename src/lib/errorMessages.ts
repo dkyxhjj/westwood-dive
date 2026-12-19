@@ -53,6 +53,7 @@ const MESSAGES: Record<string, string> = {
   run_not_complete: "This dive isn't finished yet.",
   run_not_finished: "Finish the dive first.",
   run_not_found: "That dive wasn't found.",
+  run_quit: "You quit this dive.",
   server_error: "Something went wrong on the server. Try again.",
   suggested_too_long: "The suggested answer is too long.",
   typed_too_long: "The typed answer is too long.",

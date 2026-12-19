@@ -14,7 +14,7 @@ type Player = Awaited<ReturnType<typeof playerHistory>>;
 type OnMsg = (m: string) => void;
 
 const api = "/api/admin/stats";
-const STATUS = { finished: "Finished", quit: "Quit", in_progress: "Playing" };
+const STATUS = { finished: "Finished", quit: "Quit", abandoned: "Abandoned", in_progress: "Playing" };
 const when = (ms: number) => new Date(ms).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 const num = (n: number | null) => (n === null ? "–" : n.toLocaleString("en-US"));
 
@@ -90,13 +90,14 @@ function SummaryView({ data, onMsg }: { data: Summary; onMsg: OnMsg }) {
     ["Average score", t.average],
     ["Median score", t.median],
     ["Highest score", t.highest],
-    ["Quits", t.quits],
+    ["Quit button", t.quitButton],
+    ["Abandoned", t.abandoned],
     ["Runs all time", t.allTime],
   ];
   return (
     <>
       <div>
-        <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <dl className="grid grid-cols-3 gap-2">
           {tiles.map(([label, n]) => (
             <div key={label} className="paper px-3 py-2 text-center">
               <dt className="text-xs text-muted">{label}</dt>
@@ -109,6 +110,12 @@ function SummaryView({ data, onMsg }: { data: Summary; onMsg: OnMsg }) {
           {data.version > 1 && ` This dive was replaced: these numbers are for version ${data.version}.`}
         </p>
       </div>
+      <section className={`${card} flex flex-col gap-2`}>
+        <h2 className="font-semibold">Drop-off</h2>
+        <Bars rows={data.dropOff.map((count, i) => ({ label: `Prompt ${i + 1}`, count }))} />
+        <p className="text-sm">{data.quitsAfterMiss === null ? "No quits yet." : `${data.quitsAfterMiss}% of quits came right after a miss.`}</p>
+        <p className="text-xs text-muted">Counted runs that reached each prompt. Quits are the Quit button and abandoned runs; a timeout counts as a miss.</p>
+      </section>
       <section className={`${card} flex flex-col gap-2`}>
         <h2 className="font-semibold">Score spread</h2>
         <Bars rows={data.spread.map((count, i) => ({ label: i === 6 ? "600-700" : `${i * 100}-${i * 100 + 99}`, count }))} />
@@ -292,7 +299,10 @@ function Cells({ r, old }: { r: Row; old?: boolean }) {
         {old ? ` (v${r.version})` : ""}
       </td>
       <td className="pr-2 text-right tabular-nums">{r.score}</td>
-      <td className="pr-2">{STATUS[r.status]}</td>
+      <td className="pr-2">
+        {STATUS[r.status]}
+        {r.stoppedAt !== null && ` at ${r.stoppedAt}${r.afterMiss ? " after a miss" : ""}`}
+      </td>
       <td className="whitespace-nowrap text-[0.5rem]">{r.squares.join("")}</td>
     </>
   );

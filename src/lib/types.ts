@@ -69,6 +69,10 @@ export interface Run {
   counted: boolean;
   startedAt: number;
   finishedAt?: number;
+  /** When the player pressed Quit. The run can't be played after. */
+  quitAt?: number;
+  /** The player's latest request while it was unfinished. */
+  lastSeenAt?: number;
   slots: PromptSlot[];
   /** Normalized canonical names used in this run (no reuse within a run). */
   usedKeys: string[];

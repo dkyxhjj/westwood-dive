@@ -73,7 +73,7 @@ describe("a dive stays live until the next one is published", () => {
     for (let n = 1; n <= 11; n++) expect((await publish()).puzzleNumber).toBe(n);
     expect((await currentDive())!.puzzleNumber).toBe(11);
     expect(await visit()).toMatchObject({ date: "dive-11", puzzleNumber: 11, previous: 10 });
-    expect((await finishRun((await playThrough("p1")).start.runId)).share).toMatch(/^Bruin Dive #11 · \d+\/700\n/);
+    expect((await finishRun((await playThrough("p1")).start.runId)).share).toMatch(/^Bruin Dive #11 · \d+\/700( · 🏅 Full dive)?\n/);
   });
 
   it("keeps a dive that was published under its date, and the runs on it", async () => {

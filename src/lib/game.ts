@@ -1,4 +1,5 @@
 import { getMatcher, reuseKey } from "./matcher";
+import { isDone } from "./runState";
 import { scoreAnswer, TIERS } from "./scoring";
 import { GameError } from "./errors";
 import { hashIp, newId, runToken } from "./security";
@@ -31,14 +32,6 @@ function expireIfLate(slot: PromptSlot, now: number): boolean {
   return false;
 }
 
-/**
- * Adds a run to the finished-run counter once every prompt is resolved, however that happened.
- * Call after saving the run. Practice runs count too.
- */
-async function tally(run: Run): Promise<void> {
-  if (run.slots.every((s) => s.status === "answered" || s.status === "timeout")) await getStore().countFinishedRun(run.id, run.date);
-}
-
 export { GameError };
 
 /** The most recently published dive, live until another is published. Nothing about time changes it. */
@@ -68,6 +61,7 @@ export async function startRun(opts: { playerId: string; ip: string; now?: numbe
     totalScore: 0,
   };
   await store.saveRun(run);
+  await store.countRun(run.id, run.date); // counted on starting, so quits are in it
   return {
     runId: run.id,
     token: runToken(run.id, run.playerId),
@@ -86,10 +80,13 @@ export async function loadRun(runId: string): Promise<Run> {
   return run;
 }
 
-/** A run that can still be played: one left unfinished on a replaced dive is refused. */
-async function liveRun(runId: string): Promise<Run> {
+/** A run that can still be played: one quit, or left unfinished on a replaced dive, is refused. */
+async function liveRun(runId: string, now: number): Promise<Run> {
   const run = await loadRun(runId);
   if (!run.finishedAt) {
+    if (run.quitAt !== undefined) throw new GameError("run_quit", 409);
+    run.lastSeenAt = now;
+    await getStore().touchRun(runId, now);
     const daily = await getStore().getDaily(run.date);
     if (daily && (daily.version ?? 1) !== (run.version ?? 1)) throw new GameError("dive_replaced", 409);
   }
@@ -106,10 +103,28 @@ function slotResult(slot: PromptSlot) {
   };
 }
 
+/** The Quit button. Does nothing to a run that has already played every prompt. */
+export async function quitRun(runId: string, now = Date.now()) {
+  const run = await loadRun(runId);
+  if (!run.finishedAt && run.quitAt === undefined && !isDone(run)) await getStore().saveRun({ ...run, quitAt: now, lastSeenAt: now });
+  return { ok: true };
+}
+
+/** The share of the dive's other counted players scoring lower is only shown from this many runs. */
+export const MIN_RUNS_FOR_RANK = 10;
+
+/** Null for practice and unfinished runs, and until enough counted runs have finished. */
+export async function runRank(runId: string): Promise<{ betterThan: number | null }> {
+  const run = await loadRun(runId);
+  if (!run.counted || !run.finishedAt) return { betterThan: null };
+  const { count, lower } = await getStore().scoreRank(run.date, run.version ?? 1, run.totalScore);
+  return { betterThan: count >= MIN_RUNS_FOR_RANK ? Math.floor((lower / (count - 1)) * 100) : null };
+}
+
 /** Releases prompt i (only once every earlier prompt is done) and starts its server clock. */
 export async function getRunPrompt(runId: string, index: number, now = Date.now()) {
   const store = getStore();
-  const run = await liveRun(runId);
+  const run = await liveRun(runId, now);
   if (run.finishedAt) throw new GameError("run_finished", 409);
   if (!Number.isInteger(index) || index < 0 || index >= run.slots.length) throw new GameError("bad_index");
 
@@ -129,7 +144,6 @@ export async function getRunPrompt(runId: string, index: number, now = Date.now(
     changed = true;
   }
   if (changed) await store.saveRun(run);
-  await tally(run);
   const prompt = await promptOrThrow(slot.promptId);
   return {
     index,
@@ -150,7 +164,7 @@ export type AnswerResponse =
 
 export async function submitAnswer(runId: string, index: number, rawText: string, now = Date.now()): Promise<AnswerResponse> {
   const store = getStore();
-  const run = await liveRun(runId);
+  const run = await liveRun(runId, now);
   if (run.finishedAt) throw new GameError("run_finished", 409);
   const slot = run.slots[index];
   if (!slot) throw new GameError("bad_index");
@@ -159,8 +173,7 @@ export async function submitAnswer(runId: string, index: number, rawText: string
   if (now < slot.previewEndsAt! - 250) return { valid: false, reason: "too_early", done: false };
   if (expireIfLate(slot, now)) {
     await store.saveRun(run);
-    await tally(run);
-    return { valid: false, reason: "time_up", done: true };
+      return { valid: false, reason: "time_up", done: true };
   }
 
   const text = String(rawText ?? "").slice(0, 80);
@@ -198,7 +211,6 @@ export async function submitAnswer(runId: string, index: number, rawText: string
   run.usedKeys.push(key);
   run.totalScore += s.points;
   await store.saveRun(run);
-  await tally(run);
   await store.addSubmission({
     id: newId(), runId, date: run.date, promptId: prompt.id, rawText: text, answerId: m.answerId,
     matchedBy: m.matchedBy, tier: s.tier, points: s.points, counted: run.counted, submittedAt: now,
@@ -219,11 +231,10 @@ async function rarestFound(date: string, prompt: Prompt, limit = 3) {
 
 export async function runState(runId: string, now = Date.now()) {
   const store = getStore();
-  const run = await liveRun(runId);
+  const run = await liveRun(runId, now);
   let changed = false;
   for (const s of run.slots) changed = expireIfLate(s, now) || changed;
   if (changed) await store.saveRun(run);
-  await tally(run);
   const next = run.slots.findIndex((s) => s.status === "pending" || s.status === "open");
   return {
     runId: run.id,
@@ -240,14 +251,13 @@ export async function runState(runId: string, now = Date.now()) {
 
 export async function finishRun(runId: string, now = Date.now()) {
   const store = getStore();
-  const run = await liveRun(runId);
+  const run = await liveRun(runId, now);
   for (const s of run.slots) expireIfLate(s, now);
   if (run.slots.some((s) => s.status === "pending" || s.status === "open")) throw new GameError("run_not_complete", 409);
   if (!run.finishedAt) {
     run.finishedAt = now;
     await store.saveRun(run);
   }
-  await tally(run);
   const prompts = await Promise.all(run.slots.map((s) => promptOrThrow(s.promptId)));
   const slots = await Promise.all(
     run.slots.map(async (s, i) => ({
@@ -274,20 +284,6 @@ export async function finishRun(runId: string, now = Date.now()) {
 }
 
 /**
- * A player who leaves during the last prompt never sends another request, so its timeout is
- * recorded here. Runs on a replaced version that never finished stay uncounted.
- */
-async function closeAbandoned(date: string, version: number, now: number) {
-  for (const run of await getStore().listRuns(date)) {
-    if (run.finishedAt || (run.version ?? 1) !== version) continue;
-    if (!expireIfLate(run.slots[run.slots.length - 1], now)) continue;
-    if (run.slots.some((s) => s.status === "pending" || s.status === "open")) continue;
-    await getStore().saveRun(run);
-    await tally(run);
-  }
-}
-
-/**
  * Freezes a dive's counts for its reveal, when the next one is published. `refresh` recounts
  * what an earlier freeze saved; without it only what's missing is filled in.
  */
@@ -295,7 +291,6 @@ export async function finalizeDive(id: string, now = Date.now(), refresh = false
   const store = getStore();
   const daily = await store.getDaily(id);
   if (!daily) return { finalized: 0 };
-  await closeAbandoned(id, daily.version ?? 1, now);
   const key = editionKey(id, daily.version); // only the newest version
   let finalized = 0;
   for (const promptId of daily.promptIds) {

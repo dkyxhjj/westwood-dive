@@ -1,11 +1,14 @@
 import Link from "next/link";
 import { tierByName, TIMEOUT_EMOJI } from "@/lib/scoring";
 import type { FinishSummary } from "@/store/game";
+import { FullDiveBadge } from "./FullDiveBadge";
+import { RankLine, useRank } from "./RankLine";
 import { ReportMissed } from "./ReportMissed";
 import { ShareButton } from "./ShareButton";
 import { TierMark } from "./tiers/TierGraphic";
 
 export function ResultsSummary({ summary, onReplay }: { summary: FinishSummary; onReplay?: () => void }) {
+  const betterThan = useRank(summary.runId, summary.token);
   const squares = summary.slots.map((s) => (s.tier ? tierByName(s.tier).emoji : TIMEOUT_EMOJI)).join("");
   const rarest = summary.slots
     .flatMap((s) => s.rarestFound.map((r) => ({ ...r, prompt: s.prompt })))
@@ -21,6 +24,10 @@ export function ResultsSummary({ summary, onReplay }: { summary: FinishSummary; 
           <span className="text-base text-muted">/{summary.maxScore}</span>
         </p>
         <p className="mt-2 text-2xl tracking-[0.2em]">{squares}</p>
+        <div className="mt-2 flex flex-col items-center gap-2">
+          <FullDiveBadge slots={summary.slots} />
+          <RankLine betterThan={betterThan} />
+        </div>
         {!summary.counted && <p className="mt-2 text-xs text-muted">Practice run: it didn&apos;t change this dive&apos;s counts.</p>}
       </div>
 
