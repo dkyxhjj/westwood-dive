@@ -155,7 +155,7 @@ describe("adding an answer while editing the prompt", () => {
     const { runId } = await start();
     await finishRun(runId, await timeOut(runId));
     const promptId = (await getStore().getRun(runId))!.slots[0].promptId;
-    await submitReport(runId, { promptId, typed: "Zzz place", suggested: "Zzyzx Hall" }, T0);
+    await submitReport(runId, { type: "alias", promptId, typed: "Zzz place", suggested: "Zzyzx Hall" }, T0);
     const [r] = await getStore().listReports();
     const act = (extra: object) => post(["reports"], { id: r.id, action: "new-answer", name: "Zzyzx Hall", tier: "Rare", text: "New words", ...extra });
     expect((await act({})).body).toEqual({ error: "wording_seen" });

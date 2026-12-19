@@ -156,7 +156,7 @@ describe("postgres store", () => {
     const one = await play();
     expect(one.summary.totalScore).toBeGreaterThan(0);
     const promptId = (await getStore().getRun(one.start.runId))!.slots[0].promptId;
-    expect(await submitReport(one.start.runId, { promptId, typed: "Trojanville", suggested: "USC" }, T0)).toEqual({ ok: true });
+    expect(await submitReport(one.start.runId, { type: "alias", promptId, typed: "Trojanville", suggested: "USC" }, T0)).toEqual({ ok: true });
     expect((await replaceCurrentDive(await firstSeven())).version).toBe(2);
     const two = await play();
     expect([two.start.counted, two.start.version]).toEqual([true, 2]);

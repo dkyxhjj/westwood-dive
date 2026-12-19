@@ -33,7 +33,7 @@ npm run build && npm start      # production build
 | Anonymous play with local streaks, resume after refresh | `src/store/game.ts` (local storage) |
 | Yesterday's reveal (top and rarest answers, only after the day ends) | `/api/daily/[date]/reveal`, `RevealPanel.tsx` |
 | A dive's reveal: its counts are frozen when the next dive is published | `finalizeDive` in `src/lib/game.ts` |
-| Player reports of missed answers, reviewed in the admin Reports tab | `src/lib/reports.ts`, `ReportMissed.tsx` |
+| Player reports of missed answers (another name for an existing answer, or a new one), reviewed in the admin Reports tab, where requests for the same new answer are grouped | `src/lib/reports.ts`, `ReportMissed.tsx` |
 | Admin panel (password, owner only): review queue with one-click "add alias" / "new answer", prompts (approve/retire, edit source note, add answers and aliases), hand-set rarity tiers, dive order (up/down), hand publishing of dives (next-dive draft, publish, edit or unpublish until played), paste or upload import as draft (prompt, category, an optional source note line and links line, then `canonical,aliases,tier` lines, with a preview and line-numbered checks) | `/admin`, `src/app/api/admin/[...path]/route.ts` |
 | Brand rules: own name, navy, ivory and muted gold theme, tier colours without blue/gold, `BD` monogram, no logos or marks; background photo `public/campus.webp`, credit from `public/campus-credit.txt`, "not affiliated" footer | `src/app/layout.tsx`, `globals.css` |
 

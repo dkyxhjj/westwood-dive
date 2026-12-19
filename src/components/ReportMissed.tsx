@@ -14,15 +14,24 @@ const ERRORS: Record<string, string> = {
   rate_limited: "Too many reports. Wait a minute and try again.",
   already_reported: "You already reported that prompt.",
   typed_too_short: "What you typed is too short.",
+  answer_too_short: "That answer is too short.",
   run_not_found: "That run expired, so it can't be reported.",
 };
 
 const field = "field w-full px-3 py-1.5 text-sm";
 
+const TYPES = [
+  { value: "alias", label: "My answer should have matched an existing one", hint: "Spelling, nickname, another name for it" },
+  { value: "new_answer", label: "This should count as a new answer" },
+];
+
+// `answer` is the new answer being suggested; until edited it follows `typed`
+const blank = { type: "", promptId: "", typed: "", suggested: "", answer: null as string | null, note: "" };
+
 /** "Report a missed answer" on the results of a finished dive. Shows nothing from the answer lists. */
 export function ReportMissed({ runId, date, token }: { runId: string; date: string; token?: string }) {
   const [prompts, setPrompts] = useState<FormPrompt[] | null>(null);
-  const [form, setForm] = useState({ promptId: "", typed: "", suggested: "", note: "" });
+  const [form, setForm] = useState(blank);
   const [sent, setSent] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -40,7 +49,8 @@ export function ReportMissed({ runId, date, token }: { runId: string; date: stri
     return data as T;
   }
 
-  const pick = (p: FormPrompt | undefined) => setForm({ promptId: p?.promptId ?? "", typed: p?.typed ?? "", suggested: "", note: "" });
+  const pick = (p: FormPrompt | undefined, type = "") => setForm({ ...blank, type, promptId: p?.promptId ?? "", typed: p?.typed ?? "" });
+  const answer = form.answer ?? form.typed;
 
   async function attempt(f: () => Promise<void>) {
     setBusy(true);
@@ -65,7 +75,8 @@ export function ReportMissed({ runId, date, token }: { runId: string; date: stri
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     void attempt(async () => {
-      await api({ method: "POST", body: JSON.stringify(form) });
+      const { answer: _, ...body } = form;
+      await api({ method: "POST", body: JSON.stringify(form.type === "new_answer" ? { ...body, suggested: answer } : body) });
       setPrompts((list) => list!.map((p) => (p.promptId === form.promptId ? { ...p, reported: true } : p)));
       setSent(true);
     });
@@ -95,9 +106,21 @@ export function ReportMissed({ runId, date, token }: { runId: string; date: stri
       {prompts && !sent && !left && <p className="text-muted">You&apos;ve reported every prompt in this dive.</p>}
       {prompts && !sent && left && (
         <form onSubmit={submit} className="flex w-full flex-col gap-2 paper p-5">
+          <fieldset className="flex flex-col gap-1">
+            <legend className="mb-1 text-xs text-muted">What kind of miss was this?</legend>
+            {TYPES.map((t) => (
+              <label key={t.value} className="flex items-start gap-2 text-left">
+                <input type="radio" name="type" required className="mt-1 h-4 w-4 shrink-0 accent-navy" checked={form.type === t.value} onChange={() => setForm({ ...form, type: t.value })} />
+                <span>
+                  {t.label}
+                  {t.hint && <span className="block text-xs text-muted">{t.hint}</span>}
+                </span>
+              </label>
+            ))}
+          </fieldset>
           <label className="flex flex-col gap-1 text-xs text-muted">
             Which prompt
-            <select className={field} value={form.promptId} onChange={(e) => pick(prompts.find((p) => p.promptId === e.target.value))}>
+            <select className={field} value={form.promptId} onChange={(e) => pick(prompts.find((p) => p.promptId === e.target.value), form.type)}>
               {prompts.map((p) => (
                 <option key={p.promptId} value={p.promptId} disabled={p.reported}>
                   {p.text}
@@ -106,18 +129,34 @@ export function ReportMissed({ runId, date, token }: { runId: string; date: stri
               ))}
             </select>
           </label>
-          <label className="flex flex-col gap-1 text-xs text-muted">
-            What you typed
-            <input className={field} required maxLength={80} value={form.typed} onChange={(e) => setForm({ ...form, typed: e.target.value })} />
-          </label>
-          <label className="flex flex-col gap-1 text-xs text-muted">
-            What it should have counted as
-            <input className={field} required maxLength={80} value={form.suggested} onChange={(e) => setForm({ ...form, suggested: e.target.value })} />
-          </label>
-          <label className="flex flex-col gap-1 text-xs text-muted">
-            Note (optional)
-            <textarea className={field} rows={2} maxLength={200} value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} />
-          </label>
+          {form.type === "alias" && (
+            <>
+            <label className="flex flex-col gap-1 text-xs text-muted">
+              What you typed
+              <input className={field} required maxLength={80} value={form.typed} onChange={(e) => setForm({ ...form, typed: e.target.value })} />
+            </label>
+            <label className="flex flex-col gap-1 text-xs text-muted">
+              What it should have counted as
+              <input className={field} required maxLength={80} value={form.suggested} onChange={(e) => setForm({ ...form, suggested: e.target.value })} />
+            </label>
+            <label className="flex flex-col gap-1 text-xs text-muted">
+              Note (optional)
+              <textarea className={field} rows={2} maxLength={200} value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} />
+            </label>
+            </>
+          )}
+          {form.type === "new_answer" && (
+            <>
+              <label className="flex flex-col gap-1 text-xs text-muted">
+                The answer you&apos;re suggesting
+                <input className={field} required maxLength={80} value={answer} onChange={(e) => setForm({ ...form, answer: e.target.value })} />
+              </label>
+              <label className="flex flex-col gap-1 text-xs text-muted">
+                Why it fits the prompt (optional)
+                <textarea className={field} rows={2} maxLength={200} placeholder="e.g. it opened in 2025, or it's on the official list" value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} />
+              </label>
+            </>
+          )}
           <div className="flex gap-4">
             <button disabled={busy} className="chunk bg-gold px-4 py-2 font-medium text-navy disabled:opacity-50">
               Send report

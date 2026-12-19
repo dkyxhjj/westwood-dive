@@ -212,12 +212,15 @@ function Review({ onMsg }: { onMsg: (m: string) => void }) {
   );
 }
 
+const REPORT_TAGS = { alias: "Wants alias", new_answer: "Wants new answer" };
+
 interface ReportRow {
   id: string;
-  puzzleNumber: number;
+  type: keyof typeof REPORT_TAGS;
   typed: string;
   suggested: string;
-  note: string;
+  notes: string[];
+  dives: number[];
   players: number;
 }
 
@@ -234,6 +237,7 @@ function Reports({ onMsg, onCount }: { onMsg: (m: string) => void; onCount: (n: 
   const [pick, setPick] = useState<Record<string, { answerId?: string }>>({});
   const [adding, setAdding] = useState<{ group: ReportGroup; report: ReportRow } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [filter, setFilter] = useState<"" | ReportRow["type"]>("");
   const load = useCallback(
     () =>
       call<{ count: number; groups: ReportGroup[] }>("/api/admin/reports").then((d) => {
@@ -257,9 +261,20 @@ function Reports({ onMsg, onCount }: { onMsg: (m: string) => void; onCount: (n: 
   }
   if (!groups) return null;
   if (groups.length === 0) return <p className="text-muted">No open reports.</p>;
+  const shown = groups.map((g) => ({ ...g, reports: g.reports.filter((r) => !filter || r.type === filter) })).filter((g) => g.reports.length > 0);
+  const wantsNew = adding?.report.type === "new_answer";
   return (
     <div className="flex flex-col gap-5">
-      {groups.map((g) => (
+      <select aria-label="Request type" value={filter} onChange={(e) => setFilter(e.target.value as typeof filter)} className="field self-start px-2 py-1 text-xs">
+        <option value="">All requests</option>
+        {Object.entries(REPORT_TAGS).map(([value, label]) => (
+          <option key={value} value={value}>
+            {label}
+          </option>
+        ))}
+      </select>
+      {shown.length === 0 && <p className="text-muted">No open reports of this type.</p>}
+      {shown.map((g) => (
         <section key={g.promptId} className="flex flex-col gap-2">
           <h2 className="font-semibold">{g.promptText}</h2>
           {g.reports.map((r) => {
@@ -267,15 +282,32 @@ function Reports({ onMsg, onCount }: { onMsg: (m: string) => void; onCount: (n: 
             const set = (next: object) => setPick({ ...pick, [r.id]: { ...p, ...next } });
             return (
               <div key={r.id} className={`${card} flex flex-col gap-2 text-sm`}>
+                <span className="self-start border border-current px-1.5 text-xs font-semibold">{REPORT_TAGS[r.type]}</span>
                 <div className="flex items-baseline justify-between gap-2">
-                  <p>
-                    Typed <span className="font-semibold">&ldquo;{r.typed}&rdquo;</span>, should count as <span className="font-semibold">&ldquo;{r.suggested}&rdquo;</span>
-                  </p>
+                  {r.type === "new_answer" ? (
+                    <p>
+                      Add <span className="font-semibold">&ldquo;{r.suggested}&rdquo;</span>
+                      {r.typed && r.typed !== r.suggested && <> (typed &ldquo;{r.typed}&rdquo;)</>}
+                    </p>
+                  ) : (
+                    <p>
+                      Typed <span className="font-semibold">&ldquo;{r.typed}&rdquo;</span>, should count as <span className="font-semibold">&ldquo;{r.suggested}&rdquo;</span>
+                    </p>
+                  )}
                   <span className="shrink-0 text-xs text-muted">
-                    {r.players} {r.players === 1 ? "player" : "players"} · Dive #{r.puzzleNumber}
+                    {r.players} {r.players === 1 ? "player" : "players"} · {r.dives.map((d) => `Dive #${d}`).join(", ")}
                   </span>
                 </div>
-                {r.note && <p className="text-xs text-muted">Note: {r.note}</p>}
+                {r.notes.map((note, i) => (
+                  <p key={i} className="text-xs text-muted">
+                    {r.type === "new_answer" ? "Why" : "Note"}: {note}
+                  </p>
+                ))}
+                {r.type === "new_answer" && (
+                  <button className="chunk self-start bg-gold px-3 py-1 text-xs font-medium text-navy disabled:opacity-40" disabled={busy} onClick={() => setAdding({ group: g, report: r })}>
+                    Add as new answer
+                  </button>
+                )}
                 <div className="flex flex-wrap gap-2">
                   <select aria-label="Existing answer" value={p.answerId ?? ""} onChange={(e) => set({ answerId: e.target.value })} className="field max-w-48 px-2 py-1 text-xs">
                     <option value="">Alias of…</option>
@@ -290,9 +322,11 @@ function Reports({ onMsg, onCount }: { onMsg: (m: string) => void; onCount: (n: 
                   </button>
                 </div>
                 <div className="flex flex-wrap gap-2">
-                  <button className={btn} disabled={busy} onClick={() => setAdding({ group: g, report: r })}>
-                    Add as new answer
-                  </button>
+                  {r.type === "alias" && (
+                    <button className={btn} disabled={busy} onClick={() => setAdding({ group: g, report: r })}>
+                      Add as new answer
+                    </button>
+                  )}
                   <button className={btn} disabled={busy} onClick={() => act(r.id, "dismiss")}>
                     Dismiss
                   </button>
@@ -306,8 +340,10 @@ function Reports({ onMsg, onCount }: { onMsg: (m: string) => void; onCount: (n: 
         <AnswerDialog
           prompt={{ text: adding.group.promptText, category: adding.group.promptCategory }}
           name={adding.report.suggested}
+          tier={wantsNew ? "Rare" : ""}
           needsTier
-          note={`“${adding.report.typed}” will be accepted too.`}
+          keep={wantsNew && adding.report.typed ? { field: "keepTyped", label: `Keep “${adding.report.typed}” as an alias`, original: adding.report.typed } : undefined}
+          note={wantsNew ? undefined : `“${adding.report.typed}” will be accepted too.`}
           onClose={() => setAdding(null)}
           onSave={async (fields) => {
             await call("/api/admin/reports", { method: "POST", body: JSON.stringify({ ...fields, id: adding.report.id, action: "new-answer" }) });

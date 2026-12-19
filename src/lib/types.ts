@@ -123,6 +123,8 @@ export interface FinalCounts {
 }
 
 export type ReportStatus = "open" | "accepted" | "dismissed";
+/** "alias": it should have matched an existing answer. "new_answer": it should be added to the list. */
+export type ReportType = "alias" | "new_answer";
 
 /** A player saying an answer should have been accepted. */
 export interface Report {
@@ -132,7 +134,11 @@ export interface Report {
   runId: string;
   playerId: string;
   promptId: string;
+  /** Absent on reports filed before players chose; those are "alias". */
+  type?: ReportType;
+  /** May be empty on a "new_answer" report. */
   typed: string;
+  /** What it should have counted as, or the answer to add. */
   suggested: string;
   note: string;
   createdAt: number;

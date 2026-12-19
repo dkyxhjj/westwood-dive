@@ -22,7 +22,7 @@ async function play(playerId: string, finish = true) {
   return runId;
 }
 
-const report = (over: Record<string, unknown> = {}) => ({ promptId: "big-ten", typed: "Trojanville", suggested: "USC", note: "", ...over });
+const report = (over: Record<string, unknown> = {}) => ({ type: "alias", promptId: "big-ten", typed: "Trojanville", suggested: "USC", note: "", ...over });
 
 describe("missed-answer reports", () => {
   beforeEach(() => resetStore());
@@ -94,5 +94,70 @@ describe("missed-answer reports", () => {
     await resolveReport({ id: b, action: "dismiss" });
     expect((await openReports()).count).toBe(0);
     await expect(resolveReport({ id: b, action: "dismiss" })).rejects.toThrow("already_resolved");
+  });
+
+  const wanted = (suggested: string, over: Record<string, unknown> = {}) => report({ type: "new_answer", typed: suggested, suggested, ...over });
+
+  it("requires a request type and stores it", async () => {
+    const runId = await play("p1");
+    await expect(submitReport(runId, report({ type: undefined }))).rejects.toThrow("missing_type");
+    await expect(submitReport(runId, report({ type: "other" }))).rejects.toThrow("bad_type");
+    await expect(submitReport(runId, wanted("!!"))).rejects.toThrow("answer_too_short");
+    await expect(submitReport(runId, report({ typed: "" }))).rejects.toThrow("missing_typed");
+    // nothing typed is fine for a new answer, and an existing one is not given away
+    await submitReport(runId, wanted("USC", { typed: "", note: "it's on the list" }));
+    expect((await getStore().listReports())[0]).toMatchObject({ type: "new_answer", typed: "", suggested: "USC", note: "it's on the list" });
+  });
+
+  it("treats a report without a type as an alias request", async () => {
+    await getStore().addReport({ id: "old", puzzleNumber: 1, runId: "r", playerId: "p", promptId: "big-ten", typed: "a b", suggested: "USC", note: "", createdAt: T0, status: "open" });
+    expect((await openReports()).groups[0].reports[0].type).toBe("alias");
+  });
+
+  it("groups requests for the same new answer, counting players", async () => {
+    await submitReport(await play("p1"), wanted("Bruin Town", { note: "new" }));
+    await submitReport(await play("p2"), wanted("bruin  town!", { typed: "" }));
+    await submitReport(await play("p3"), wanted("Elsewhere"));
+    await submitReport(await play("p4"), report({ typed: "Bruin Town" }));
+    const { count, groups } = await openReports();
+    expect(count).toBe(4);
+    expect(groups[0].reports.map((r) => [r.type, r.suggested, r.players, r.notes])).toEqual([
+      ["new_answer", "Bruin Town", 2, ["new"]],
+      ["new_answer", "Elsewhere", 1, []],
+      ["alias", "USC", 1, []],
+    ]);
+    await resolveReport({ id: groups[0].reports[0].id, action: "dismiss" });
+    expect((await getStore().listReports()).map((r) => r.status)).toEqual(["dismissed", "dismissed", "open", "open"]);
+  });
+
+  it("accepting a new-answer request adds it with the chosen tier and closes matching reports", async () => {
+    const first = await play("p1");
+    await submitReport(first, wanted("Bruin Town", { typed: "" }));
+    await submitReport(await play("p2"), wanted("bruin town", { typed: "Bruintwn Hall" }));
+    await submitReport(await play("p3"), report({ typed: "Somewhere State" }));
+    await submitReport(await play("p4"), report({ typed: "unrelated" }));
+    await submitReport(await play("p5"), wanted("Elsewhere", { typed: "" }));
+    const before = (await getStore().getRun(first))!.totalScore;
+    const [row] = (await openReports()).groups[0].reports;
+    await resolveReport({ id: row.id, action: "new-answer", name: "Somewhere State", tier: "Rare" });
+    const prompt = (await getStore().getPrompt("big-ten"))!;
+    for (const text of ["Somewhere State", "Bruintwn Hall"]) {
+      const m = getMatcher(prompt).match(text);
+      expect(m.ok && prompt.answers.find((x) => x.id === m.answerId)).toMatchObject({ canonical: "Somewhere State", tier: "Rare" });
+    }
+    expect((await getStore().listReports()).map((r) => r.status)).toEqual(["accepted", "accepted", "accepted", "open", "open"]);
+    expect((await getStore().getRun(first))!.totalScore).toBe(before);
+  });
+
+  it("can leave the typed text out, or alias the suggestion instead", async () => {
+    await submitReport(await play("p1"), wanted("Somewhere State", { typed: "junk words" }));
+    await submitReport(await play("p2"), wanted("Trojan Town", { typed: "" }));
+    const [a, b] = (await openReports()).groups[0].reports;
+    await resolveReport({ id: a.id, action: "new-answer", tier: "Rare", keepTyped: false });
+    await resolveReport({ id: b.id, action: "alias", answerId: "usc" });
+    const m = getMatcher((await getStore().getPrompt("big-ten"))!);
+    expect(m.match("junk words").ok).toBe(false);
+    expect(m.match("Trojan Town")).toMatchObject({ ok: true, answerId: "usc" });
+    expect((await openReports()).count).toBe(0);
   });
 });
