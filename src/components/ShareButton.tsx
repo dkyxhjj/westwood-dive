@@ -3,7 +3,7 @@
 import { useState } from "react";
 
 export function ShareButton({ text }: { text: string }) {
-  const [msg, setMsg] = useState<string | null>(null);
+  const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
   async function share() {
     try {
       if (navigator.share) {
@@ -11,23 +11,28 @@ export function ShareButton({ text }: { text: string }) {
         return;
       }
       await navigator.clipboard.writeText(text);
-      setMsg("Copied, paste it in the group chat");
+      setState("copied");
     } catch (e) {
       if ((e as Error).name === "AbortError") return;
       try {
         await navigator.clipboard.writeText(text);
-        setMsg("Copied, paste it in the group chat");
+        setState("copied");
       } catch {
-        setMsg("Couldn't copy. Select the text above instead.");
+        setState("failed");
       }
     }
   }
   return (
     <div className="flex flex-col items-center gap-2">
-      <button onClick={share} className="chunk w-full bg-gold px-6 py-3.5 text-lg font-medium text-navy">
-        Share result
+      <button onClick={share} aria-live="polite" className="chunk w-full bg-gold px-6 py-3.5 text-lg font-medium text-navy">
+        {state === "copied" ? "Copied" : "Share result"}
       </button>
-      {msg && <p className="text-sm text-muted">{msg}</p>}
+      {state === "failed" && (
+        <>
+          <p className="text-sm text-muted">Couldn&apos;t copy. Select the text below instead.</p>
+          <p className="paper w-full select-all whitespace-pre-wrap px-4 py-3 text-sm">{text}</p>
+        </>
+      )}
     </div>
   );
 }

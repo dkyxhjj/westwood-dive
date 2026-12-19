@@ -2,8 +2,10 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { DraftDive } from "./DraftDive";
+import { MatchReport, runCheck } from "./MatchReport";
 import { btn, call, card } from "./shared";
 import { loadDraft, saveDraft, tidy, type BankPrompt, type Slots } from "@/lib/diveDraft";
+import type { CheckReport } from "@/lib/promptCheck";
 
 interface Dive {
   puzzleNumber: number;
@@ -41,6 +43,8 @@ export function ScheduleTab({ onMsg }: { onMsg: (m: string) => void }) {
   const [draft, setDraft] = useState<Slots | null>(null); // null: not changed since the page loaded
   const [asking, setAsking] = useState<"new" | "replace" | null>(null);
   const [busy, setBusy] = useState(false);
+  /** The matching check of the picks it was run on. */
+  const [checked, setChecked] = useState<{ ids: string; reports: CheckReport[] | null } | null>(null);
   const load = useCallback(() => call<Schedule>("/api/admin/schedule").then(setData), []);
   useEffect(() => {
     void load();
@@ -68,6 +72,25 @@ export function ScheduleTab({ onMsg }: { onMsg: (m: string) => void }) {
     const played = n === 0 ? "Nobody has played it yet." : `${n} ${n === 1 ? "player has" : "players have"} already played it. Their old scores stay in history, and everyone can play the new one.`;
     return `Replace the current Dive #${current!.puzzleNumber}? ${played}`;
   }
+
+  const tested = checked?.ids === ids.join() ? checked.reports : null;
+  const testing = checked?.ids === ids.join() && !checked.reports;
+  const failing = tested?.filter((r) => r.failed > 0) ?? [];
+  async function test() {
+    const key = ids.join();
+    setChecked({ ids: key, reports: null });
+    try {
+      setChecked({ ids: key, reports: await runCheck(ids) });
+    } catch (e) {
+      setChecked(null);
+      onMsg((e as Error).message);
+    }
+  }
+  /** Asks, and checks the picks meanwhile: a problem warns but never blocks. */
+  const ask = (kind: "new" | "replace") => {
+    setAsking(kind);
+    void test();
+  };
 
   async function publish() {
     const replace = asking === "replace";
@@ -139,14 +162,31 @@ export function ScheduleTab({ onMsg }: { onMsg: (m: string) => void }) {
                 Clear all
               </button>
             </div>
+            <button className={`${btn} self-start`} disabled={left > 0 || testing} onClick={test}>
+              {testing ? "Testing…" : "Test this dive"}
+            </button>
+            {tested?.map((r) => (
+              <details key={r.promptId}>
+                <summary className={`text-xs font-semibold ${r.failed ? "text-error" : ""}`}>
+                  {r.failed ? `${r.failed} failed` : "OK"}: {r.text}
+                </summary>
+                <MatchReport report={r} onAdded={test} />
+              </details>
+            ))}
+            {asking && testing && <p className="text-xs text-muted">Checking matching…</p>}
+            {asking && failing.length > 0 && (
+              <p className="text-sm font-semibold text-error">
+                Warning: {failing.length} of these prompts {failing.length === 1 ? "has" : "have"} matching problems. You can still publish.
+              </p>
+            )}
             {asking ? (
-              <Confirm question={question()} yes={asking === "replace" ? "Yes, replace" : "Yes, publish"} busy={busy} onNo={() => setAsking(null)} onYes={publish} />
+              <Confirm question={question()} yes={asking === "replace" ? "Yes, replace" : "Yes, publish"} busy={busy || testing} onNo={() => setAsking(null)} onYes={publish} />
             ) : (
               <div className="flex flex-col items-start gap-2">
-                <button className="chunk bg-gold px-4 py-2 font-medium text-navy disabled:opacity-40" disabled={left > 0} onClick={() => setAsking("new")}>
+                <button className="chunk bg-gold px-4 py-2 font-medium text-navy disabled:opacity-40" disabled={left > 0} onClick={() => ask("new")}>
                   Publish as new dive
                 </button>
-                <button className={btn} disabled={left > 0 || !current} onClick={() => setAsking("replace")}>
+                <button className={btn} disabled={left > 0 || !current} onClick={() => ask("replace")}>
                   Replace current dive
                 </button>
               </div>

@@ -27,10 +27,10 @@ export function TimedOutGraphic() {
   );
 }
 
-export function TimedOutMark() {
+export function TimedOutMark({ size = 32 }: { size?: number }) {
   return (
     <span role="img" aria-label="Out of time" className="inline-flex">
-      <Gauge size={32} />
+      <Gauge size={size} />
     </span>
   );
 }

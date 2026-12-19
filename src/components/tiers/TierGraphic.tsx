@@ -59,6 +59,6 @@ export function TierGraphic({ timeout, tier, answer = "", points = 0 }: { timeou
 }
 
 /** Small version for the results list. */
-export function TierMark({ tier }: { tier: TierName | null | undefined }) {
-  return tier ? <TierDot tier={tierByName(tier).name} /> : <TimedOutMark />;
+export function TierMark({ tier, size }: { tier: TierName | null | undefined; size?: number }) {
+  return tier ? <TierDot tier={tierByName(tier).name} size={size} /> : <TimedOutMark size={size} />;
 }

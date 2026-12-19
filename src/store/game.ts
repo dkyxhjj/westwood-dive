@@ -50,6 +50,8 @@ export interface FinishSummary {
     prompt: string;
     category: string;
     answer: string | null;
+    /** The last turned-down input on a missed prompt; results saved before this don't have it. */
+    typed?: string | null;
     tier: TierName | null;
     points: number;
     rarestFound: { answer: string; percent: number }[];

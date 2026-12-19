@@ -188,7 +188,7 @@
     --color-tint: #0f1f3a;
     --color-muted: #3a5578;
   }
-  :root:has(.pool) :is(.sheet, .stat-tile) {
+  :root:has(.pool) :is(.sheet, .stat-tile, .result-card) {
     background-color: #e8f4ff;
   }
   /* a navy focus ring is too faint on the deeper blue; on the light cards it stays navy */
@@ -198,7 +198,7 @@
   :root:has(.pool) :is(.paper, .sheet) :focus-visible {
     outline-color: var(--color-navy);
   }
-  .pool :is(.pool-card, .stat-tile) {
+  .pool :is(.pool-card, .stat-tile, .result-card) {
     box-shadow: 3px 3px 0 var(--color-navy);
   }
   .pool .pool-card {

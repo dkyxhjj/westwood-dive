@@ -42,9 +42,9 @@ export function ResultsView({ dive }: { dive: string }) {
   // results show the newest version only
   const stale = !!summary && version !== null && (summary.version ?? 1) !== version;
   return (
-    <div className="flex flex-col gap-8">
+    <div className="pool flex flex-col gap-8">
       {summary && !stale ? (
-        <ResultsSummary summary={summary} />
+        <ResultsSummary summary={summary} revealOpen={closed !== null} />
       ) : (
         <div className="py-10 text-center">
           <p className="text-lg">{stale ? "This dive was replaced, so your earlier result isn't shown." : "No result saved on this device for this dive."}</p>
@@ -53,7 +53,11 @@ export function ResultsView({ dive }: { dive: string }) {
           </Link>
         </div>
       )}
-      {closed !== null && <RevealPanel dive={closed} title="Final reveal" />}
+      {closed !== null && (
+        <div id="reveal">
+          <RevealPanel dive={closed} title="Final reveal" />
+        </div>
+      )}
     </div>
   );
 }

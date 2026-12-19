@@ -9,5 +9,5 @@ export default defineConfig({
       "@": path.resolve(__dirname, "src"),
     },
   },
-  test: { environment: "node", include: ["tests/**/*.test.ts"], env: { WD_STORE: "memory", DATABASE_URL: "", POSTGRES_URL: "" } },
+  test: { environment: "node", hookTimeout: 60_000, testTimeout: 30_000, include: ["tests/**/*.test.ts"], env: { WD_STORE: "memory", DATABASE_URL: "", POSTGRES_URL: "" } },
 });

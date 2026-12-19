@@ -3,6 +3,7 @@ import { IDLE_MS, type SlotOutcome } from "../runState";
 import { stampRankTiers } from "../scoring";
 import { GRACE_MS } from "../time";
 import type { Daily, FinalCounts, Prompt, Report, ReportStatus, ReviewMark, Run, Submission, TierName, UnmatchedInput } from "../types";
+import { applyPatch, MAJORS, type PromptPatch } from "@/content/patches";
 import { upgrade } from "./local";
 import type { RunPage, Store } from "./types";
 
@@ -57,10 +58,14 @@ const TALLY = `with fresh as (insert into wd_tallied (run_id) values ($1) on con
 export class PgStore implements Store {
   private ready: Promise<void> | null = null;
 
-  constructor(private query: Query) {}
+  constructor(
+    private query: Query,
+    private options: { readOnly?: boolean } = {},
+  ) {}
 
   /** Creates the tables, and seeds prompts into an empty one, once per server instance. */
   private init() {
+    if (this.options.readOnly) return Promise.resolve();
     this.ready ??= this.setUp().catch((e) => {
       this.ready = null; // try again on the next request
       throw e;
@@ -80,6 +85,19 @@ export class PgStore implements Store {
       }
     }
     await this.query(COUNT_EVERY_RUN);
+    await this.patchOnce(MAJORS);
+  }
+
+  /** Marked only after the save: a failure part way is tried again, and applying twice adds nothing. */
+  private async patchOnce(patch: PromptPatch) {
+    if ((await this.query(`select 1 from wd_tallied where run_id = $1`, [patch.id])).length) return;
+    const [row] = await this.query(`select data from wd_prompts where id = $1`, [patch.promptId]);
+    if (row) {
+      const { prompt, refused } = applyPatch(upgrade(row.data as Prompt), patch);
+      if (refused.length) console.warn(`${patch.id} left out: ${refused.join("; ")}`);
+      await this.query(`update wd_prompts set data = $2::jsonb where id = $1`, [patch.promptId, JSON.stringify(stampRankTiers(prompt))]);
+    }
+    await this.query(`insert into wd_tallied (run_id) values ($1) on conflict do nothing`, [patch.id]);
   }
 
   private async run(text: string, params: unknown[] = []) {

@@ -126,9 +126,9 @@ const MARKS: Record<TierName, React.ReactNode> = {
   ),
 };
 
-export function TierDot({ tier }: { tier: TierName }) {
+export function TierDot({ tier, size = 32 }: { tier: TierName; size?: number }) {
   return (
-    <svg role="img" aria-label={tier} width="32" height="32" viewBox="0 0 32 32">
+    <svg role="img" aria-label={tier} width={size} height={size} viewBox="0 0 32 32">
       <circle cx="16" cy="16" r="15" fill={SCENES[tier].water[1]} stroke="#0f1f3a" strokeWidth="2" />
       {MARKS[tier]}
     </svg>

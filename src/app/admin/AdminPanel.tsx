@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { AnswerDialog } from "./AnswerDialog";
 import { AnswerRow } from "./AnswerRow";
+import { MatchTest } from "./MatchTest";
 import { ReviewTab } from "./ReviewTab";
 import { ScheduleTab } from "./ScheduleTab";
 import { StatsTab } from "./StatsTab";
@@ -371,6 +372,7 @@ function Prompts({ onMsg }: { onMsg: (m: string) => void }) {
                 />
               </label>
               <p className="text-xs text-muted">Filler words: {p.fillers.join(", ") || "none"}</p>
+              <MatchTest prompt={p} onChanged={load} />
               <button className={`${btn} self-start`} onClick={() => setAdding(p)}>
                 Add answer
               </button>

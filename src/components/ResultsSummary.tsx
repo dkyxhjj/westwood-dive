@@ -1,55 +1,84 @@
+"use client";
+
 import Link from "next/link";
-import { tierByName, TIMEOUT_EMOJI } from "@/lib/scoring";
+import { useEffect, useState } from "react";
 import type { FinishSummary } from "@/store/game";
 import { FullDiveBadge } from "./FullDiveBadge";
-import { RankLine, useRank } from "./RankLine";
+import { DiveTab, Icon, Wave } from "./pool";
+import { useRank } from "./RankLine";
 import { ReportMissed } from "./ReportMissed";
+import { ResultCard, type SlotDetail } from "./ResultCard";
+import { SquareRow, TierPills } from "./ScoreSquares";
 import { ShareButton } from "./ShareButton";
-import { TierMark } from "./tiers/TierGraphic";
 
-export function ResultsSummary({ summary, onReplay }: { summary: FinishSummary; onReplay?: () => void }) {
+/** Typed misses and, once the reveal is open, pick shares. The page works without them. */
+function useDetails(runId: string, token?: string): SlotDetail[] {
+  const [details, setDetails] = useState<{ runId: string; slots: SlotDetail[] } | null>(null);
+  useEffect(() => {
+    if (!token) return;
+    fetch(`/api/run/${runId}/details`, { headers: { "x-run-token": token } })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((r) => r && setDetails({ runId, slots: r.slots }))
+      .catch(() => {});
+  }, [runId, token]);
+  return details?.runId === runId ? details.slots : [];
+}
+
+export function ResultsSummary({ summary, onReplay, revealOpen }: { summary: FinishSummary; onReplay?: () => void; revealOpen?: boolean }) {
   const betterThan = useRank(summary.runId, summary.token);
-  const squares = summary.slots.map((s) => (s.tier ? tierByName(s.tier).emoji : TIMEOUT_EMOJI)).join("");
+  const details = useDetails(summary.runId, summary.token);
   const rarest = summary.slots
     .flatMap((s) => s.rarestFound.map((r) => ({ ...r, prompt: s.prompt })))
     .sort((a, b) => a.percent - b.percent)
     .slice(0, 3);
+  const report = { runId: summary.runId, date: summary.date, token: summary.token };
   return (
-    <div className="flex flex-col gap-6">
-      <div className="text-center">
-        <p className="label text-muted">Dive #{summary.puzzleNumber}</p>
-        <p className="label mt-2 text-muted">Score</p>
-        <p className="font-display text-6xl font-medium tabular-nums">
-          {summary.totalScore}
-          <span className="text-base text-muted">/{summary.maxScore}</span>
-        </p>
-        <p className="mt-2 text-2xl tracking-[0.2em]">{squares}</p>
-        <div className="mt-2 flex flex-col items-center gap-2">
-          <FullDiveBadge slots={summary.slots} />
-          <RankLine betterThan={betterThan} />
-        </div>
-        {!summary.counted && <p className="mt-2 text-xs text-muted">Practice run: it didn&apos;t change this dive&apos;s counts.</p>}
+    <div className="pool -mt-4 flex flex-col gap-6">
+      <div className="relative mt-3 text-center">
+        <DiveTab dive={summary.puzzleNumber} />
+        <section className="paper pool-card relative overflow-hidden px-3 pb-9 pt-5">
+          <Wave />
+          <div className="relative flex flex-col items-center gap-3">
+            <p className="font-display font-medium tabular-nums">
+              <span className="text-[3.5rem] leading-none">{summary.totalScore}</span> <span className="text-xl text-muted">/ {summary.maxScore}</span>
+            </p>
+            <SquareRow slots={summary.slots} />
+            <div className="flex flex-wrap items-center justify-center gap-2 empty:hidden">
+              <FullDiveBadge slots={summary.slots} />
+              {betterThan !== null && (
+                <p className="flex items-center gap-1.5 rounded-full border-2 border-navy bg-white/70 px-3 py-0.5 text-sm font-semibold">
+                  <Icon size={16}>
+                    <path d="M4 20V12M12 20V4M20 20v-5" />
+                  </Icon>
+                  Better than {betterThan}% of players
+                </p>
+              )}
+            </div>
+            <TierPills slots={summary.slots} />
+            {!summary.counted && <p className="text-sm text-muted">Practice run: it didn&apos;t change this dive&apos;s counts.</p>}
+          </div>
+        </section>
       </div>
 
-      <ShareButton text={summary.share} />
+      <div className="flex flex-col items-center gap-2">
+        <div className="w-full">
+          <ShareButton text={summary.share} />
+        </div>
+        {revealOpen && (
+          <a href="#reveal" className="text-sm text-link underline underline-offset-4">
+            See today&apos;s answers
+          </a>
+        )}
+      </div>
 
-      <ol className="rule flex flex-col gap-2">
-        <li className="label text-muted">Results</li>
-        {summary.slots.map((s, i) => (
-          <li key={i} className="paper flex items-center justify-between gap-4 px-4 py-3">
-            <div className="min-w-0">
-              <p className="truncate text-xs text-muted">{s.prompt}</p>
-              <p className="truncate font-semibold">{s.answer ?? "No answer"}</p>
-            </div>
-            <div className="flex shrink-0 items-center gap-2">
-              <span className="flex min-w-20 justify-center">
-                <TierMark tier={s.tier} />
-              </span>
-              <span className="w-9 text-right font-medium tabular-nums">+{s.points}</span>
-            </div>
-          </li>
-        ))}
-      </ol>
+      <section className="flex flex-col gap-3">
+        <h2 className="text-2xl font-medium text-heading">Your answers</h2>
+        <ol className="flex flex-col gap-3">
+          {summary.slots.map((s, i) => (
+            <ResultCard key={i} index={i} slot={s} detail={details[i]} report={report} />
+          ))}
+        </ol>
+      </section>
 
       {rarest.length > 0 && (
         <section className="paper p-5">
@@ -62,9 +91,9 @@ export function ResultsSummary({ summary, onReplay }: { summary: FinishSummary; 
         </section>
       )}
 
-      <ReportMissed key={summary.runId} runId={summary.runId} date={summary.date} token={summary.token} />
+      <ReportMissed key={summary.runId} {...report} />
 
-      <div className="rule flex flex-wrap items-center justify-center gap-5 text-sm text-link">
+      <div className="flex flex-wrap items-center justify-center gap-5 text-sm text-link">
         <Link href={`/results/${summary.puzzleNumber}`} className="underline underline-offset-4">
           Results page
         </Link>
@@ -74,7 +103,7 @@ export function ResultsSummary({ summary, onReplay }: { summary: FinishSummary; 
           </button>
         )}
       </div>
-      <p className="text-center text-sm text-muted">Next dive coming soon. This dive&apos;s full reveal opens when it&apos;s out.</p>
+      {!revealOpen && <p className="text-center text-sm text-muted">Next dive coming soon. This dive&apos;s full reveal opens when it&apos;s out.</p>}
     </div>
   );
 }

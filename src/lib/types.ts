@@ -39,6 +39,14 @@ export interface Prompt {
   position?: number;
   /** Every valid answer is listed, so fewer answers are needed to approve it. */
   completeSet?: boolean;
+  /** Extra inputs the matching check tries, pasted by the admin. */
+  guesses?: Guess[];
+}
+
+export interface Guess {
+  input: string;
+  /** Null: must match nothing. */
+  answerId: string | null;
 }
 
 export type TierName = "Legendary" | "Epic" | "Rare" | "Uncommon" | "Common";

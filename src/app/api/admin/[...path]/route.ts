@@ -2,6 +2,7 @@ import { cookies } from "next/headers";
 import { MIN_ANSWERS_TO_APPROVE, MIN_COMPLETE_SET_ANSWERS, minAnswersFor } from "@/lib/approval";
 import { currentDive, GameError } from "@/lib/game";
 import { handle, json, rateLimit, requireAdmin } from "@/lib/http";
+import { checkPrompt, parseGuesses } from "@/lib/promptCheck";
 import { parseImport, slug } from "@/lib/importAnswers";
 import { addAlias, deleteAnswer, getPromptOr404, withEditedAnswer, withNewAnswer, type EditAnswerInput, type NewAnswerInput } from "@/lib/content";
 import { compileMatcher } from "@/lib/matcher";
@@ -144,6 +145,19 @@ async function POSTx(req: Request, ctx: Ctx) {
     return json({ ok: true });
   }
 
+  // POST /api/admin/check { promptIds }  tries each prompt's matcher; changes nothing
+  if (path[0] === "check") {
+    const { promptIds } = await body<{ promptIds?: unknown }>(req);
+    if (!Array.isArray(promptIds) || promptIds.length === 0 || promptIds.length > PROMPTS_PER_DIVE) throw new GameError("bad_body");
+    const all = await store.listPrompts();
+    const reports = promptIds.map((id) => {
+      const p = all.find((x) => x.id === id);
+      if (!p) throw new GameError("prompt_not_found", 404);
+      return checkPrompt(p, all);
+    });
+    return json({ reports });
+  }
+
   // POST /api/admin/prompts/{id}/aliases  { answerId, alias }
   if (path[0] === "prompts" && path[2] === "aliases") {
     const p = await getPromptOr404(path[1]);
@@ -271,6 +285,16 @@ async function PATCHx(req: Request, ctx: Ctx) {
 async function PUTx(req: Request, ctx: Ctx) {
   const path = (await ctx.params).path;
   await requireAdmin();
+  // PUT /api/admin/prompts/{id}/guesses { text }  replaces the prompt's extra test inputs
+  if (path[0] === "prompts" && path[2] === "guesses" && path.length === 3) {
+    const prompt = await getPromptOr404(path[1]);
+    const { text } = await body<{ text?: unknown }>(req);
+    if (typeof text !== "string" || text.length > 20_000) throw new GameError("bad_body");
+    const { guesses, errors } = parseGuesses(prompt, text);
+    if (errors.length) throw new GameError(`bad_guess_lines:${errors.join(", ")}`);
+    await getStore().savePrompt({ ...prompt, guesses });
+    return json({ ok: true });
+  }
   // PUT /api/admin/schedule { promptIds, number, replace? }  publishes dive `number`, or with
   // replace puts a new version up on it, which must be the current one
   if (path[0] === "schedule") {

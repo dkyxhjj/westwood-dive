@@ -29,7 +29,22 @@ const TYPES = [
 const blank = { type: "", promptId: "", typed: "", suggested: "", answer: null as string | null, note: "" };
 
 /** "Report a missed answer" on the results of a finished dive. Shows nothing from the answer lists. */
-export function ReportMissed({ runId, date, token }: { runId: string; date: string; token?: string }) {
+export function ReportMissed({
+  runId,
+  date,
+  token,
+  link,
+  promptId,
+  promptText,
+}: {
+  runId: string;
+  date: string;
+  token?: string;
+  /** A small text link on one prompt's card, with the form opening there on that prompt. */
+  link?: boolean;
+  promptId?: string;
+  promptText?: string;
+}) {
   const [prompts, setPrompts] = useState<FormPrompt[] | null>(null);
   const [form, setForm] = useState(blank);
   const [sent, setSent] = useState(false);
@@ -67,9 +82,16 @@ export function ReportMissed({ runId, date, token }: { runId: string; date: stri
   const open = () =>
     attempt(async () => {
       const data = await api<{ prompts: FormPrompt[] }>();
-      setPrompts(data.prompts);
       setSent(false);
-      pick(data.prompts.find((p) => !p.reported));
+      if (!link) {
+        setPrompts(data.prompts);
+        return pick(data.prompts.find((p) => !p.reported));
+      }
+      // a card's link is about its own prompt only
+      const own = data.prompts.find((p) => p.promptId === promptId || p.text === promptText);
+      if (!own || own.reported) return setError(own ? ERRORS.already_reported : ERRORS.run_not_found);
+      setPrompts(data.prompts);
+      pick(own);
     });
 
   const submit = (e: React.FormEvent) => {
@@ -87,12 +109,12 @@ export function ReportMissed({ runId, date, token }: { runId: string; date: stri
   return (
     <section className="flex flex-col items-center gap-2 text-sm">
       {!prompts && (
-        <button onClick={open} disabled={busy} className="chunk bg-cream px-4 py-1.5 font-semibold">
+        <button onClick={open} disabled={busy} className={link ? "self-start text-sm font-semibold text-link underline underline-offset-4" : "chunk bg-cream px-4 py-1.5 font-semibold"}>
           Report a missed answer
         </button>
       )}
       {prompts && sent && <p className="font-semibold">Thanks, we&apos;ll review it.</p>}
-      {prompts && sent && left && (
+      {prompts && sent && left && !link && (
         <button
           onClick={() => {
             setSent(false);
@@ -105,7 +127,7 @@ export function ReportMissed({ runId, date, token }: { runId: string; date: stri
       )}
       {prompts && !sent && !left && <p className="text-muted">You&apos;ve reported every prompt in this dive.</p>}
       {prompts && !sent && left && (
-        <form onSubmit={submit} className="flex w-full flex-col gap-2 paper p-5">
+        <form onSubmit={submit} className={`flex w-full flex-col gap-2 paper ${link ? "p-3" : "p-5"}`}>
           <fieldset className="flex flex-col gap-1">
             <legend className="mb-1 text-xs text-muted">What kind of miss was this?</legend>
             {TYPES.map((t) => (
@@ -118,17 +140,20 @@ export function ReportMissed({ runId, date, token }: { runId: string; date: stri
               </label>
             ))}
           </fieldset>
-          <label className="flex flex-col gap-1 text-xs text-muted">
-            Which prompt
-            <select className={field} value={form.promptId} onChange={(e) => pick(prompts.find((p) => p.promptId === e.target.value), form.type)}>
-              {prompts.map((p) => (
-                <option key={p.promptId} value={p.promptId} disabled={p.reported}>
-                  {p.text}
-                  {p.reported ? " (reported)" : ""}
-                </option>
-              ))}
-            </select>
-          </label>
+          {/* a card's form is already on its prompt, and a dropdown would cut the wording off */}
+          {!link && (
+            <label className="flex flex-col gap-1 text-xs text-muted">
+              Which prompt
+              <select className={field} value={form.promptId} onChange={(e) => pick(prompts.find((p) => p.promptId === e.target.value), form.type)}>
+                {prompts.map((p) => (
+                  <option key={p.promptId} value={p.promptId} disabled={p.reported}>
+                    {p.text}
+                    {p.reported ? " (reported)" : ""}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           {form.type === "alias" && (
             <>
             <label className="flex flex-col gap-1 text-xs text-muted">

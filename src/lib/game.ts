@@ -121,6 +121,32 @@ export async function runRank(runId: string): Promise<{ betterThan: number | nul
   return { betterThan: count >= MIN_RUNS_FOR_RANK ? Math.floor((lower / (count - 1)) * 100) : null };
 }
 
+/**
+ * What the results page adds to a saved result: what was typed on missed prompts, and, once the
+ * dive's reveal is open, the share of players who picked each of this run's answers.
+ */
+export async function runDetails(runId: string, now = Date.now()) {
+  const store = getStore();
+  const run = await loadRun(runId);
+  if (!run.finishedAt) throw new GameError("run_not_finished", 409);
+  const dailies = await store.listDailies();
+  const daily = dailies.find((d) => d.date === run.date);
+  // the same rule as getReveal, and only for the version that was revealed
+  const open = !!daily && daily !== dailies.at(-1) && (daily.version ?? 1) === (run.version ?? 1);
+  if (open) await finalizeDive(run.date, now);
+  const slots = await Promise.all(
+    run.slots.map(async (s) => {
+      const f = open && s.answerId ? await store.getFinal(editionKey(run.date, run.version), s.promptId) : undefined;
+      return {
+        promptId: s.promptId,
+        typed: s.status === "answered" ? null : (s.rejected ?? null),
+        percent: f?.total ? Math.round(((f.counts[s.answerId!] ?? 0) / f.total) * 1000) / 10 : null,
+      };
+    }),
+  );
+  return { slots };
+}
+
 /** Releases prompt i (only once every earlier prompt is done) and starts its server clock. */
 export async function getRunPrompt(runId: string, index: number, now = Date.now()) {
   const store = getStore();
@@ -264,6 +290,8 @@ export async function finishRun(runId: string, now = Date.now()) {
       prompt: prompts[i].text,
       category: prompts[i].category,
       answer: s.answerText ?? null,
+      // the player's own last turned-down input, on a prompt they didn't get
+      typed: s.status === "answered" ? null : (s.rejected ?? null),
       tier: s.tier ?? null,
       points: s.points ?? 0,
       rarestFound: await rarestFound(editionKey(run.date, run.version), prompts[i]),
