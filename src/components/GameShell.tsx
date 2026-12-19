@@ -124,7 +124,13 @@ export function GameShell() {
     );
   }
 
+
+  // a streak is over once a whole dive has gone by
+  const shown = streak && { ...streak, current: today?.puzzleNumber ? liveStreak(streak, today.puzzleNumber) : streak.current };
+
   if (g.phase === "done" && g.summary) {
+    // a counted run lands on the finished screen; a practice run shows what it scored
+    if (g.summary.counted) return <DoneHome played={g.summary} streak={shown} onPractice={() => g.start()} />;
     return <ResultsSummary summary={g.summary} onReplay={() => g.start()} />;
   }
 
@@ -195,9 +201,6 @@ export function GameShell() {
   }
 
   if (today && !today.published) return <NoDive />;
-
-  // a streak is over once a whole dive has gone by
-  const shown = streak && { ...streak, current: today?.puzzleNumber ? liveStreak(streak, today.puzzleNumber) : streak.current };
 
   if (played) return <DoneHome played={played} streak={shown} onPractice={() => g.start()} />;
 
