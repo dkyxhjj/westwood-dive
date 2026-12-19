@@ -171,6 +171,49 @@
   }
 }
 
+/*
+ * The finished-for-today screen has its own blues. Set on the root, so the page, header and
+ * footer around it follow while it's on screen.
+ */
+@layer components {
+  :root:has(.done-home) {
+    --color-blue: #2f5f9a;
+    --color-navy: #0f1f3a;
+    --color-cream: #dceeff;
+    --color-gold: #f7d046;
+  }
+  :root:has(.done-home) :is(.paper, .chunk, .sheet) {
+    --color-fg: #0f1f3a;
+    --color-heading: #0f1f3a;
+    --color-tint: #0f1f3a;
+    --color-muted: #3a5578;
+  }
+  :root:has(.done-home) :is(.sheet, .stat-tile) {
+    background-color: #e8f4ff;
+  }
+  /* a navy focus ring is too faint on the deeper blue; on the light cards it stays navy */
+  :root:has(.done-home) :focus-visible {
+    outline-color: #fff8e7;
+  }
+  :root:has(.done-home) :is(.paper, .sheet) :focus-visible {
+    outline-color: var(--color-navy);
+  }
+  .done-home :is(.score-card, .stat-tile) {
+    box-shadow: 3px 3px 0 var(--color-navy);
+  }
+  .done-home .score-card {
+    background-image: linear-gradient(to bottom, #eaf5ff, #bfe0ff);
+  }
+  .done-home .streak-tile {
+    background-color: #ffe6da;
+  }
+  .result-square {
+    border: 2px solid var(--color-navy);
+    border-radius: 6px;
+    box-shadow: 0 3px 4px rgb(15 31 58 / 0.3);
+  }
+}
+
 /* The only animation: a wrong answer shakes, as How to Play says. */
 @keyframes shake {
   0%, 100% { transform: translateX(0); }

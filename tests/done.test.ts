@@ -50,7 +50,7 @@ const finished = (n: number, score: number): Run => ({ id: `run${n}`, date: DAY,
 describe("the finished screen", () => {
   it("shows the score, squares, tier counts and stats", () => {
     const html = render({ dives: 12, average: 241 }, { total: 12345, dive: 67 });
-    for (const text of ["Dive #4 · Done", ">305<", "/ 700", "🟥", "🟧", "🟩", "⬛", "1 Epic · 2 Rare · 3 Uncommon · 1 missed", "Average on this dive: 241", "🔥 1", "best 3", "Your dives", ">12<", "Dives played", "12,345", "+67 this dive", "Next dive coming soon", "Share result", "See answers", "Practice run", "How to play"]) {
+    for (const text of ["Dive #4", ">305<", "/ 700", "Prompt 1: Epic", "Prompt 7: Missed", ">1 Epic<", ">2 Rare<", ">3 Uncommon<", ">1 missed<", "You 305", "Avg 241", "Streak", "best 3", "Your dives", ">12<", "Dives played", "12,345", "+67 this dive", "Next dive coming soon", "Share result", "See answers", "Practice run", "How to play"]) {
       expect(html, text).toContain(text);
     }
     expect(html).not.toContain("Rarest right answer wins");
@@ -64,7 +64,7 @@ describe("the finished screen", () => {
     const store = getStore();
     for (let n = 0; n < 4; n++) await store.saveRun(finished(n, 100 + n));
     expect((await me()).average).toBeNull();
-    expect(render(await me(), null)).not.toContain("average");
+    expect(render(await me(), null)).not.toContain("Avg ");
     await store.saveRun(finished(4, 700));
     expect(await me()).toMatchObject({ average: 221, dives: 1 });
   });
