@@ -10,7 +10,7 @@ const PROMPTS = ["campus-building", "big-ten"];
 /** A run over two prompts: a rejected input on the second, then an accepted one on each. */
 async function play(playerId: string, finish = true) {
   const store = getStore();
-  await store.saveDaily({ date: "2026-12-18", puzzleNumber: 1, promptIds: PROMPTS, publishedAt: T0, auto: false });
+  await store.saveDaily({ date: "2026-12-18", puzzleNumber: 1, promptIds: PROMPTS, publishedAt: T0 });
   const { runId } = await startRun({ playerId, ip: "1.1.1.1", now: T0 });
   let now = T0;
   for (const [i, answer] of ["Royce Hall", "USC"].entries()) {

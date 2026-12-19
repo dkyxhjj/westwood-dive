@@ -57,30 +57,39 @@ const GRACE_MS = 1_500;
 const FEEDBACK_MS = 2_000;
 
 /** Local storage keys: the server is the source of truth, this only lets a refresh resume. */
-export const runKey = (date: string) => `wd_run_${date}`;
+export const runKey = (date: string) => `wd_run_${date}`; // `date` is the dive's id
 export const resultKey = (date: string) => `wd_result_${date}`;
 const STREAK_KEY = "wd_streak";
 
+/** Consecutive dives played, by number. However far apart they were doesn't matter. */
 export interface Streak {
-  last: string | null;
+  last: number | null;
   current: number;
   best: number;
 }
 
+export function nextStreak(s: Streak, dive: number): Streak {
+  if (s.last !== null && s.last >= dive) return s;
+  const current = s.last === dive - 1 ? s.current + 1 : 1;
+  return { last: dive, current, best: Math.max(s.best, current) };
+}
+
+/** What the streak is worth now: nothing once a whole dive has gone by unplayed. */
+export const liveStreak = (s: Streak, currentDive: number) => (s.last !== null && s.last >= currentDive - 1 ? s.current : 0);
+
 export function readStreak(): Streak {
   try {
-    return { last: null, current: 0, best: 0, ...JSON.parse(localStorage.getItem(STREAK_KEY) ?? "{}") };
+    const s = { last: null, current: 0, best: 0, ...JSON.parse(localStorage.getItem(STREAK_KEY) ?? "{}") };
+    // saved when streaks followed days: the saved result for that date knows its dive number
+    if (typeof s.last === "string") s.last = JSON.parse(localStorage.getItem(resultKey(s.last)) ?? "null")?.puzzleNumber ?? null;
+    return s;
   } catch {
     return { last: null, current: 0, best: 0 };
   }
 }
 
-function bumpStreak(date: string) {
-  const s = readStreak();
-  if (s.last === date) return;
-  const y = new Date(Date.parse(`${date}T12:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
-  const current = s.last === y ? s.current + 1 : 1;
-  localStorage.setItem(STREAK_KEY, JSON.stringify({ last: date, current, best: Math.max(s.best, current) }));
+function bumpStreak(dive: number) {
+  localStorage.setItem(STREAK_KEY, JSON.stringify(nextStreak(readStreak(), dive)));
 }
 
 /** Drops the saved run of a replaced dive, so a reload doesn't bring it back. */
@@ -275,7 +284,7 @@ export const useGame = create<GameState>((set, get) => ({
       const summary: FinishSummary = { ...(await api<FinishSummary>(`/api/run/${run.runId}/finish`, run, { method: "POST" })), token: run.token };
       if (summary.counted || !localStorage.getItem(resultKey(summary.date))) {
         localStorage.setItem(resultKey(summary.date), JSON.stringify(summary));
-        bumpStreak(summary.date);
+        bumpStreak(summary.puzzleNumber);
       }
       set({ summary, phase: "done" });
     } catch (e) {

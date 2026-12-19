@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { GET } from "@/app/api/admin/[...path]/route";
 import { clearSlot, loadDraft, moveSlot, pick, saveDraft, searchBank, tidy, type BankPrompt } from "@/lib/diveDraft";
-import { planPrompts, publishDive } from "@/lib/schedule";
+import { publishNewDive } from "@/lib/schedule";
+import { firstSeven } from "./helpers";
 import { getStore, resetStore } from "@/lib/store";
 
 vi.mock("next/headers", () => ({
@@ -31,15 +32,8 @@ async function schedule() {
 
 describe("the next dive's draft", () => {
   it("starts empty", async () => {
-    vi.stubEnv("AUTO_PUBLISH", undefined);
-    const { next, perDay, approved } = await schedule();
-    expect(next).toEqual([]);
-    expect(tidy(loadDraft(storage()) ?? next, perDay, approved.map((p: BankPrompt) => p.id))).toEqual(Array(7).fill(null));
-  });
-
-  it("is still planned from the dive order with auto publish on", async () => {
-    vi.stubEnv("AUTO_PUBLISH", "true");
-    expect((await schedule()).next).toEqual(await planPrompts(1));
+    const { perDive, approved } = await schedule();
+    expect(tidy(loadDraft(storage()), perDive, approved.map((p: BankPrompt) => p.id))).toEqual(Array(7).fill(null));
   });
 
   it("won't take the same prompt twice", () => {
@@ -70,21 +64,21 @@ describe("the next dive's draft", () => {
 
   it("can't be published with fewer than 7, or with a repeat", async () => {
     vi.useFakeTimers({ now: Date.parse("2026-12-18T20:00:00Z"), toFake: ["Date"] });
-    const ids = await planPrompts(1);
+    const ids = await firstSeven();
     for (const bad of [[], ids.slice(0, 6), [...ids.slice(0, 6), ids[0]]]) {
-      await expect(publishDive("2026-12-18", bad)).rejects.toThrow("wrong_dive_size");
+      await expect(publishNewDive(bad)).rejects.toThrow("wrong_dive_size");
     }
     // still 7 when fewer are approved
     for (const p of (await getStore().listPrompts()).slice(3)) await getStore().savePrompt({ ...p, status: "draft" });
-    await expect(publishDive("2026-12-18", ids.slice(0, 3))).rejects.toThrow("wrong_dive_size");
+    await expect(publishNewDive(ids.slice(0, 3))).rejects.toThrow("wrong_dive_size");
   });
 });
 
 describe("the prompt picker", () => {
   it("lists approved prompts only, with when they were last used", async () => {
     vi.useFakeTimers({ now: Date.parse("2026-12-18T20:00:00Z"), toFake: ["Date"] });
-    const ids = await planPrompts(1);
-    await publishDive("2026-12-18", ids);
+    const ids = await firstSeven();
+    await publishNewDive(ids);
     const all = await getStore().listPrompts();
     await getStore().savePrompt({ ...all[0], id: "extra", status: "draft" });
     await getStore().savePrompt({ ...all[0], id: "old", status: "retired" });

@@ -7,14 +7,13 @@ import type { FinishSummary, Streak } from "@/store/game";
 
 export interface PublicStats {
   total: number | null;
-  today: number | null;
+  /** Finished runs on the current dive. */
+  dive: number | null;
 }
 
 export interface MyStats {
   dives: number;
   average: number | null;
-  nextPublished: boolean;
-  msToReset: number;
 }
 
 const format = (n: number) => n.toLocaleString("en-US");
@@ -29,13 +28,6 @@ export function tierLine(slots: FinishSummary["slots"]): string {
     .join(" · ");
 }
 
-export function nextLine(published: boolean, ms: number): string {
-  if (!published) return "Next dive coming soon";
-  const minutes = Math.max(1, Math.ceil(ms / 60_000));
-  const hours = Math.floor(minutes / 60);
-  return `Next dive in ${hours ? `${hours}h ` : ""}${minutes % 60}m`;
-}
-
 function Tile({ label, value, under }: { label: string; value: string; under?: string }) {
   return (
     <div className="paper flex min-w-0 flex-1 flex-col items-center justify-center px-1 py-2 text-center">
@@ -46,13 +38,12 @@ function Tile({ label, value, under }: { label: string; value: string; under?: s
   );
 }
 
-/** The finished-for-today screen. All it shows comes in as props. */
+/** The screen once the current dive is finished. All it shows comes in as props. */
 export function DoneView({
   played,
   streak,
   mine,
   runs,
-  next,
   copy,
   onShare,
   onPractice,
@@ -61,7 +52,6 @@ export function DoneView({
   streak: Streak | null;
   mine: MyStats | null;
   runs: PublicStats | null;
-  next: string | null;
   copy: "idle" | "copied" | "failed";
   onShare: () => void;
   onPractice: () => void;
@@ -87,22 +77,22 @@ export function DoneView({
           })}
         </div>
         <p className="text-sm">{tierLine(played.slots)}</p>
-        {mine?.average != null && <p className="text-sm text-muted">Today&apos;s average: {format(mine.average)}</p>}
+        {mine?.average != null && <p className="text-sm text-muted">Average on this dive: {format(mine.average)}</p>}
       </section>
 
       <div className="flex w-full items-stretch gap-2">
         <Tile label="Streak" value={`🔥 ${streak?.current ?? 0}`} under={`best ${streak?.best ?? 0}`} />
         <Tile label="Your dives" value={mine ? format(mine.dives) : "…"} />
-        {runs?.total != null && <Tile label="Dives played" value={format(runs.total)} under={`+${format(runs.today ?? 0)} today`} />}
+        {runs?.total != null && <Tile label="Dives played" value={format(runs.total)} under={`+${format(runs.dive ?? 0)} this dive`} />}
       </div>
 
-      <p className="text-sm text-muted">{next ?? " "}</p>
+      <p className="text-sm text-muted">Next dive coming soon</p>
 
       <button onClick={onShare} className="chunk w-full bg-gold px-6 py-3 text-lg font-medium text-navy">
         {copy === "copied" ? "Copied" : "Share result"}
       </button>
       {copy === "failed" && <p className="text-sm">Couldn&apos;t copy. Open See answers and copy the text there.</p>}
-      <Link href={`/results/${played.date}`} className="chunk w-full bg-cream px-6 py-2.5 font-semibold text-navy">
+      <Link href={`/results/${played.puzzleNumber}`} className="chunk w-full bg-cream px-6 py-2.5 font-semibold text-navy">
         See answers
       </Link>
       <button onClick={onPractice} className="text-sm text-link underline underline-offset-4">
@@ -123,26 +113,12 @@ const getJson = <T,>(url: string) =>
 export function DoneHome({ played, streak, onPractice }: { played: FinishSummary; streak: Streak | null; onPractice: () => void }) {
   const [mine, setMine] = useState<MyStats | null>(null);
   const [runs, setRuns] = useState<PublicStats | null>(null);
-  const [next, setNext] = useState<string | null>(null);
   const [copy, setCopy] = useState<"idle" | "copied" | "failed">("idle");
 
   useEffect(() => {
     void getJson<MyStats>("/api/stats/me").then(setMine);
     void getJson<PublicStats>("/api/stats/public").then(setRuns);
   }, []);
-
-  useEffect(() => {
-    if (!mine) return;
-    const end = Date.now() + mine.msToReset;
-    const tick = () => {
-      // a new day: reload to get its dive
-      if (Date.now() >= end) window.location.reload();
-      else setNext(nextLine(mine.nextPublished, end - Date.now()));
-    };
-    tick();
-    const t = setInterval(tick, 15_000);
-    return () => clearInterval(t);
-  }, [mine]);
 
   async function share() {
     try {
@@ -153,5 +129,5 @@ export function DoneHome({ played, streak, onPractice }: { played: FinishSummary
     }
   }
 
-  return <DoneView played={played} streak={streak} mine={mine} runs={runs} next={next} copy={copy} onShare={share} onPractice={onPractice} />;
+  return <DoneView played={played} streak={streak} mine={mine} runs={runs} copy={copy} onShare={share} onPractice={onPractice} />;
 }

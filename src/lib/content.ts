@@ -4,10 +4,10 @@ import { GameError } from "./game";
 import { aliasKind, slug } from "./importAnswers";
 import { compileMatcher } from "./matcher";
 import { normalize } from "./normalize";
+import { currentDive } from "./game";
 import { playerCount } from "./schedule";
 import { TIERS } from "./scoring";
 import { getStore } from "./store";
-import { pacificDate } from "./time";
 import { activeAnswers, type Answer, type Prompt } from "./types";
 
 export async function getPromptOr404(id: string): Promise<Prompt> {
@@ -73,8 +73,8 @@ async function editWording(p: Prompt, input: NewAnswerInput): Promise<Prompt> {
   if ((await store.listPrompts()).some((o) => o.id !== p.id && normalize(o.text) === normalize(next.text))) {
     throw new GameError("duplicate_prompt_text", 409);
   }
-  const today = await store.getDaily(pacificDate());
-  if (input.confirmed !== true && today?.promptIds.includes(p.id) && (await playerCount(today)) > 0) {
+  const current = await currentDive();
+  if (input.confirmed !== true && current?.promptIds.includes(p.id) && (await playerCount(current)) > 0) {
     throw new GameError("wording_seen", 409);
   }
   return next;
@@ -167,8 +167,8 @@ export async function deleteAnswer(p: Prompt, answerId: string, confirmed: boole
   const min = minAnswersFor(p);
   if (p.status === "approved" && left < min) throw new GameError("drop_below_min", 400, { count: left, min });
   const store = getStore();
-  const today = await store.getDaily(pacificDate());
-  if (!confirmed && today?.promptIds.includes(p.id)) throw new GameError("delete_warning", 409);
+  const current = await currentDive();
+  if (!confirmed && current?.promptIds.includes(p.id)) throw new GameError("delete_warning", 409);
   const hidden = await store.answerScored(p.id, answerId);
   await store.savePrompt({
     ...p,

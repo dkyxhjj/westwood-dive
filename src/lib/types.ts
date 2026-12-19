@@ -61,6 +61,7 @@ export interface PromptSlot {
 
 export interface Run {
   id: string;
+  /** The id of the dive being played (see Daily.date). */
   date: string;
   puzzleNumber: number;
   playerId: string;
@@ -77,12 +78,15 @@ export interface Run {
 }
 
 export interface Daily {
+  /**
+   * The dive's id, which runs, counts and finals are filed under. Dives published when they were
+   * tied to days have their date here; newer ones are `dive-N`.
+   */
   date: string;
   puzzleNumber: number;
   promptIds: string[];
   publishedAt: number;
-  auto: boolean;
-  /** Goes up each time the day's dive is replaced; unset means 1. */
+  /** Goes up each time the dive is replaced; unset means 1. */
   version?: number;
 }
 

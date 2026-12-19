@@ -1,6 +1,6 @@
 # Bruin Dive (MVP)
 
-A free daily browser trivia game for UCLA students: 7 campus prompts a day, 25 seconds each,
+A free browser trivia game for UCLA students: 7 campus prompts a dive, 25 seconds each,
 and the rarer your correct answer, the more it scores. Built from the "UCLA rare-answer trivia game PRD"
 (Dec 18, 2026). Working title from the PRD; fan-made, not affiliated with UCLA.
 
@@ -32,7 +32,7 @@ npm run build && npm start      # production build
 | Results screen + share text (`Bruin Dive #1 · 540/700` + 7 tier squares + link), Web Share API with clipboard fallback | `ResultsSummary.tsx`, `ShareButton.tsx`, `src/lib/share.ts` |
 | Anonymous play with local streaks, resume after refresh | `src/store/game.ts` (local storage) |
 | Yesterday's reveal (top and rarest answers, only after the day ends) | `/api/daily/[date]/reveal`, `RevealPanel.tsx` |
-| Nightly job: freeze the counts of a published dive for the reveal (publishes today's only with `AUTO_PUBLISH=true`) | `/api/cron/finalize`, `vercel.json` (08:05 UTC) |
+| A dive's reveal: its counts are frozen when the next dive is published | `finalizeDive` in `src/lib/game.ts` |
 | Player reports of missed answers, reviewed in the admin Reports tab | `src/lib/reports.ts`, `ReportMissed.tsx` |
 | Admin panel (password, owner only): review queue with one-click "add alias" / "new answer", prompts (approve/retire, edit source note, add answers and aliases), hand-set rarity tiers, dive order (up/down), hand publishing of dives (next-dive draft, publish, edit or unpublish until played), paste or upload import as draft (prompt, category, an optional source note line and links line, then `canonical,aliases,tier` lines, with a preview and line-numbered checks) | `/admin`, `src/app/api/admin/[...path]/route.ts` |
 | Brand rules: own name, navy, ivory and muted gold theme, tier colours without blue/gold, `BD` monogram, no logos or marks; background photo `public/campus.webp`, credit from `public/campus-credit.txt`, "not affiliated" footer | `src/app/layout.tsx`, `globals.css` |
@@ -50,10 +50,9 @@ npm run build && npm start      # production build
 
 ## Defaults I picked where the PRD left it open
 
-- **Daily reset:** midnight Pacific for everyone (`America/Los_Angeles`). Dive numbers count published dives in order, stored on each dive, so a skipped day leaves no gap.
-- **Publishing (beta):** by hand. Nothing creates a dive unless `AUTO_PUBLISH=true`; a day without one says so on the home page. "Publish for today" replaces today's dive even after people have played it: same number, new version, and everyone can play it.
+- **No daily reset:** the newest dive stays live until the next one is published. Nothing about the time of day creates, ends or swaps a dive.
+- **Publishing:** by hand, from seven blank slots. "Publish as new dive" makes the next number current, closes the previous one and reveals its answers. "Replace current dive" keeps the number and bumps the version, so everyone can play it again. One counted run per player per dive; a streak is consecutive dives.
 - **Points:** come from the answer's tier only, so they don't depend on who else has played.
-- **Dive order:** the draft (or, with `AUTO_PUBLISH=true`, the automatic) dive #N takes 7 approved prompts in a row from the admin's order, starting at ((N-1)×7) mod the number approved and wrapping.
 - **Tie rule for fuzzy matches:** accept a single candidate, or a clear winner by edit distance; reject when two answers are equally close (PRD: "If two answers are equally close, reject").
 - **Extra matcher guards:** an input that only adds or drops whole words isn't treated as a typo ("Michigan Tech" doesn't match "Michigan"); a filler-stripped key that is the start of another answer's name isn't added ("Bruin" alone doesn't mean Bruin Plaza). ALL-CAPS codes (COM SCI, STATS) are exact-match only.
 - **Counted run:** claimed when a player presses Start; later runs that day are practice and don't touch counts.
@@ -77,7 +76,6 @@ memory only and loses it between requests.
 
 - `waitUntil` writes after the response
 - Vercel BotID on run start and answer submit; spike check (down-weighting one IP range) in the nightly finalize
-- Email alert when the next 14 days can't be filled (the cron reports `enoughFor7PerDay` but sends nothing)
 - Content: 150–200 reviewed prompts with official-source lists, seed survey for priors and aliases (see `content/SOURCES.md`); the Python pipeline
 - Analytics events (run_start, prompt_view, answer_submit, run_finish, share_click, reveal_view) via Vercel Analytics / PostHog
 - Playwright test of the game flow; Motion animations (CSS animations are used for now); shadcn/ui

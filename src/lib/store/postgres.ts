@@ -95,10 +95,7 @@ export class PgStore implements Store {
     await this.run(`insert into wd_dailies (date, data) values ($1, $2::jsonb) on conflict (date) do update set data = excluded.data`, [d.date, JSON.stringify(d)]);
   }
   async listDailies() {
-    return this.records<Daily>(`select data from wd_dailies order by date`);
-  }
-  async deleteDaily(date: string) {
-    await this.run(`delete from wd_dailies where date = $1`, [date]);
+    return this.records<Daily>(`select data from wd_dailies order by (data->>'puzzleNumber')::int`);
   }
 
   async countFinishedRun(runId: string, date: string) {
@@ -120,9 +117,6 @@ export class PgStore implements Store {
   }
   async listRuns(date: string) {
     return this.records<Run>(`select data from wd_runs where date = $1`, [date]);
-  }
-  async listRunDates() {
-    return (await this.run(`select distinct date from wd_runs`)).map((r) => r.date as string);
   }
   async countPlayerRuns(playerId: string) {
     const [row] = await this.run(`select count(*)::int as n from wd_runs where data->>'playerId' = $1 and data->>'counted' = 'true' and data->>'finishedAt' is not null`, [playerId]);

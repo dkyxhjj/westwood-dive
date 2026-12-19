@@ -21,7 +21,7 @@ export function ResultsSummary({ summary, onReplay }: { summary: FinishSummary; 
           <span className="text-base text-muted">/{summary.maxScore}</span>
         </p>
         <p className="mt-2 text-2xl tracking-[0.2em]">{squares}</p>
-        {!summary.counted && <p className="mt-2 text-xs text-muted">Practice run: it didn&apos;t change today&apos;s counts.</p>}
+        {!summary.counted && <p className="mt-2 text-xs text-muted">Practice run: it didn&apos;t change this dive&apos;s counts.</p>}
       </div>
 
       <ShareButton text={summary.share} />
@@ -46,7 +46,7 @@ export function ResultsSummary({ summary, onReplay }: { summary: FinishSummary; 
 
       {rarest.length > 0 && (
         <section className="paper p-5">
-          <h2 className="label mb-2 text-muted">Rarest answers found so far today</h2>
+          <h2 className="label mb-2 text-muted">Rarest answers found so far on this dive</h2>
           {rarest.map((r, i) => (
             <p key={i} className="text-sm">
               <span className="font-semibold">{r.answer}</span> <span className="text-muted">· {r.percent}% · {r.prompt}</span>
@@ -58,7 +58,7 @@ export function ResultsSummary({ summary, onReplay }: { summary: FinishSummary; 
       <ReportMissed key={summary.runId} runId={summary.runId} date={summary.date} token={summary.token} />
 
       <div className="rule flex flex-wrap items-center justify-center gap-5 text-sm text-link">
-        <Link href={`/results/${summary.date}`} className="underline underline-offset-4">
+        <Link href={`/results/${summary.puzzleNumber}`} className="underline underline-offset-4">
           Results page
         </Link>
         {onReplay && (
@@ -67,7 +67,7 @@ export function ResultsSummary({ summary, onReplay }: { summary: FinishSummary; 
           </button>
         )}
       </div>
-      <p className="text-center text-sm text-muted">New dive at midnight Pacific. Come back tomorrow for the full reveal.</p>
+      <p className="text-center text-sm text-muted">Next dive coming soon. This dive&apos;s full reveal opens when it&apos;s out.</p>
     </div>
   );
 }

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { readStreak, resultKey, useGame, type FinishSummary, type Streak } from "@/store/game";
+import { liveStreak, readStreak, resultKey, useGame, type FinishSummary, type Streak } from "@/store/game";
 import { CountdownRing } from "./CountdownRing";
 import { DepthGauge } from "./DepthGauge";
 import { DoneHome, type PublicStats } from "./DoneHome";
@@ -14,18 +14,17 @@ import { NotAccepted } from "./tiers/NotAccepted";
 import { TierGraphic } from "./tiers/TierGraphic";
 
 interface Today {
-  date: string;
+  /** The current dive's id; null before the first publish. */
+  date: string | null;
   published: boolean;
   version: number;
   puzzleNumber: number | null;
-  lastDive: string | null;
-  yesterday: string;
-  msToReset: number;
+  previous: number | null;
 }
 
 const ERRORS: Record<string, string> = {
   rate_limited: "Too many tries from this network. Wait a minute and try again.",
-  no_dive_today: "No dive today yet. Check back soon.",
+  no_dive: "No dive yet. Check back soon.",
   dive_replaced: "This dive was replaced. Start the new one.",
   run_not_found: "That run expired. Start a new one.",
 };
@@ -55,6 +54,7 @@ export function GameShell() {
       if (cancelled) return;
       setToday(t);
       setStreak(readStreak());
+      if (!t.date) return;
       const saved = localStorage.getItem(resultKey(t.date));
       // a result from a version that was replaced doesn't count as having played today
       const result = saved ? (JSON.parse(saved) as FinishSummary) : null;
@@ -194,9 +194,12 @@ export function GameShell() {
     );
   }
 
-  if (today && !today.published) return <NoDive msToReset={today.msToReset} lastDive={today.lastDive} yesterday={today.yesterday} />;
+  if (today && !today.published) return <NoDive />;
 
-  if (played) return <DoneHome played={played} streak={streak} onPractice={() => g.start()} />;
+  // a streak is over once a whole dive has gone by
+  const shown = streak && { ...streak, current: today?.puzzleNumber ? liveStreak(streak, today.puzzleNumber) : streak.current };
+
+  if (played) return <DoneHome played={played} streak={shown} onPractice={() => g.start()} />;
 
   // Home
   return (
@@ -207,9 +210,9 @@ export function GameShell() {
           Rarest right answer wins.
         </h1>
         <p className="max-w-xs text-muted">Name something that fits each prompt in 25 seconds. The rarer the answer, the more it&apos;s worth.</p>
-        {streak && streak.current > 0 && (
+        {shown && shown.current > 0 && (
           <p className="rounded-full bg-tint/10 px-3 py-1 text-sm font-semibold">
-            🔥 {streak.current}-day streak <span className="text-muted">· best {streak.best}</span>
+            🔥 {shown.current}-dive streak <span className="text-muted">· best {shown.best}</span>
           </p>
         )}
         <div className="flex w-full flex-col items-center gap-2">
@@ -218,7 +221,7 @@ export function GameShell() {
             disabled={!today || g.phase === "loading"}
             className="chunk w-full bg-gold px-6 py-4 text-xl font-medium text-navy disabled:opacity-50"
           >
-            {g.phase === "loading" ? "Diving…" : "Start today's dive"}
+            {g.phase === "loading" ? "Diving…" : "Start the dive"}
           </button>
           {runs?.total != null && (
             <p className="text-sm text-muted">
@@ -230,7 +233,7 @@ export function GameShell() {
           How to play
         </Link>
       </section>
-      {today && <RevealPanel date={today.yesterday} />}
+      {today?.previous != null && <RevealPanel dive={today.previous} />}
     </div>
   );
 }

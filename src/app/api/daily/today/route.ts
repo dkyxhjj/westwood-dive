@@ -1,27 +1,21 @@
+import { currentDive } from "@/lib/game";
 import { handle, json } from "@/lib/http";
-import { autoPublish, numberFor } from "@/lib/schedule";
-import { getStore } from "@/lib/store";
-import { addDays, msToReset, pacificDate } from "@/lib/time";
 
 export const dynamic = "force-dynamic";
 
-/** Public info for the home screen: today's date and dive number (no prompt text). Creates nothing. */
+/**
+ * Public info for the home screen about the current dive (no prompt text). "today" is only the
+ * path's old name: nothing here depends on the clock.
+ */
 export async function GET() {
   return handle(async () => {
-    const now = Date.now();
-    const date = pacificDate(now);
-    const dailies = await getStore().listDailies();
-    const today = dailies.find((d) => d.date === date);
-    const published = !!today || autoPublish();
+    const dive = await currentDive();
     return json({
-      date,
-      published,
-      version: today?.version ?? 1,
-      puzzleNumber: today?.puzzleNumber ?? (published ? numberFor(date, dailies) : null),
-      lastDive: dailies.filter((d) => d.date < date).at(-1)?.date ?? null,
-      yesterday: addDays(date, -1),
-      msToReset: msToReset(now),
-      serverNow: now,
+      date: dive?.date ?? null,
+      published: !!dive,
+      version: dive?.version ?? 1,
+      puzzleNumber: dive?.puzzleNumber ?? null,
+      previous: dive && dive.puzzleNumber > 1 ? dive.puzzleNumber - 1 : null,
     });
   });
 }

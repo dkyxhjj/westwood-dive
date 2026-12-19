@@ -14,18 +14,15 @@ export interface Store {
   // Schedule
   getDaily(date: string): Promise<Daily | undefined>;
   saveDaily(d: Daily): Promise<void>;
-  /** Every published dive, oldest first. */
+  /** Every published dive, by number. */
   listDailies(): Promise<Daily[]>;
-  deleteDaily(date: string): Promise<void>;
 
   // Runs
   getRun(id: string): Promise<Run | undefined>;
   saveRun(r: Run): Promise<void>;
   /** Every run started on this date, whatever the dive version. */
   listRuns(date: string): Promise<Run[]>;
-  /** The dates that have at least one run. */
-  listRunDates(): Promise<string[]>;
-  /** Marks a counted run for this player today. Returns true only the first time. */
+  /** Marks a counted run for this player on this dive. Returns true only the first time. */
   claimCountedRun(date: string, playerId: string): Promise<boolean>;
 
   // Finished-run counters, so nothing has to scan the runs

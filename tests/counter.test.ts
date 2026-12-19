@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GET as publicStats } from "@/app/api/stats/public/route";
 import { GET as adminGet, POST as adminPost } from "@/app/api/admin/[...path]/route";
-import { finalizeDay, finishRun, getRunPrompt, runState, startRun, submitAnswer } from "@/lib/game";
+import { finalizeDive, finishRun, getRunPrompt, runState, startRun, submitAnswer } from "@/lib/game";
 import { submitReport } from "@/lib/reports";
-import { planPrompts, publishDive, replaceToday } from "@/lib/schedule";
+import { publishNewDive, replaceCurrentDive } from "@/lib/schedule";
+import { firstSeven } from "./helpers";
 import { getStore, resetStore } from "@/lib/store";
 
 const session = vi.hoisted(() => ({ admin: true }));
@@ -15,7 +16,7 @@ vi.mock("next/headers", () => ({
 }));
 
 const T0 = Date.parse("2026-12-18T20:00:00Z");
-const DAY = "2026-12-18";
+const DAY = "dive-1"; // the first dive published
 
 beforeEach(async () => {
   session.admin = true;
@@ -23,7 +24,7 @@ beforeEach(async () => {
   vi.stubEnv("RUN_SECRET", "test-secret-long-enough-0000");
   vi.stubEnv("ADMIN_PASSWORD", "test-password");
   resetStore();
-  await publishDive(DAY, await planPrompts(1));
+  await publishNewDive(await firstSeven());
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -58,7 +59,7 @@ describe("run counter", () => {
     await finishRun(runId, now);
     await finishRun(runId, now);
     expect(await total()).toBe(1);
-    expect((await get("stats")).body).toEqual({ total: 1, today: 1 });
+    expect((await get("stats")).body).toEqual({ total: 1, dive: 1 });
     expect((await get("schedule")).body.published[0].runs).toBe(1);
   });
 
@@ -71,12 +72,12 @@ describe("run counter", () => {
     expect(await total()).toBe(2);
   });
 
-  it("picks up a run abandoned on its last prompt, at the nightly job", async () => {
+  it("picks up a run abandoned on its last prompt, when the dive is closed", async () => {
     const { runId } = await start();
     const now = await timeOut(runId);
     expect(await total()).toBe(0);
-    await finalizeDay(DAY, now);
-    await finalizeDay(DAY, now);
+    await finalizeDive(DAY, now);
+    await finalizeDive(DAY, now);
     expect(await total()).toBe(1);
   });
 
@@ -85,10 +86,10 @@ describe("run counter", () => {
     await timeOut(early.runId, 3);
     const onLast = await start("p2");
     const now = await timeOut(onLast.runId);
-    await finalizeDay(DAY, T0);
+    await finalizeDive(DAY, T0);
     expect(await total()).toBe(0);
-    await replaceToday(await planPrompts(1));
-    await finalizeDay(DAY, now);
+    await replaceCurrentDive(await firstSeven());
+    await finalizeDive(DAY, now);
     await expect(finishRun(onLast.runId, now)).rejects.toThrow("dive_replaced");
     expect(await total()).toBe(0);
   });

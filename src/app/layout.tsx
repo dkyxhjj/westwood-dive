@@ -7,8 +7,8 @@ const fredoka = Fredoka({ subsets: ["latin"], variable: "--font-fredoka" });
 const nunito = Nunito({ subsets: ["latin"], variable: "--font-nunito" });
 
 export const metadata: Metadata = {
-  title: "Bruin Dive · daily campus trivia",
-  description: "A free daily trivia game for Bruins: campus prompts, and the rarer your right answer, the more it scores.",
+  title: "Bruin Dive · campus trivia",
+  description: "A free trivia game for Bruins: campus prompts, and the rarer your right answer, the more it scores.",
 };
 
 export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#2774ae" };

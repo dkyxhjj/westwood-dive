@@ -22,7 +22,7 @@ export function AnswerRow({ promptId, answer: a, onChanged }: { promptId: string
       done?.();
       await onChanged();
     } catch (e) {
-      // today's dive: the server wants a second yes
+      // the current dive: the server wants a second yes
       if (e instanceof ApiError && e.code === "delete_warning") setDeleting({ warning: e.message });
       else {
         setError((e as Error).message);

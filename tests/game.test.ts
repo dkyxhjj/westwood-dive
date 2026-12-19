@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resetStore } from "@/lib/store";
-import { finalizeDay, finishRun, getReveal, getRunPrompt, runState, startRun, submitAnswer } from "@/lib/game";
-import { diveFor, planPrompts } from "@/lib/schedule";
+import { finalizeDive, finishRun, getReveal, getRunPrompt, runState, startRun, submitAnswer } from "@/lib/game";
+import { publishNewDive } from "@/lib/schedule";
+import { firstSeven } from "./helpers";
 import { ANSWER_MS, GRACE_MS } from "@/lib/time";
 import { getStore } from "@/lib/store";
 
@@ -15,17 +16,16 @@ async function answerFor(promptId: string): Promise<string> {
   return a.canonical;
 }
 
-// these play dives that auto planning creates
-beforeEach(() => vi.stubEnv("AUTO_PUBLISH", "true"));
 afterEach(() => vi.unstubAllEnvs());
 
-describe("daily dive flow", () => {
+describe("dive flow", () => {
   beforeEach(() => {
     resetStore();
     used.clear();
   });
 
   it("plays a full run, enforces order, timeouts, reuse and one counted run", async () => {
+    await publishNewDive(await firstSeven());
     const start = await startRun({ playerId: "p1", ip: "1.1.1.1", now: T0 });
     expect(start.promptCount).toBe(7);
     expect(start.counted).toBe(true);
@@ -63,7 +63,7 @@ describe("daily dive flow", () => {
     expect(fin.share).toMatch(/^Bruin Dive #1 · \d+\/700\n/);
     expect([...fin.share.split("\n")[1]].length).toBe(7);
 
-    // second run the same day does not count
+    // a second run on the same dive does not count
     const again = await startRun({ playerId: "p1", ip: "1.1.1.1", now: now + 1000 });
     expect(again.counted).toBe(false);
 
@@ -71,9 +71,10 @@ describe("daily dive flow", () => {
     const queue = await getStore().listUnmatched();
     expect(queue.some((u) => u.normalized === "zzqxvflurb")).toBe(true);
 
-    // reveal is hidden today, visible tomorrow
-    await expect(getReveal("2026-12-18", now)).rejects.toThrow("not_available_yet");
-    const reveal = await getReveal("2026-12-18", T0 + 86_400_000);
+    // the reveal waits for the next dive
+    await expect(getReveal("1", now)).rejects.toThrow("not_available_yet");
+    await publishNewDive(await firstSeven());
+    const reveal = await getReveal("1", now);
     expect(reveal.prompts).toHaveLength(7);
     expect(reveal.prompts[0].top[0].count).toBe(1);
   });
@@ -81,7 +82,7 @@ describe("daily dive flow", () => {
   it("rejects reusing the same answer in one run", async () => {
     const store = getStore();
     const all = await store.listPrompts();
-    // Pin today's dive to two prompts that share an answer name, so the overlap is guaranteed.
+    // Pin the dive to two prompts that share an answer name, so the overlap is guaranteed.
     let shared: { a: number; b: number; name: string } | null = null;
     let pair: string[] = [];
     for (const p of all)
@@ -90,7 +91,7 @@ describe("daily dive flow", () => {
         if (x && !shared) [shared, pair] = [{ a: 0, b: 1, name: x.canonical }, [p.id, q.id]];
       }
     expect(shared).not.toBeNull();
-    await store.saveDaily({ date: "2026-12-18", puzzleNumber: 1, promptIds: pair, publishedAt: T0, auto: false });
+    await store.saveDaily({ date: "2026-12-18", puzzleNumber: 1, promptIds: pair, publishedAt: T0 });
     const start = await startRun({ playerId: "p2", ip: "2.2.2.2", now: T0 });
     const run = (await store.getRun(start.runId))!;
     const prompts = await Promise.all(run.slots.map((s) => store.getPrompt(s.promptId)));
@@ -110,48 +111,15 @@ describe("daily dive flow", () => {
     const store = getStore();
     const p = (await store.getPrompt("campus-building"))!;
     await store.savePrompt({ ...p, answers: p.answers.map((a) => (a.id === "royce" ? { ...a, tier: "Legendary" as const } : a)) });
-    await store.saveDaily({ date: "2026-12-18", puzzleNumber: 1, promptIds: ["campus-building"], publishedAt: T0, auto: false });
+    await store.saveDaily({ date: "2026-12-18", puzzleNumber: 1, promptIds: ["campus-building"], publishedAt: T0 });
     for (const playerId of ["a", "b", "c"]) {
       const start = await startRun({ playerId, ip: "3.3.3.3", now: T0 });
       const pr = await getRunPrompt(start.runId, 0, T0);
       expect(await submitAnswer(start.runId, 0, "Royce Hall", pr.previewEndsAt + 10)).toMatchObject({ tier: "Legendary", points: 100 });
     }
     const before = structuredClone(await store.getPrompt("campus-building"));
-    await finalizeDay("2026-12-18");
+    await finalizeDive("2026-12-18");
     expect(await store.getPrompt("campus-building")).toEqual(before);
     expect((await store.getFinal("2026-12-18", "campus-building"))!.counts.royce).toBe(3);
-  });
-});
-
-describe("auto planning", () => {
-  beforeEach(() => resetStore());
-
-  const approvedIds = async () => (await getStore().listPrompts()).filter((p) => p.status === "approved").map((p) => p.id).sort();
-
-  it("follows position, 7 in a row, wrapping at the end", async () => {
-    const store = getStore();
-    const order = (await approvedIds()).reverse();
-    for (const [position, id] of order.entries()) await store.savePrompt({ ...(await store.getPrompt(id))!, position });
-    for (let n = 1; n <= 10; n++) {
-      const start = ((n - 1) * 7) % order.length;
-      const expected = Array.from({ length: 7 }, (_, i) => order[(start + i) % order.length]);
-      expect(await planPrompts(n)).toEqual(expected);
-    }
-  });
-
-  it("puts unset positions last, by id", async () => {
-    const store = getStore();
-    const ids = await approvedIds();
-    const last = ids[ids.length - 1];
-    await store.savePrompt({ ...(await store.getPrompt(last))!, position: 0 });
-    expect(await planPrompts(1)).toEqual([last, ...ids.slice(0, 6)]);
-  });
-
-  it("leaves a published day alone after a reorder", async () => {
-    const store = getStore();
-    const published = (await diveFor("2026-12-18"))!;
-    const id = (await approvedIds()).pop()!;
-    await store.savePrompt({ ...(await store.getPrompt(id))!, position: 0 });
-    expect((await diveFor("2026-12-18"))!.promptIds).toEqual(published.promptIds);
   });
 });

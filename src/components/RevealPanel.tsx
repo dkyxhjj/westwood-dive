@@ -8,16 +8,16 @@ interface Reveal {
   prompts: { text: string; category: string; players: number; validAnswers: number; top: { answer: string; percent: number }[]; rarest: { answer: string; percent: number }[] }[];
 }
 
-/** Yesterday's top and rarest answers per prompt. */
-export function RevealPanel({ date, title = "Yesterday's reveal" }: { date: string; title?: string }) {
+/** A closed dive's top and rarest answers per prompt. `dive` is its number. */
+export function RevealPanel({ dive, title = "Last dive's reveal" }: { dive: number; title?: string }) {
   const [data, setData] = useState<Reveal | null>(null);
   const [open, setOpen] = useState<number | null>(null);
   useEffect(() => {
-    fetch(`/api/daily/${date}/reveal`)
+    fetch(`/api/daily/${dive}/reveal`)
       .then((r) => (r.ok ? r.json() : null))
       .then(setData)
       .catch(() => setData(null));
-  }, [date]);
+  }, [dive]);
   if (!data) return null;
   const played = data.prompts.some((p) => p.players > 0);
   return (
@@ -25,7 +25,7 @@ export function RevealPanel({ date, title = "Yesterday's reveal" }: { date: stri
       <h2 className="label mb-1 text-muted">
         {title} · #{data.puzzleNumber}
       </h2>
-      {!played && <p className="text-sm text-muted">Nobody dove that day.</p>}
+      {!played && <p className="text-sm text-muted">Nobody played that dive.</p>}
       {played && (
         <ul className="divide-y divide-tint/20">
           {data.prompts.map((p, i) => (

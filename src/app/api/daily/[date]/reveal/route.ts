@@ -1,11 +1,7 @@
-import { GameError, getReveal } from "@/lib/game";
+import { getReveal } from "@/lib/game";
 import { handle, json } from "@/lib/http";
-import { isDateString } from "@/lib/time";
 
+/** `date` is a dive number, or the id of an older dive. */
 export async function GET(_req: Request, ctx: { params: Promise<{ date: string }> }) {
-  return handle(async () => {
-    const { date } = await ctx.params;
-    if (!isDateString(date)) throw new GameError("bad_date");
-    return json(await getReveal(date));
-  });
+  return handle(async () => json(await getReveal((await ctx.params).date)));
 }

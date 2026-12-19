@@ -1,8 +1,9 @@
 import { PGlite } from "@electric-sql/pglite";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { finalizeDay, finishRun, getReveal, getRunPrompt, startRun, submitAnswer } from "@/lib/game";
+import { finalizeDive, finishRun, getReveal, getRunPrompt, startRun, submitAnswer } from "@/lib/game";
 import { submitReport } from "@/lib/reports";
-import { planPrompts, publishDive, replaceToday, unpublishDive } from "@/lib/schedule";
+import { publishNewDive, replaceCurrentDive } from "@/lib/schedule";
+import { firstSeven } from "./helpers";
 import { getStore, resetStore } from "@/lib/store";
 import { LocalStore } from "@/lib/store/local";
 import { PgStore, type Query } from "@/lib/store/postgres";
@@ -11,7 +12,7 @@ import type { Prompt, Report, Run } from "@/lib/types";
 const db = new PGlite();
 const query: Query = async (text, params) => (await db.query<Record<string, unknown>>(text, params)).rows;
 const T0 = Date.parse("2026-12-18T20:00:00Z");
-const DAY = "2026-12-18";
+const DAY = "dive-1"; // the first dive published
 
 async function empty() {
   const { rows } = await db.query<{ tablename: string }>(`select tablename from pg_tables where tablename like 'wd\\_%'`);
@@ -48,18 +49,18 @@ describe.each([
     expect(await store.getPrompt("nope")).toBeUndefined();
   });
 
-  it("stores, lists and deletes dives and runs", async () => {
+  it("stores dives in number order, and runs", async () => {
     const store = make();
-    const daily = (date: string) => ({ date, puzzleNumber: 2, version: 3, promptIds: ["a"], publishedAt: T0, auto: false });
-    await store.saveDaily(daily("2026-12-20"));
-    await store.saveDaily(daily(DAY));
-    expect((await store.listDailies()).map((d) => d.date)).toEqual([DAY, "2026-12-20"]);
-    await store.deleteDaily("2026-12-20");
-    expect([await store.getDaily("2026-12-20"), await store.getDaily(DAY)]).toEqual([undefined, daily(DAY)]);
+    const daily = (date: string, puzzleNumber: number) => ({ date, puzzleNumber, version: 3, promptIds: ["a"], publishedAt: T0 });
+    await store.saveDaily(daily("dive-10", 10));
+    await store.saveDaily(daily("dive-2", 2));
+    await store.saveDaily(daily("2026-12-18", 1));
+    expect((await store.listDailies()).map((d) => d.puzzleNumber)).toEqual([1, 2, 10]);
+    expect([await store.getDaily("dive-3"), await store.getDaily("dive-2")]).toEqual([undefined, daily("dive-2", 2)]);
     await store.saveRun(run("r1"));
     await store.saveRun({ ...run("r1"), totalScore: 5 });
     expect((await store.getRun("r1"))!.totalScore).toBe(5);
-    expect([(await store.listRuns(DAY)).length, await store.listRunDates()]).toEqual([1, [DAY]]);
+    expect((await store.listRuns(DAY)).length).toBe(1);
   });
 
   it("claims a counted run once and counts answers", async () => {
@@ -137,9 +138,9 @@ describe("postgres store", () => {
     expect(await second.getPrompt("mine")).toBeDefined();
   });
 
-  it("runs a dive end to end: publish, play, report, replace, reveal", async () => {
+  it("runs a dive end to end: publish, play, report, replace, publish, reveal", async () => {
     resetStore(new PgStore(query));
-    await publishDive(DAY, await planPrompts(1));
+    await publishNewDive(await firstSeven());
     const play = async () => {
       const start = await startRun({ playerId: "p1", ip: "1.1.1.1", now: T0 });
       let now = T0;
@@ -156,12 +157,11 @@ describe("postgres store", () => {
     expect(one.summary.totalScore).toBeGreaterThan(0);
     const promptId = (await getStore().getRun(one.start.runId))!.slots[0].promptId;
     expect(await submitReport(one.start.runId, { promptId, typed: "Trojanville", suggested: "USC" }, T0)).toEqual({ ok: true });
-    await expect(unpublishDive(DAY)).rejects.toThrow("dive_played");
-    expect((await replaceToday(await planPrompts(1))).version).toBe(2);
+    expect((await replaceCurrentDive(await firstSeven())).version).toBe(2);
     const two = await play();
     expect([two.start.counted, two.start.version]).toEqual([true, 2]);
-    await finalizeDay(DAY);
-    const reveal = await getReveal(DAY, T0 + 86_400_000);
+    await publishNewDive(await firstSeven());
+    const reveal = await getReveal("1");
     expect([reveal.version, reveal.prompts[0].players]).toEqual([2, 1]);
   });
 });

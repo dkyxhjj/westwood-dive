@@ -1,21 +1,21 @@
 import { NextResponse } from "next/server";
+import { currentDive } from "@/lib/game";
 import { handle } from "@/lib/http";
 import { getStore } from "@/lib/store";
-import { pacificDate } from "@/lib/time";
 
 export const dynamic = "force-dynamic";
 
-/** Finished runs, all time and today. Nothing else: this one is public and cached. */
+/** Finished runs, all time and on the current dive. Nothing else: this one is public and cached. */
 export async function GET() {
   return handle(async () => {
     let total: number | null = null;
-    let today: number | null = null;
+    let dive: number | null = null;
     if (process.env.SHOW_RUN_COUNT?.toLowerCase() !== "false") {
-      const date = pacificDate();
-      const totals = await getStore().getRunTotals(["all", date]);
+      const id = (await currentDive())?.date;
+      const totals = await getStore().getRunTotals(id ? ["all", id] : ["all"]);
       total = totals.all;
-      today = totals[date];
+      dive = id ? totals[id] : 0;
     }
-    return NextResponse.json({ total, today }, { headers: { "Cache-Control": "public, max-age=0, s-maxage=30" } });
+    return NextResponse.json({ total, dive }, { headers: { "Cache-Control": "public, max-age=0, s-maxage=30" } });
   });
 }

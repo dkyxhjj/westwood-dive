@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DELETE, GET, PATCH, POST } from "@/app/api/admin/[...path]/route";
-import { finalizeDay, getReveal, getRunPrompt, startRun, submitAnswer } from "@/lib/game";
+import { getReveal, getRunPrompt, startRun, submitAnswer } from "@/lib/game";
 import { compileMatcher } from "@/lib/matcher";
-import { planPrompts, publishDive } from "@/lib/schedule";
+import { publishNewDive } from "@/lib/schedule";
+import { firstSeven } from "./helpers";
 import { getStore, resetStore } from "@/lib/store";
 import { activeAnswers, type Answer } from "@/lib/types";
 
@@ -14,7 +15,7 @@ vi.mock("next/headers", () => ({
 }));
 
 const T0 = Date.parse("2026-12-18T20:00:00Z");
-const DAY = "2026-12-18";
+const DAY = "dive-1"; // the first dive published
 const NAMES = ["Royce Quad", "Powell Steps", "Kerckhoff Patio", "Janss Terrace", "Sculpture Garden", "Inverted Fountain"];
 
 beforeEach(async () => {
@@ -48,7 +49,7 @@ const remove = (id: string, confirmed = false) => call(DELETE, ["prompts", "spot
 
 /** Publishes the prompt as today's dive; with `text`, someone answers it. */
 async function dive(text?: string) {
-  await publishDive(DAY, ["spots", ...(await planPrompts(1)).filter((id) => id !== "spots")].slice(0, 7));
+  await publishNewDive(["spots", ...(await firstSeven()).filter((id) => id !== "spots")].slice(0, 7));
   if (!text) return;
   const { runId } = await startRun({ playerId: "p1", ip: "1.1.1.1", now: T0 });
   const p = await getRunPrompt(runId, 0, T0);
@@ -92,8 +93,8 @@ describe("deleting an answer", () => {
     expect(await matches("Royce Quad")).toBeNull();
     const listed = await (await GET(new Request("http://test"), { params: Promise.resolve({ path: ["prompts"] }) })).json();
     expect(listed.prompts.find((p: { id: string }) => p.id === "spots").answers).toHaveLength(5);
-    await finalizeDay(DAY);
-    const reveal = await getReveal(DAY, T0 + 86_400_000);
+    await publishNewDive(await firstSeven()); // closes the first dive
+    const reveal = await getReveal("1");
     expect(reveal.prompts[0].top.map((a) => a.answer)).toEqual(["Royce Quad"]);
     expect(reveal.prompts[0].validAnswers).toBe(5);
   });

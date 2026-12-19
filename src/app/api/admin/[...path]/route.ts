@@ -1,17 +1,17 @@
 import { cookies } from "next/headers";
 import { MIN_ANSWERS_TO_APPROVE, MIN_COMPLETE_SET_ANSWERS, minAnswersFor } from "@/lib/approval";
-import { GameError } from "@/lib/game";
+import { currentDive, GameError } from "@/lib/game";
 import { handle, json, rateLimit, requireAdmin } from "@/lib/http";
 import { parseImport, slug } from "@/lib/importAnswers";
 import { addAlias, deleteAnswer, getPromptOr404, withEditedAnswer, withNewAnswer, type EditAnswerInput, type NewAnswerInput } from "@/lib/content";
 import { compileMatcher } from "@/lib/matcher";
 import { normalize } from "@/lib/normalize";
-import { autoPublish, byPosition, editDive, lockReasons, planPrompts, playerCount, PROMPTS_PER_DAY, publishDive, replaceToday, unpublishDive } from "@/lib/schedule";
+import { byPosition, playerCount, PROMPTS_PER_DIVE, publishNewDive, replaceCurrentDive } from "@/lib/schedule";
 import { TIERS } from "@/lib/scoring";
 import { ADMIN_COOKIE, adminConfigured, checkAdminPassword, makeAdminSession } from "@/lib/security";
 import { openReports, resolveReport, type ReportAction } from "@/lib/reports";
 import { getStore } from "@/lib/store";
-import { addDays, isDateString, pacificDate } from "@/lib/time";
+import { isDateString, pacificDate } from "@/lib/time";
 import { activeAnswers, type Answer, type Prompt, type PromptStatus } from "@/lib/types";
 
 type Ctx = { params: Promise<{ path: string[] }> };
@@ -39,11 +39,12 @@ async function GETx(_req: Request, ctx: Ctx) {
 
   if (section === "review") {
     const prompts = new Map((await store.listPrompts()).map((p) => [p.id, p]));
+    const numbers = new Map((await store.listDailies()).map((d) => [d.date, d.puzzleNumber]));
     const items = (await store.listUnmatched())
       .filter((u) => !u.resolved)
       .sort((a, b) => b.count - a.count || b.date.localeCompare(a.date))
       .slice(0, 200)
-      .map((u) => ({ ...u, promptText: prompts.get(u.promptId)?.text ?? u.promptId, promptCategory: prompts.get(u.promptId)?.category ?? "" }));
+      .map((u) => ({ ...u, puzzleNumber: numbers.get(u.date), promptText: prompts.get(u.promptId)?.text ?? u.promptId, promptCategory: prompts.get(u.promptId)?.category ?? "" }));
     const answers: Record<string, { id: string; canonical: string; aliases: string[]; tier?: string }[]> = {};
     for (const u of items) answers[u.promptId] ??= activeAnswers(prompts.get(u.promptId) ?? { answers: [] }).map((a) => ({ id: a.id, canonical: a.canonical, aliases: a.aliases.map((x) => x.text), tier: a.tier })).sort((a, b) => a.canonical.localeCompare(b.canonical));
     return json({ items, answers });
@@ -52,19 +53,17 @@ async function GETx(_req: Request, ctx: Ctx) {
   if (section === "reports") return json(await openReports());
 
   if (section === "stats") {
-    const today = pacificDate();
-    const totals = await store.getRunTotals(["all", today]);
-    return json({ total: totals.all, today: totals[today] });
+    const id = (await currentDive())?.date;
+    const totals = await store.getRunTotals(id ? ["all", id] : ["all"]);
+    return json({ total: totals.all, dive: id ? totals[id] : 0 });
   }
 
   if (section === "schedule") {
-    const today = pacificDate();
-    // reading the schedule never publishes anything
     const published = [];
     const dailies = await store.listDailies();
     const runs = await store.getRunTotals(dailies.map((d) => d.date));
     for (const d of dailies) {
-      published.push({ runs: runs[d.date], date: d.date, puzzleNumber: d.puzzleNumber, promptIds: d.promptIds, locked: await lockReasons(d.date), version: d.version ?? 1, players: await playerCount(d) });
+      published.push({ runs: runs[d.date], puzzleNumber: d.puzzleNumber, promptIds: d.promptIds, version: d.version ?? 1, players: await playerCount(d) });
     }
     const prompts = (await store.listPrompts()).sort(byPosition);
     const recent = dailies.slice(-3);
@@ -80,15 +79,10 @@ async function GETx(_req: Request, ctx: Ctx) {
         recent: recent.some((d) => d.promptIds.includes(p.id)),
       }));
     return json({
-      today,
-      tomorrow: addDays(today, 1),
       published,
-      // only auto publish fills the draft in; by hand it starts blank
-      next: autoPublish() ? await planPrompts((published.at(-1)?.puzzleNumber ?? 0) + 1) : [],
       approved,
       names: Object.fromEntries(prompts.map((p) => [p.id, p.text])),
-      perDay: PROMPTS_PER_DAY,
-      autoPublish: autoPublish(),
+      perDive: PROMPTS_PER_DIVE,
     });
   }
 
@@ -241,14 +235,12 @@ async function PATCHx(req: Request, ctx: Ctx) {
 async function PUTx(req: Request, ctx: Ctx) {
   const path = (await ctx.params).path;
   await requireAdmin();
-  const store = getStore();
-  // PUT /api/admin/schedule { date, promptIds, edit?, replace? }  publishes a dive; edit changes an
-  // unplayed one; replace puts a new version up for today
+  // PUT /api/admin/schedule { promptIds, number, replace? }  publishes dive `number`, or with
+  // replace puts a new version up on it, which must be the current one
   if (path[0] === "schedule") {
-    const b = await body<{ date?: unknown; promptIds?: unknown; edit?: unknown; replace?: unknown }>(req);
-    // replacing is only for today; a stale page asking for another day is refused
-    if (b.replace === true && b.date !== pacificDate()) throw new GameError("replace_today_only");
-    const daily = b.replace === true ? await replaceToday(b.promptIds) : b.edit === true ? await editDive(b.date, b.promptIds) : await publishDive(b.date, b.promptIds);
+    const b = await body<{ promptIds?: unknown; number?: unknown; replace?: unknown }>(req);
+    if (typeof b.number !== "number") throw new GameError("bad_body");
+    const daily = b.replace === true ? await replaceCurrentDive(b.promptIds, b.number) : await publishNewDive(b.promptIds, b.number);
     return json({ ok: true, daily });
   }
   throw new GameError("not_found", 404);
@@ -261,11 +253,6 @@ async function DELETEx(req: Request, ctx: Ctx) {
   if (path[0] === "prompts" && path[2] === "answers" && path.length === 4) {
     const confirmed = new URL(req.url).searchParams.get("confirmed") === "1";
     return json({ ok: true, ...(await deleteAnswer(await getPromptOr404(path[1]), path[3], confirmed)) });
-  }
-  // DELETE /api/admin/schedule/{date}  unpublishes a dive nobody has played
-  if (path[0] === "schedule" && path.length === 2 && isDateString(path[1])) {
-    await unpublishDive(path[1]);
-    return json({ ok: true });
   }
   throw new GameError("not_found", 404);
 }

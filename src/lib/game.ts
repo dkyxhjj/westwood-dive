@@ -1,11 +1,10 @@
 import { getMatcher, reuseKey } from "./matcher";
 import { scoreAnswer, TIERS } from "./scoring";
 import { GameError } from "./errors";
-import { diveFor } from "./schedule";
 import { hashIp, newId, runToken } from "./security";
 import { shareText } from "./share";
 import { getStore } from "./store";
-import { ANSWER_MS, GRACE_MS, pacificDate, PREVIEW_MS } from "./time";
+import { ANSWER_MS, GRACE_MS, PREVIEW_MS } from "./time";
 import { activeAnswers, editionKey, type Prompt, type PromptSlot, type Run, type TierName } from "./types";
 
 const MAX_POINTS = TIERS[0].points;
@@ -42,12 +41,17 @@ async function tally(run: Run): Promise<void> {
 
 export { GameError };
 
+/** The most recently published dive, live until another is published. Nothing about time changes it. */
+export async function currentDive() {
+  return (await getStore().listDailies()).at(-1);
+}
+
 export async function startRun(opts: { playerId: string; ip: string; now?: number }) {
   const now = opts.now ?? Date.now();
   const store = getStore();
-  const date = pacificDate(now);
-  const daily = await diveFor(date);
-  if (!daily || daily.promptIds.length === 0) throw new GameError("no_dive_today", 404);
+  const daily = await currentDive();
+  if (!daily || daily.promptIds.length === 0) throw new GameError("no_dive", 404);
+  const date = daily.date;
   const version = daily.version ?? 1;
   const counted = await store.claimCountedRun(editionKey(date, version), opts.playerId);
   const run: Run = {
@@ -202,7 +206,7 @@ export async function submitAnswer(runId: string, index: number, rawText: string
   return { valid: true, answer: m.canonical, tier: s.tier, points: s.points, matchedBy: m.matchedBy, done: true };
 }
 
-/** Rarest answers counted players found today (smallest live counts first). */
+/** Rarest answers counted players have found on this dive (smallest live counts first). */
 async function rarestFound(date: string, prompt: Prompt, limit = 3) {
   const { counts, total } = await getStore().getCounts(date, prompt.id);
   const byId = new Map(prompt.answers.map((a) => [a.id, a.canonical]));
@@ -283,30 +287,38 @@ async function closeAbandoned(date: string, version: number, now: number) {
   }
 }
 
-/** Nightly job: freezes the day's counts for the reveal. Safe to call more than once. */
-export async function finalizeDay(date: string, now = Date.now()) {
+/**
+ * Freezes a dive's counts for its reveal, when the next one is published. `refresh` recounts
+ * what an earlier freeze saved; without it only what's missing is filled in.
+ */
+export async function finalizeDive(id: string, now = Date.now(), refresh = false) {
   const store = getStore();
-  const daily = await store.getDaily(date);
-  if (!daily) return { date, finalized: 0 };
-  await closeAbandoned(date, daily.version ?? 1, now);
-  const key = editionKey(date, daily.version); // only the newest version
+  const daily = await store.getDaily(id);
+  if (!daily) return { finalized: 0 };
+  await closeAbandoned(id, daily.version ?? 1, now);
+  const key = editionKey(id, daily.version); // only the newest version
   let finalized = 0;
-  for (const id of daily.promptIds) {
-    if (await store.getFinal(key, id)) continue;
-    const { counts, total } = await store.getCounts(key, id);
-    await store.saveFinal({ date: key, promptId: id, counts, total, finalizedAt: Date.now() });
+  for (const promptId of daily.promptIds) {
+    if (!refresh && (await store.getFinal(key, promptId))) continue;
+    const { counts, total } = await store.getCounts(key, promptId);
+    await store.saveFinal({ date: key, promptId, counts, total, finalizedAt: now });
     finalized++;
   }
-  return { date, finalized };
+  return { finalized };
 }
 
-/** Yesterday's (or any past day's) top and rarest answers. Never available for today or later. */
-export async function getReveal(date: string, now = Date.now()) {
+/**
+ * The top and rarest answers of a dive, by number or id. Only once a later dive is published:
+ * never for the current one.
+ */
+export async function getReveal(ref: string, now = Date.now()) {
   const store = getStore();
-  if (date >= pacificDate(now)) throw new GameError("not_available_yet", 403);
-  const daily = await store.getDaily(date);
-  if (!daily) throw new GameError("no_dive_that_day", 404);
-  await finalizeDay(date, now);
+  const dailies = await store.listDailies();
+  const daily = dailies.find((d) => d.date === ref || String(d.puzzleNumber) === ref);
+  if (!daily) throw new GameError("no_such_dive", 404);
+  if (daily === dailies.at(-1)) throw new GameError("not_available_yet", 403);
+  const date = daily.date;
+  await finalizeDive(date, now);
   const prompts = await Promise.all(
     daily.promptIds.map(async (id) => {
       const p = await promptOrThrow(id);

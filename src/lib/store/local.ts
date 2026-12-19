@@ -100,19 +100,11 @@ export class LocalStore implements Store {
     this.persist();
   }
   async listDailies() {
-    return Object.values(this.data.dailies).sort((a, b) => a.date.localeCompare(b.date));
-  }
-
-  async deleteDaily(date: string) {
-    delete this.data.dailies[date];
-    this.persist();
+    return Object.values(this.data.dailies).sort((a, b) => a.puzzleNumber - b.puzzleNumber);
   }
 
   async listRuns(date: string) {
     return Object.values(this.data.runs).filter((r) => r.date === date);
-  }
-  async listRunDates() {
-    return [...new Set(Object.values(this.data.runs).map((r) => r.date))];
   }
   private tally(runId: string, date: string) {
     if (this.data.tallied[runId]) return;

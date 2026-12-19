@@ -17,7 +17,7 @@ export function AdminPanel() {
   const [msg, setMsg] = useState<string | null>(null);
 
   const [reportCount, setReportCount] = useState(0);
-  const [stats, setStats] = useState<{ total: number; today: number } | null>(null);
+  const [stats, setStats] = useState<{ total: number; dive: number } | null>(null);
 
   useEffect(() => {
     call("/api/admin/prompts")
@@ -30,7 +30,7 @@ export function AdminPanel() {
     call<{ count: number }>("/api/admin/reports")
       .then((r) => setReportCount(r.count))
       .catch(() => {});
-    call<{ total: number; today: number }>("/api/admin/stats")
+    call<{ total: number; dive: number }>("/api/admin/stats")
       .then(setStats)
       .catch(() => {});
   }, [authed, tab]);
@@ -54,7 +54,7 @@ export function AdminPanel() {
       </div>
       {stats && (
         <dl className="paper flex justify-around px-4 py-2.5 text-center">
-          {[["Runs all time", stats.total], ["Runs today", stats.today]].map(([label, n]) => (
+          {[["Runs all time", stats.total], ["Runs on this dive", stats.dive]].map(([label, n]) => (
             <div key={label}>
               <dt className="text-xs text-muted">{label}</dt>
               <dd className="text-lg font-semibold">{Number(n).toLocaleString("en-US")}</dd>
@@ -111,6 +111,7 @@ function Login({ onDone }: { onDone: () => void }) {
 interface ReviewItem {
   id: string;
   date: string;
+  puzzleNumber?: number;
   promptId: string;
   promptText: string;
   promptCategory: string;
@@ -145,7 +146,7 @@ function Review({ onMsg }: { onMsg: (m: string) => void }) {
           <div className="flex items-baseline justify-between gap-2">
             <p className="font-semibold">&ldquo;{u.example}&rdquo;</p>
             <span className="text-xs text-muted">
-              ×{u.count} · {u.date}
+              ×{u.count} · {u.puzzleNumber ? `Dive #${u.puzzleNumber}` : u.date}
             </span>
           </div>
           <p className="mb-2 text-xs text-muted">{u.promptText}</p>
