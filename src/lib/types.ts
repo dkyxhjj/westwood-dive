@@ -1,0 +1,137 @@
+export type PromptStatus = "draft" | "approved" | "retired";
+export type AliasKind = "canonical" | "alias" | "abbr" | "typo";
+
+export interface Alias {
+  text: string;
+  kind: AliasKind;
+}
+
+export interface Answer {
+  id: string;
+  canonical: string;
+  aliases: Alias[];
+  /** Weight (any positive number) for how often students say this. Only used to rank default tiers. */
+  prior: number;
+  /** Set by hand (admin or import). Always wins. */
+  tier?: TierName;
+  /** Bucket from the prior's rank in the prompt, saved once. Missing when all priors are equal. */
+  rankTier?: TierName;
+}
+
+export interface Prompt {
+  id: string;
+  text: string;
+  category: string;
+  sourceNote: string;
+  sourceUrl?: string;
+  asOf: string;
+  status: PromptStatus;
+  /** Extra filler words stripped for this prompt (on top of the global ones). */
+  fillers: string[];
+  lastUsedOn?: string;
+  answers: Answer[];
+  /** Place in the dive rotation (admin). Unset sorts last, ties by id. */
+  position?: number;
+  /** Every valid answer is listed, so fewer answers are needed to approve it. */
+  completeSet?: boolean;
+}
+
+export type TierName = "Legendary" | "Epic" | "Rare" | "Uncommon" | "Common";
+
+export interface PromptSlot {
+  promptId: string;
+  /** ms epoch when the prompt was released to the player */
+  startedAt?: number;
+  previewEndsAt?: number;
+  deadline?: number;
+  status: "pending" | "open" | "answered" | "timeout";
+  answerId?: string;
+  answerText?: string;
+  matchedBy?: "exact" | "fuzzy";
+  tier?: TierName;
+  points?: number;
+  /** Last input the matcher turned down here; prefills the report form. */
+  rejected?: string;
+}
+
+export interface Run {
+  id: string;
+  date: string;
+  puzzleNumber: number;
+  playerId: string;
+  ipHash: string;
+  counted: boolean;
+  startedAt: number;
+  finishedAt?: number;
+  slots: PromptSlot[];
+  /** Normalized canonical names used in this run (no reuse within a run). */
+  usedKeys: string[];
+  totalScore: number;
+  /** The dive version this run is playing; unset means 1. */
+  version?: number;
+}
+
+export interface Daily {
+  date: string;
+  puzzleNumber: number;
+  promptIds: string[];
+  publishedAt: number;
+  auto: boolean;
+  /** Goes up each time the day's dive is replaced; unset means 1. */
+  version?: number;
+}
+
+export interface Submission {
+  id: string;
+  runId: string;
+  date: string;
+  promptId: string;
+  rawText: string;
+  answerId: string | null;
+  matchedBy: "exact" | "fuzzy" | null;
+  tier: TierName | null;
+  points: number;
+  counted: boolean;
+  submittedAt: number;
+}
+
+export interface UnmatchedInput {
+  id: string;
+  date: string;
+  promptId: string;
+  normalized: string;
+  example: string;
+  count: number;
+  resolved: boolean;
+}
+
+export interface FinalCounts {
+  date: string;
+  promptId: string;
+  total: number;
+  counts: Record<string, number>;
+  finalizedAt: number;
+}
+
+export type ReportStatus = "open" | "accepted" | "dismissed";
+
+/** A player saying an answer should have been accepted. */
+export interface Report {
+  id: string;
+  /** Dive number. */
+  puzzleNumber: number;
+  runId: string;
+  playerId: string;
+  promptId: string;
+  typed: string;
+  suggested: string;
+  note: string;
+  createdAt: number;
+  status: ReportStatus;
+}
+
+/**
+ * What a day's counts, finals and "has played" flags are filed under, so each version of a
+ * replaced dive starts clean. Version 1 is just the date.
+ */
+export const editionKey = (date: string, version = 1) => (version > 1 ? `${date}~v${version}` : date);

@@ -1,0 +1,168 @@
+prompt_id,input,expected,note
+campus-building,Royce Hall,royce,canonical
+campus-building,royce,royce,filler word stripped
+campus-building,  ROYCE   hall ,royce,case and spaces
+campus-building,Roice Hall,royce,typo 1 edit; Rolfe Hall is 2 edits so Royce is the clear winner
+campus-building,Royse,royce,typo 1 edit on 5 chars
+campus-building,YRL,yrl,exact abbreviation
+campus-building,yrl.,yrl,punctuation dropped
+campus-building,Young Research Library,yrl,alias
+campus-building,Charles E Young Research Library,yrl,no periods
+campus-building,Young Hall,young,stays distinct from YRL
+campus-building,Pauley,pauley,nickname
+campus-building,Paulee Pavilion,pauley,typo
+campus-building,Ackerman,ackerman,nickname
+campus-building,Akerman,ackerman,missing letter
+campus-building,Kerckhoff,kerckhoff,canonical stem
+campus-building,Kerkhof,kerckhoff,one edit from Kerkhoff alias
+campus-building,Boelter,boelter,stem
+campus-building,Bolter,boelter,deletion
+campus-building,Boetler,boelter,transposition
+campus-building,Franz Hall,pritzker,old name kept as alias
+campus-building,Humanities Building,kaplan,old name kept as alias
+campus-building,Engineering IV,eng4,roman numeral
+campus-building,Engineering 4,eng4,arabic numeral alias
+campus-building,E4,eng4,short exact alias
+campus-building,Engineering V,eng5,distinct from IV
+campus-building,the wooden center,wooden,article and filler
+campus-building,SAC,sac,abbreviation
+campus-building,Men's Gym,sac,old name
+campus-building,R,REJECT,under 2 chars
+campus-building,Ro,REJECT,no prefix matching
+campus-building,Roy,REJECT,no prefix matching
+campus-building,Royc,REJECT,4 chars gets no fuzzy match
+campus-building,Hall,REJECT,filler alone
+campus-building,Building,REJECT,filler alone
+campus-building,Blorptastic Hall,REJECT,made-up word
+campus-building,Zorbington,REJECT,made-up word
+campus-building,Bruinville Tower,REJECT,made-up word
+campus-building,Library,REJECT,too vague
+campus-building,YRK,REJECT,short abbreviations never fuzzy
+campus-building,Sproul Hall,REJECT,residence halls belong to the Hill prompt
+campus-building,Moore,moore,stem
+campus-building,Mooore,moore,one insertion on 6 chars
+campus-building,Haynes Hall,haines,typo within limit
+campus-housing-missing,x,SKIP,placeholder row ignored by tests
+hill-housing,De Neve,deneve,canonical stem
+hill-housing,deneve,deneve,PRD example: spaces dropped
+hill-housing,De Névé,deneve,accents removed
+hill-housing,Sproul,sproul-hall,stripped stem
+hill-housing,Sproul Landing,sproul-landing,stays distinct from Sproul Hall
+hill-housing,Sproul Cove,sproul-cove,stays distinct
+hill-housing,Hedrick Summit,hedrick-summit,distinct from Hedrick Hall
+hill-housing,Hedrick,hedrick-hall,stem
+hill-housing,Dykstra,dykstra,stem
+hill-housing,Dykstra Hall,dykstra,canonical
+hill-housing,Dykstr,dykstra,one deletion on 6 chars
+hill-housing,Rieber Vista,rieber-vista,distinct
+hill-housing,RV,rieber-vista,short exact alias
+hill-housing,Saxon,saxon,suites stripped
+hill-housing,Hitch Suites,hitch,canonical
+hill-housing,Gardenia,gardenia,De Neve building
+hill-housing,Olympic,olympic,new hall
+hill-housing,Sproul Lnding,sproul-landing,typo on long input
+hill-housing,Hall,REJECT,filler alone
+hill-housing,Sprawl Tower,REJECT,made-up
+hill-housing,Bruin Tower,REJECT,made-up
+dining,BPlate,bplate,PRD example
+dining,B Plate,bplate,spaced
+dining,Bruin Plate,bplate,canonical
+dining,Bruin Plat,bplate,typo
+dining,bp,bplate,two-character exact alias
+dining,Epicuria,epicuria-covel,bare name means Covel
+dining,Epicuria at Ackerman,epicuria-ackerman,distinct from Covel
+dining,Rende,rende,nickname
+dining,Rendezvous,rende,canonical
+dining,Rendevous,rende,common misspelling
+dining,The Study,study,with article
+dining,Cafe 1919,cafe1919,canonical
+dining,Café 1919,cafe1919,accent
+dining,1919,cafe1919,number alias
+dining,Feast,feast,old name
+dining,Bruin Cafe,bcafe,accent dropped
+dining,Panda,panda,short exact alias
+dining,Pandas,panda,one edit on 6 chars
+dining,McDonalds,REJECT,not on campus
+dining,Bruin Bowl Express,REJECT,made-up
+major,CS,cs,PRD example
+major,COM SCI,cs,code alias
+major,Computer Science,cs,canonical
+major,Computer Sciense,cs,typo
+major,Comp Sci,cs,alias
+major,Computer Science and Engineering,cse,distinct
+major,Stats,stats,nickname
+major,Statistics,stats,alias
+major,Statistic,stats,one deletion
+major,Business Economics,bizecon,canonical
+major,Biz Econ,bizecon,nickname
+major,Econ,econ,short exact
+major,Psych,psych,short exact
+major,Psychology,psych,canonical
+major,Psycology,psych,missing letter
+major,Poli Sci,polisci,nickname
+major,MCDB,mcdb,abbreviation
+major,Basket Weaving,REJECT,made-up major
+major,Wizardry,REJECT,made-up
+major,Com,REJECT,no prefix
+subject-area,COM SCI,comsci,PRD example
+subject-area,com sci,comsci,case
+subject-area,COMSCI,comsci,no space
+subject-area,STATS,stats,code
+subject-area,MATH,math,code
+subject-area,MECH&AE,mechae,code with ampersand
+subject-area,C&EE,cee,code with ampersand
+subject-area,LIFESCI,lifesci,code
+subject-area,Life Sciences,lifesci,name
+subject-area,EC ENGR,ecengr,code
+subject-area,STATZ,REJECT,codes are exact only
+subject-area,QUIDDITCH,REJECT,made-up
+big-ten,USC,usc,abbreviation
+big-ten,University of Southern California,usc,full name
+big-ten,Michigan,michigan,canonical
+big-ten,University of Michigan,michigan,filler words
+big-ten,Michigan State,michigan-state,stays distinct from Michigan
+big-ten,Michigan St,michigan-state,listed alias
+big-ten,Michigan Sx,michigan-state,one edit from the Michigan St alias
+big-ten,Michigan Tech,REJECT,adds a whole word to Michigan so not a typo
+big-ten,Ohio Stat,ohio-state,dropped last letter
+big-ten,Ohio Statee,ohio-state,one insertion
+big-ten,Ohio State,ohio-state,canonical
+big-ten,The Ohio State University,ohio-state,alias
+big-ten,Buckeyes,ohio-state,mascot alias
+big-ten,Penn State,penn-state,canonical
+big-ten,Pen State,penn-state,typo
+big-ten,Northwestern,northwestern,canonical
+big-ten,Nortwestern,northwestern,typo
+big-ten,Wisconsin,wisconsin,canonical
+big-ten,UW,REJECT,ambiguous so not listed
+big-ten,UCLA,REJECT,excluded by the prompt
+big-ten,Notre Dame,REJECT,not a member
+big-ten,Stanford,REJECT,not a member
+big-ten,Oregon State,REJECT,not a member
+westwood-street,Gayley,gayley,stem
+westwood-street,Gayley Ave,gayley,abbreviated suffix
+westwood-street,Gayley Avenue,gayley,canonical
+westwood-street,Galey,gayley,one deletion on 5 chars
+westwood-street,Le Conte,leconte,two words
+westwood-street,LeConte Ave,leconte,joined
+westwood-street,Westwood Blvd,westwood-blvd,abbreviated suffix
+westwood-street,Wilshire,wilshire,stem
+westwood-street,Wilshere,wilshire,typo
+westwood-street,Strathmore,strathmore,stem
+westwood-street,Rodeo Drive,REJECT,not in Westwood
+westwood-street,Bruin Boulevard,REJECT,made-up
+landmark,x,SKIP,placeholder
+campus-landmark,Janss Steps,janss,canonical
+campus-landmark,Janss,janss,nickname
+campus-landmark,Jans Steps,janss,typo alias
+campus-landmark,Inverted Fountain,inverted,canonical
+campus-landmark,Invertd Fountain,inverted,typo
+campus-landmark,Bruin Bear,bear,canonical
+campus-landmark,The Bear,bear,alias
+campus-landmark,Bruin Walk,bruinwalk,distinct from Bruin Plaza
+campus-landmark,Bruin Plaza,bruinplaza,distinct from Bruin Walk
+campus-landmark,Sculpture Garden,sculpture,alias
+campus-landmark,IM Field,imfield,abbreviation
+campus-landmark,Fountain,REJECT,too vague
+campus-landmark,Bruin,REJECT,ambiguous stem
+campus-landmark,Hogwarts,REJECT,made-up

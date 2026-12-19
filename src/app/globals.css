@@ -1,0 +1,187 @@
+@import "tailwindcss";
+
+/* Text colours default to what reads on the blue page; cream surfaces swap them below. */
+@theme {
+  --color-navy: #0b1b33;
+  --color-cream: #fff8e7;
+  --color-gold: #ffd100;
+  --color-blue: #2774ae;
+  --color-fg: #fff8e7;
+  --color-heading: #fff8e7;
+  --color-muted: #fff8e7;
+  --color-tint: #fff8e7;
+  --color-link: #fff8e7;
+  --color-error: #fff8e7;
+
+  --radius-lg: 14px;
+  --radius-xl: 14px;
+  --radius-2xl: 16px;
+  --radius-3xl: 16px;
+
+  /* three sizes only: small 14, body 16, display 28 */
+  --text-xs: 0.875rem;
+  --text-xs--line-height: 1.5;
+  --text-sm: 0.875rem;
+  --text-sm--line-height: 1.5;
+  --text-base: 1rem;
+  --text-base--line-height: 1.6;
+  --text-lg: 1rem;
+  --text-lg--line-height: 1.6;
+  --text-xl: 1rem;
+  --text-xl--line-height: 1.6;
+  --text-2xl: 1.75rem;
+  --text-2xl--line-height: 1.25;
+  --text-3xl: 1.75rem;
+  --text-3xl--line-height: 1.25;
+  --text-4xl: 1.75rem;
+  --text-4xl--line-height: 1.25;
+  --text-6xl: 1.75rem;
+  --text-6xl--line-height: 1.25;
+}
+
+@theme inline {
+  --font-sans: var(--font-nunito), system-ui, sans-serif;
+  --font-display: var(--font-fredoka), system-ui, sans-serif;
+}
+
+@layer base {
+  html {
+    background: var(--color-blue);
+    min-height: 100%;
+  }
+  body {
+    color: var(--color-fg);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    min-height: 100%;
+  }
+  /* very faint halftone; body stays transparent so it shows over the blue */
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background: radial-gradient(circle, rgb(11 27 51 / 0.08) 2px, transparent 2.5px) 0 0 / 24px 24px;
+  }
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+    font-weight: 500;
+  }
+  ::placeholder {
+    color: var(--color-muted);
+    opacity: 1;
+  }
+  :focus-visible {
+    /* navy shows on both the blue page and cream cards */
+    outline: 2px solid var(--color-navy);
+    outline-offset: 3px;
+  }
+}
+
+@layer components {
+  /* every cream surface carries its own navy text colours */
+  .paper,
+  .field,
+  .chunk,
+  .sheet {
+    --color-fg: #0b1b33;
+    --color-heading: #0b1b33;
+    --color-muted: #3b4a66;
+    --color-tint: #0b1b33;
+    --color-link: #2774ae;
+    --color-error: #96281b;
+    color: var(--color-fg);
+  }
+  .paper,
+  .field,
+  .sheet {
+    background-color: var(--color-cream);
+  }
+  .paper,
+  .field {
+    border: 2px solid var(--color-navy);
+    border-radius: 16px;
+  }
+  .field {
+    border-radius: 14px;
+  }
+  .sheet {
+    border-radius: 14px;
+  }
+  /* the one card that sits forward */
+  .main-card {
+    box-shadow: 3px 3px 0 var(--color-navy);
+  }
+  /* pill buttons and the active tab */
+  .chunk {
+    border: 2px solid var(--color-navy);
+    border-radius: 9999px;
+    box-shadow: 3px 3px 0 var(--color-navy);
+    font-family: var(--font-display);
+    font-weight: 500;
+  }
+  /* inactive tabs: no fill, outline or shadow (the clear border keeps sizes equal) */
+  .tab {
+    border: 2px solid transparent;
+    border-radius: 9999px;
+    font-family: var(--font-display);
+    font-weight: 500;
+  }
+  .chunk,
+  .tab {
+    cursor: pointer;
+    transition:
+      transform 120ms ease-out,
+      box-shadow 120ms ease-out;
+  }
+  .chunk:disabled {
+    cursor: default;
+  }
+  @media (hover: hover) {
+    .chunk:not(:disabled):hover,
+    .tab:hover {
+      transform: translate(-1px, -1px);
+    }
+    .chunk:not(:disabled):hover {
+      box-shadow: 4px 4px 0 var(--color-navy);
+    }
+  }
+  .chunk:not(:disabled):active,
+  .tab:active {
+    transform: translate(1px, 1px);
+  }
+  .chunk:not(:disabled):active {
+    box-shadow: 1px 1px 0 var(--color-navy);
+  }
+  /* section names */
+  .label {
+    font-family: var(--font-display);
+    font-size: 0.875rem;
+    font-weight: 500;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+  }
+  /* the existing section divider, kept thin */
+  .rule {
+    border-top: 1px solid rgb(255 248 231 / 0.4);
+    padding-top: 1.25rem;
+  }
+}
+
+/* The only animation: a wrong answer shakes, as How to Play says. */
+@keyframes shake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-8px); }
+  40% { transform: translateX(7px); }
+  60% { transform: translateX(-5px); }
+  80% { transform: translateX(3px); }
+}
+.shake { animation: shake 0.35s ease-in-out; }
+
+@media (prefers-reduced-motion: reduce) {
+  .shake { animation: none !important; }
+  .chunk, .tab { transition: none; }
+}

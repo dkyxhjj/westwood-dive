@@ -1,0 +1,58 @@
+import crypto from "node:crypto";
+
+function secret(): string {
+  const s = process.env.RUN_SECRET;
+  if (s && s.length >= 16) return s;
+  if (process.env.NODE_ENV === "production") throw new Error("RUN_SECRET must be set (16+ chars) in production");
+  return "dev-only-secret-change-me";
+}
+
+export function sign(value: string): string {
+  return crypto.createHmac("sha256", secret()).update(value).digest("base64url");
+}
+
+export function verify(value: string, sig: string | null | undefined): boolean {
+  if (!sig) return false;
+  const expected = Buffer.from(sign(value));
+  const got = Buffer.from(sig);
+  return expected.length === got.length && crypto.timingSafeEqual(expected, got);
+}
+
+export function runToken(runId: string, playerId: string): string {
+  return sign(`run:${runId}:${playerId}`);
+}
+
+export function hashIp(ip: string): string {
+  return sign(`ip:${ip}`).slice(0, 16);
+}
+
+export function newId(bytes = 12): string {
+  return crypto.randomBytes(bytes).toString("base64url");
+}
+
+// Admin session: cookie holds "<expiry>.<sig>"
+export const ADMIN_COOKIE = "wd_admin";
+
+export function adminConfigured(): boolean {
+  return !!process.env.ADMIN_PASSWORD;
+}
+
+export function checkAdminPassword(pw: string): boolean {
+  const real = process.env.ADMIN_PASSWORD;
+  if (!real) return false;
+  const a = Buffer.from(sign(`pw:${pw}`));
+  const b = Buffer.from(sign(`pw:${real}`));
+  return crypto.timingSafeEqual(a, b);
+}
+
+export function makeAdminSession(days = 7): string {
+  const exp = Date.now() + days * 86_400_000;
+  return `${exp}.${sign(`admin:${exp}`)}`;
+}
+
+export function isAdminSession(cookie: string | undefined): boolean {
+  if (!cookie || !adminConfigured()) return false;
+  const [exp, sig] = cookie.split(".");
+  if (!exp || Number(exp) < Date.now()) return false;
+  return verify(`admin:${exp}`, sig);
+}

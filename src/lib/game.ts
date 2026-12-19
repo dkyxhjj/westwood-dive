@@ -1,0 +1,297 @@
+import { getMatcher, reuseKey } from "./matcher";
+import { scoreAnswer, TIERS } from "./scoring";
+import { GameError } from "./errors";
+import { diveFor } from "./schedule";
+import { hashIp, newId, runToken } from "./security";
+import { shareText } from "./share";
+import { getStore } from "./store";
+import { ANSWER_MS, GRACE_MS, pacificDate, PREVIEW_MS } from "./time";
+import { editionKey, type Prompt, type PromptSlot, type Run, type TierName } from "./types";
+
+const MAX_POINTS = TIERS[0].points;
+
+function siteUrl(): string {
+  // Vercel sets the second one itself, so share links work without extra setup
+  const vercel = process.env.VERCEL_PROJECT_PRODUCTION_URL;
+  return process.env.NEXT_PUBLIC_SITE_URL ?? (vercel ? `https://${vercel}` : "http://localhost:3000");
+}
+
+async function promptOrThrow(id: string): Promise<Prompt> {
+  const p = await getStore().getPrompt(id);
+  if (!p) throw new GameError("prompt_missing", 500);
+  return p;
+}
+
+/** An open slot whose deadline (plus grace) has passed becomes a timeout worth 0. */
+function expireIfLate(slot: PromptSlot, now: number): boolean {
+  if (slot.status === "open" && slot.deadline !== undefined && now > slot.deadline + GRACE_MS) {
+    slot.status = "timeout";
+    slot.points = 0;
+    return true;
+  }
+  return false;
+}
+
+export { GameError };
+
+export async function startRun(opts: { playerId: string; ip: string; now?: number }) {
+  const now = opts.now ?? Date.now();
+  const store = getStore();
+  const date = pacificDate(now);
+  const daily = await diveFor(date);
+  if (!daily || daily.promptIds.length === 0) throw new GameError("no_dive_today", 404);
+  const version = daily.version ?? 1;
+  const counted = await store.claimCountedRun(editionKey(date, version), opts.playerId);
+  const run: Run = {
+    id: newId(),
+    date,
+    puzzleNumber: daily.puzzleNumber,
+    version,
+    playerId: opts.playerId,
+    ipHash: hashIp(opts.ip),
+    counted,
+    startedAt: now,
+    slots: daily.promptIds.map((promptId) => ({ promptId, status: "pending" })),
+    usedKeys: [],
+    totalScore: 0,
+  };
+  await store.saveRun(run);
+  return {
+    runId: run.id,
+    token: runToken(run.id, run.playerId),
+    date,
+    puzzleNumber: run.puzzleNumber,
+    version,
+    promptCount: run.slots.length,
+    maxScore: run.slots.length * MAX_POINTS,
+    counted,
+  };
+}
+
+export async function loadRun(runId: string): Promise<Run> {
+  const run = await getStore().getRun(runId);
+  if (!run) throw new GameError("run_not_found", 404);
+  return run;
+}
+
+/** A run that can still be played: one left unfinished on a replaced dive is refused. */
+async function liveRun(runId: string): Promise<Run> {
+  const run = await loadRun(runId);
+  if (!run.finishedAt) {
+    const daily = await getStore().getDaily(run.date);
+    if (daily && (daily.version ?? 1) !== (run.version ?? 1)) throw new GameError("dive_replaced", 409);
+  }
+  return run;
+}
+
+function slotResult(slot: PromptSlot) {
+  if (slot.status !== "answered" && slot.status !== "timeout") return null;
+  return {
+    status: slot.status,
+    answer: slot.answerText ?? null,
+    tier: slot.tier ?? null,
+    points: slot.points ?? 0,
+  };
+}
+
+/** Releases prompt i (only once every earlier prompt is done) and starts its server clock. */
+export async function getRunPrompt(runId: string, index: number, now = Date.now()) {
+  const store = getStore();
+  const run = await liveRun(runId);
+  if (run.finishedAt) throw new GameError("run_finished", 409);
+  if (!Number.isInteger(index) || index < 0 || index >= run.slots.length) throw new GameError("bad_index");
+
+  let changed = false;
+  for (let i = 0; i < index; i++) {
+    changed = expireIfLate(run.slots[i], now) || changed;
+    const s = run.slots[i].status;
+    if (s === "pending" || s === "open") throw new GameError("previous_prompt_open", 409);
+  }
+  const slot = run.slots[index];
+  changed = expireIfLate(slot, now) || changed;
+  if (slot.status === "pending") {
+    slot.startedAt = now;
+    slot.previewEndsAt = now + PREVIEW_MS;
+    slot.deadline = slot.previewEndsAt + ANSWER_MS;
+    slot.status = "open";
+    changed = true;
+  }
+  if (changed) await store.saveRun(run);
+  const prompt = await promptOrThrow(slot.promptId);
+  return {
+    index,
+    promptCount: run.slots.length,
+    text: prompt.text,
+    category: prompt.category,
+    previewEndsAt: slot.previewEndsAt!,
+    deadline: slot.deadline!,
+    serverNow: now,
+    status: slot.status,
+    result: slotResult(slot),
+  };
+}
+
+export type AnswerResponse =
+  | { valid: true; answer: string; tier: TierName; points: number; matchedBy: "exact" | "fuzzy"; done: true }
+  | { valid: false; reason: string; done: boolean };
+
+export async function submitAnswer(runId: string, index: number, rawText: string, now = Date.now()): Promise<AnswerResponse> {
+  const store = getStore();
+  const run = await liveRun(runId);
+  if (run.finishedAt) throw new GameError("run_finished", 409);
+  const slot = run.slots[index];
+  if (!slot) throw new GameError("bad_index");
+  if (slot.status === "pending") throw new GameError("prompt_not_started", 409);
+  if (slot.status !== "open") throw new GameError("already_done", 409);
+  if (now < slot.previewEndsAt! - 250) return { valid: false, reason: "too_early", done: false };
+  if (expireIfLate(slot, now)) {
+    await store.saveRun(run);
+    return { valid: false, reason: "time_up", done: true };
+  }
+
+  const text = String(rawText ?? "").slice(0, 80);
+  const prompt = await promptOrThrow(slot.promptId);
+  const m = getMatcher(prompt).match(text);
+
+  if (!m.ok) {
+    if (m.reason !== "too_short") {
+      await store.logUnmatched(run.date, prompt.id, m.normalized, text);
+      slot.rejected = text;
+      await store.saveRun(run);
+    }
+    await store.addSubmission({
+      id: newId(), runId, date: run.date, promptId: prompt.id, rawText: text, answerId: null,
+      matchedBy: null, tier: null, points: 0, counted: run.counted, submittedAt: now,
+    });
+    return { valid: false, reason: m.reason, done: false };
+  }
+
+  const key = reuseKey(m.canonical);
+  if (run.usedKeys.includes(key)) return { valid: false, reason: "already_used", done: false };
+
+  // Counts feed the reveal stats only; they don't affect points.
+  if (run.counted) await store.incrementCount(editionKey(run.date, run.version), prompt.id, m.answerId);
+  const s = scoreAnswer(prompt, m.answerId);
+
+  Object.assign(slot, {
+    status: "answered",
+    answerId: m.answerId,
+    answerText: m.canonical,
+    matchedBy: m.matchedBy,
+    tier: s.tier,
+    points: s.points,
+  } satisfies Partial<PromptSlot>);
+  run.usedKeys.push(key);
+  run.totalScore += s.points;
+  await store.saveRun(run);
+  await store.addSubmission({
+    id: newId(), runId, date: run.date, promptId: prompt.id, rawText: text, answerId: m.answerId,
+    matchedBy: m.matchedBy, tier: s.tier, points: s.points, counted: run.counted, submittedAt: now,
+  });
+  return { valid: true, answer: m.canonical, tier: s.tier, points: s.points, matchedBy: m.matchedBy, done: true };
+}
+
+/** Rarest answers counted players found today (smallest live counts first). */
+async function rarestFound(date: string, prompt: Prompt, limit = 3) {
+  const { counts, total } = await getStore().getCounts(date, prompt.id);
+  const byId = new Map(prompt.answers.map((a) => [a.id, a.canonical]));
+  return Object.entries(counts)
+    .filter(([, c]) => c > 0)
+    .sort((a, b) => a[1] - b[1])
+    .slice(0, limit)
+    .map(([id, c]) => ({ answer: byId.get(id) ?? id, percent: total ? Math.round((c / total) * 1000) / 10 : 0 }));
+}
+
+export async function runState(runId: string, now = Date.now()) {
+  const store = getStore();
+  const run = await liveRun(runId);
+  let changed = false;
+  for (const s of run.slots) changed = expireIfLate(s, now) || changed;
+  if (changed) await store.saveRun(run);
+  const next = run.slots.findIndex((s) => s.status === "pending" || s.status === "open");
+  return {
+    runId: run.id,
+    date: run.date,
+    puzzleNumber: run.puzzleNumber,
+    counted: run.counted,
+    finished: !!run.finishedAt,
+    totalScore: run.totalScore,
+    maxScore: run.slots.length * MAX_POINTS,
+    nextIndex: next,
+    slots: run.slots.map((s) => ({ status: s.status, result: slotResult(s) })),
+  };
+}
+
+export async function finishRun(runId: string, now = Date.now()) {
+  const store = getStore();
+  const run = await liveRun(runId);
+  for (const s of run.slots) expireIfLate(s, now);
+  if (run.slots.some((s) => s.status === "pending" || s.status === "open")) throw new GameError("run_not_complete", 409);
+  if (!run.finishedAt) {
+    run.finishedAt = now;
+    await store.saveRun(run);
+  }
+  const prompts = await Promise.all(run.slots.map((s) => promptOrThrow(s.promptId)));
+  const slots = await Promise.all(
+    run.slots.map(async (s, i) => ({
+      prompt: prompts[i].text,
+      category: prompts[i].category,
+      answer: s.answerText ?? null,
+      tier: s.tier ?? null,
+      points: s.points ?? 0,
+      rarestFound: await rarestFound(editionKey(run.date, run.version), prompts[i]),
+    })),
+  );
+  const maxScore = run.slots.length * MAX_POINTS;
+  return {
+    runId: run.id,
+    date: run.date,
+    puzzleNumber: run.puzzleNumber,
+    version: run.version ?? 1,
+    counted: run.counted,
+    totalScore: run.totalScore,
+    maxScore,
+    slots,
+    share: shareText(run.puzzleNumber, run.totalScore, maxScore, slots.map((s) => s.tier), siteUrl()),
+  };
+}
+
+/** Nightly job: freezes the day's counts for the reveal. Safe to call more than once. */
+export async function finalizeDay(date: string) {
+  const store = getStore();
+  const daily = await store.getDaily(date);
+  if (!daily) return { date, finalized: 0 };
+  const key = editionKey(date, daily.version); // only the newest version
+  let finalized = 0;
+  for (const id of daily.promptIds) {
+    if (await store.getFinal(key, id)) continue;
+    const { counts, total } = await store.getCounts(key, id);
+    await store.saveFinal({ date: key, promptId: id, counts, total, finalizedAt: Date.now() });
+    finalized++;
+  }
+  return { date, finalized };
+}
+
+/** Yesterday's (or any past day's) top and rarest answers. Never available for today or later. */
+export async function getReveal(date: string, now = Date.now()) {
+  const store = getStore();
+  if (date >= pacificDate(now)) throw new GameError("not_available_yet", 403);
+  const daily = await store.getDaily(date);
+  if (!daily) throw new GameError("no_dive_that_day", 404);
+  await finalizeDay(date);
+  const prompts = await Promise.all(
+    daily.promptIds.map(async (id) => {
+      const p = await promptOrThrow(id);
+      const f = await store.getFinal(editionKey(date, daily.version), id);
+      const total = f?.total ?? 0;
+      const byId = new Map(p.answers.map((a) => [a.id, a.canonical]));
+      const entries = Object.entries(f?.counts ?? {})
+        .filter(([, c]) => c > 0)
+        .map(([aid, c]) => ({ answer: byId.get(aid) ?? aid, count: c, percent: total ? Math.round((c / total) * 1000) / 10 : 0 }));
+      const top = [...entries].sort((a, b) => b.count - a.count).slice(0, 5);
+      const rarest = [...entries].sort((a, b) => a.count - b.count).slice(0, 5);
+      return { text: p.text, category: p.category, players: total, validAnswers: p.answers.length, top, rarest };
+    }),
+  );
+  return { date, puzzleNumber: daily.puzzleNumber, version: daily.version ?? 1, prompts };
+}

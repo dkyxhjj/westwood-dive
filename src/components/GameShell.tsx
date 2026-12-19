@@ -1,0 +1,232 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useRef, useState } from "react";
+import { readStreak, resultKey, useGame, type FinishSummary, type Streak } from "@/store/game";
+import { CountdownRing } from "./CountdownRing";
+import { DepthGauge } from "./DepthGauge";
+import { NoDive } from "./NoDive";
+import { ResultsSummary } from "./ResultsSummary";
+import { RevealPanel } from "./RevealPanel";
+import { announce } from "./tiers/announce";
+import { NotAccepted } from "./tiers/NotAccepted";
+import { TierGraphic } from "./tiers/TierGraphic";
+
+interface Today {
+  date: string;
+  published: boolean;
+  version: number;
+  puzzleNumber: number | null;
+  lastDive: string | null;
+  yesterday: string;
+  msToReset: number;
+}
+
+const ERRORS: Record<string, string> = {
+  rate_limited: "Too many tries from this network. Wait a minute and try again.",
+  no_dive_today: "No dive today yet. Check back soon.",
+  dive_replaced: "This dive was replaced. Start the new one.",
+  run_not_found: "That run expired. Start a new one.",
+};
+
+export function GameShell() {
+  const g = useGame();
+  const [today, setToday] = useState<Today | null>(null);
+  const [streak, setStreak] = useState<Streak | null>(null);
+  const [played, setPlayed] = useState<FinishSummary | null>(null);
+  const [text, setText] = useState("");
+  const inputRef = useRef<HTMLInputElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+
+  // Home screen data + resume after refresh
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const t = (await fetch("/api/daily/today").then((r) => r.json())) as Today;
+      if (cancelled) return;
+      setToday(t);
+      setStreak(readStreak());
+      const saved = localStorage.getItem(resultKey(t.date));
+      // a result from a version that was replaced doesn't count as having played today
+      const result = saved ? (JSON.parse(saved) as FinishSummary) : null;
+      if (result && (result.version ?? 1) === t.version) setPlayed(result);
+      else await useGame.getState().resume(t.date, t.version);
+    })().catch(() => setToday(null));
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // preview -> answering when the server's preview window ends
+  useEffect(() => {
+    if (g.phase !== "preview" || !g.prompt) return;
+    const ms = g.prompt.previewEndsAt - g.serverNow();
+    const t = setTimeout(() => useGame.getState().beginAnswering(), Math.max(0, ms));
+    return () => clearTimeout(t);
+  }, [g.phase, g.prompt, g.serverNow]);
+
+  // answering -> time's up at the server deadline
+  useEffect(() => {
+    if (g.phase !== "answering" || !g.prompt) return;
+    const ms = g.prompt.deadline - g.serverNow();
+    const t = setTimeout(() => useGame.getState().timeUp(), Math.max(0, ms));
+    return () => clearTimeout(t);
+  }, [g.phase, g.prompt, g.serverNow]);
+
+  // keep focus (and the mobile keyboard) on the one input for the whole run
+  useEffect(() => {
+    if (["preview", "answering", "feedback", "loading"].includes(g.phase) && g.run) inputRef.current?.focus();
+    if (g.phase === "preview") setText("");
+  }, [g.phase, g.prompt?.index, g.run]);
+
+  // restart the shake animation without remounting the input (keeps the keyboard open)
+  useEffect(() => {
+    const el = formRef.current;
+    if (!g.shake || !el) return;
+    el.classList.remove("shake");
+    void el.offsetWidth;
+    el.classList.add("shake");
+  }, [g.shake]);
+
+  useEffect(() => {
+    if (g.phase === "done" && g.summary) {
+      setStreak(readStreak());
+      if (!played || g.summary.counted) setPlayed(g.summary);
+    }
+  }, [g.phase, g.summary, played]);
+
+  function onSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (g.phase !== "answering") return;
+    void g.submit(text);
+  }
+
+  const inRun = g.run && ["loading", "preview", "answering", "feedback"].includes(g.phase);
+
+  if (g.phase === "error") {
+    return (
+      <div className="flex flex-col items-center gap-5 py-16 text-center">
+        <p className="text-lg">{ERRORS[g.error ?? ""] ?? "Something went wrong."}</p>
+        {/* a reload picks up the new version */}
+        <button onClick={() => (g.error === "dive_replaced" ? window.location.reload() : g.reset())} className="chunk bg-gold px-5 py-2.5 font-medium text-navy">
+          {g.error === "dive_replaced" ? "Go to the new dive" : "Back"}
+        </button>
+      </div>
+    );
+  }
+
+  if (g.phase === "done" && g.summary) {
+    return <ResultsSummary summary={g.summary} onReplay={() => g.start()} />;
+  }
+
+  if (inRun && g.run) {
+    const p = g.prompt;
+    const fb = g.feedback;
+    return (
+      <div className="flex flex-col gap-6">
+        <div className="flex items-center justify-between">
+          <DepthGauge count={g.run.promptCount} results={g.results} current={p?.index ?? 0} />
+          <span className="text-sm font-medium tabular-nums text-muted"><span className="label mr-1">Score</span>{g.results.reduce((s, r) => s + (r.points ?? 0), 0)} pts</span>
+        </div>
+
+        <div key={p?.index} className="relative min-h-60 paper main-card p-6">
+          {p && (
+            <>
+              <div className="mb-3 flex items-start justify-between gap-4">
+                <span className="label text-muted">
+                  {p.category} · {p.index + 1}/{g.run.promptCount}
+                </span>
+                {g.phase === "preview" && <CountdownRing start={p.previewEndsAt - 3000} end={p.previewEndsAt} serverNow={g.serverNow} label="ready" />}
+                {g.phase === "answering" && <CountdownRing start={p.previewEndsAt} end={p.deadline} serverNow={g.serverNow} />}
+              </div>
+              <h2 className="text-2xl font-medium leading-snug text-heading">{p.text}</h2>
+              <p className="mt-2 text-sm text-muted">
+                {g.phase === "preview" && "Think of the rarest answer you can…"}
+                {g.phase === "answering" && "Rarer correct answers score more."}
+              </p>
+            </>
+          )}
+          {g.phase === "feedback" && fb && (
+            <div className="absolute -inset-0.5 z-10">
+              <TierGraphic key={p?.index} timeout={fb.timeout} tier={fb.tier} answer={fb.answer} points={fb.points} />
+            </div>
+          )}
+        </div>
+        <p className="sr-only" role="status">
+          {g.phase === "feedback" && fb ? announce(fb) : ""}
+        </p>
+
+        <form onSubmit={onSubmit} ref={formRef}>
+          <input
+            ref={inputRef}
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            readOnly={g.phase !== "answering"}
+            placeholder={g.phase === "answering" ? "Type an answer, press Enter" : g.phase === "preview" ? "Get ready…" : ""}
+            autoComplete="off"
+            autoCorrect="off"
+            autoCapitalize="off"
+            spellCheck={false}
+            enterKeyHint="send"
+            maxLength={80}
+            aria-label="Your answer"
+            className={`field w-full px-4 py-3.5 text-lg font-semibold placeholder:text-muted ${
+              g.phase === "answering" ? "" : "text-muted"
+            }`}
+          />
+        </form>
+        <div className="flex min-h-16 flex-col gap-2">
+          {g.phase === "answering" && g.rejected && <NotAccepted key={g.shake} text={g.rejected} />}
+          <p className="text-center text-sm text-error" aria-live="polite">
+            {g.invalidMsg}
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  if (today && !today.published) return <NoDive msToReset={today.msToReset} lastDive={today.lastDive} yesterday={today.yesterday} />;
+
+  // Home
+  return (
+    <div className="flex flex-col gap-8">
+      <section className="flex flex-col items-center gap-5 pt-6 text-center">
+        <p className="label text-muted">{today ? `Dive #${today.puzzleNumber}` : "…"}</p>
+        <h1 className="text-4xl font-medium leading-tight text-heading">
+          Rarest right answer wins.
+        </h1>
+        <p className="max-w-xs text-muted">Name something that fits each prompt in 25 seconds. The rarer the answer, the more it&apos;s worth.</p>
+        {streak && streak.current > 0 && (
+          <p className="rounded-full bg-tint/10 px-3 py-1 text-sm font-semibold">
+            🔥 {streak.current}-day streak <span className="text-muted">· best {streak.best}</span>
+          </p>
+        )}
+        {played ? (
+          <div className="flex w-full flex-col items-center gap-4">
+            <p className="text-lg">
+              You scored <span className="font-medium">{played.totalScore}</span>/{played.maxScore} today.
+            </p>
+            <Link href={`/results/${played.date}`} className="chunk w-full bg-gold px-6 py-3.5 text-lg font-medium text-navy">
+              See your results
+            </Link>
+            <button onClick={() => g.start()} className="chunk bg-cream px-4 py-1.5 text-sm font-semibold">
+              Practice run (doesn&apos;t count)
+            </button>
+          </div>
+        ) : (
+          <button
+            onClick={() => g.start()}
+            disabled={!today || g.phase === "loading"}
+            className="chunk w-full bg-gold px-6 py-4 text-xl font-medium text-navy disabled:opacity-50"
+          >
+            {g.phase === "loading" ? "Diving…" : "Start today's dive"}
+          </button>
+        )}
+        <Link href="/how-to-play" className="text-sm text-link underline underline-offset-4">
+          How to play
+        </Link>
+      </section>
+      {today && <RevealPanel date={today.yesterday} />}
+    </div>
+  );
+}

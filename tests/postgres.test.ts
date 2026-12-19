@@ -1,0 +1,139 @@
+import { PGlite } from "@electric-sql/pglite";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { finalizeDay, finishRun, getReveal, getRunPrompt, startRun, submitAnswer } from "@/lib/game";
+import { submitReport } from "@/lib/reports";
+import { planPrompts, publishDive, replaceToday, unpublishDive } from "@/lib/schedule";
+import { getStore, resetStore } from "@/lib/store";
+import { LocalStore } from "@/lib/store/local";
+import { PgStore, type Query } from "@/lib/store/postgres";
+import type { Prompt, Report, Run } from "@/lib/types";
+
+const db = new PGlite();
+const query: Query = async (text, params) => (await db.query<Record<string, unknown>>(text, params)).rows;
+const T0 = Date.parse("2026-12-18T20:00:00Z");
+const DAY = "2026-12-18";
+
+async function empty() {
+  const { rows } = await db.query<{ tablename: string }>(`select tablename from pg_tables where tablename like 'wd\\_%'`);
+  for (const r of rows) await db.query(`drop table ${r.tablename}`);
+}
+
+beforeAll(async () => void (await db.waitReady));
+beforeEach(async () => {
+  await empty();
+  vi.useFakeTimers({ now: T0, toFake: ["Date"] });
+  vi.stubEnv("RUN_SECRET", "test-secret-long-enough-0000");
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllEnvs();
+  resetStore();
+});
+
+const run = (id: string): Run => ({ id, date: DAY, puzzleNumber: 1, playerId: "p1", ipHash: "h", counted: true, startedAt: T0, slots: [], usedKeys: [], totalScore: 0 });
+const report = (id: string): Report => ({ id, puzzleNumber: 1, runId: "r1", playerId: "p1", promptId: "x", typed: "t", suggested: "s", note: "", createdAt: T0, status: "open" });
+
+// both stores have to behave the same
+describe.each([
+  ["memory", () => new LocalStore(null)],
+  ["postgres", () => new PgStore(query)],
+])("%s store", (_name, make) => {
+  it("keeps every prompt field, including tiers, position and complete set", async () => {
+    const store = make();
+    const [seed] = await store.listPrompts();
+    const prompt: Prompt = { ...seed, id: "full", position: 3, completeSet: true, sourceNote: "note\nSources: a", sourceUrl: "https://example.org", answers: [{ ...seed.answers[0], tier: "Epic", rankTier: "Rare" }] };
+    await store.savePrompt(prompt);
+    expect(await store.getPrompt("full")).toEqual(prompt);
+    expect((await store.listPrompts()).map((p) => p.id)).toContain("full");
+    expect(await store.getPrompt("nope")).toBeUndefined();
+  });
+
+  it("stores, lists and deletes dives and runs", async () => {
+    const store = make();
+    const daily = (date: string) => ({ date, puzzleNumber: 2, version: 3, promptIds: ["a"], publishedAt: T0, auto: false });
+    await store.saveDaily(daily("2026-12-20"));
+    await store.saveDaily(daily(DAY));
+    expect((await store.listDailies()).map((d) => d.date)).toEqual([DAY, "2026-12-20"]);
+    await store.deleteDaily("2026-12-20");
+    expect([await store.getDaily("2026-12-20"), await store.getDaily(DAY)]).toEqual([undefined, daily(DAY)]);
+    await store.saveRun(run("r1"));
+    await store.saveRun({ ...run("r1"), totalScore: 5 });
+    expect((await store.getRun("r1"))!.totalScore).toBe(5);
+    expect([(await store.listRuns(DAY)).length, await store.listRunDates()]).toEqual([1, [DAY]]);
+  });
+
+  it("claims a counted run once and counts answers", async () => {
+    const store = make();
+    expect([await store.claimCountedRun(DAY, "p1"), await store.claimCountedRun(DAY, "p1"), await store.claimCountedRun(`${DAY}~v2`, "p1")]).toEqual([true, false, true]);
+    await store.incrementCount(DAY, "x", "a");
+    await store.incrementCount(DAY, "x", "b");
+    expect(await store.incrementCount(DAY, "x", "a")).toEqual({ count: 2, total: 3 });
+    expect(await store.getCounts(DAY, "x")).toEqual({ counts: { a: 2, b: 1 }, total: 3 });
+    expect(await store.getCounts(DAY, "y")).toEqual({ counts: {}, total: 0 });
+    const final = { date: `${DAY}~v2`, promptId: "x", counts: { a: 2 }, total: 2, finalizedAt: T0 };
+    await store.saveFinal(final);
+    expect(await store.getFinal(`${DAY}~v2`, "x")).toEqual(final);
+  });
+
+  it("keeps the review queue and reports, one report per run and prompt", async () => {
+    const store = make();
+    await store.logUnmatched(DAY, "x", "troj", "Troj");
+    await store.logUnmatched(DAY, "x", "troj", "TROJ");
+    const [u] = await store.listUnmatched();
+    expect(u).toMatchObject({ promptId: "x", example: "Troj", count: 2, resolved: false });
+    await store.resolveUnmatched(u.id);
+    expect((await store.listUnmatched())[0].resolved).toBe(true);
+    expect([await store.addReport(report("a")), await store.addReport(report("b"))]).toEqual([true, false]);
+    await store.setReportStatus(["a"], "dismissed");
+    expect(await store.listReports()).toEqual([{ ...report("a"), status: "dismissed" }]);
+  });
+
+  it("limits requests per window", async () => {
+    const store = make();
+    const hit = () => store.rateLimit("k", 2, 60_000);
+    expect([await hit(), await hit(), await hit()]).toEqual([true, true, false]);
+    vi.setSystemTime(T0 + 61_000);
+    expect(await hit()).toBe(true);
+  });
+});
+
+describe("postgres store", () => {
+  it("seeds an empty table only, and keeps data for a new instance", async () => {
+    const first = new PgStore(query);
+    const seeds = await first.listPrompts();
+    expect(seeds.length).toBeGreaterThan(0);
+    await first.savePrompt({ ...seeds[0], id: "mine" });
+    await db.query(`delete from wd_prompts where id = $1`, [seeds[0].id]);
+    const second = new PgStore(query); // as a cold start would
+    expect((await second.listPrompts()).some((p) => p.id === seeds[0].id)).toBe(false);
+    expect(await second.getPrompt("mine")).toBeDefined();
+  });
+
+  it("runs a dive end to end: publish, play, report, replace, reveal", async () => {
+    resetStore(new PgStore(query));
+    await publishDive(DAY, await planPrompts(1));
+    const play = async () => {
+      const start = await startRun({ playerId: "p1", ip: "1.1.1.1", now: T0 });
+      let now = T0;
+      for (let i = 0; i < start.promptCount; i++) {
+        const prompt = await getRunPrompt(start.runId, i, now);
+        now = prompt.previewEndsAt + 10;
+        const slot = (await getStore().getRun(start.runId))!.slots[i];
+        const answers = (await getStore().getPrompt(slot.promptId))!.answers;
+        for (const a of answers) if ((await submitAnswer(start.runId, i, a.canonical, now)).valid) break;
+      }
+      return { start, summary: await finishRun(start.runId, now) };
+    };
+    const one = await play();
+    expect(one.summary.totalScore).toBeGreaterThan(0);
+    const promptId = (await getStore().getRun(one.start.runId))!.slots[0].promptId;
+    expect(await submitReport(one.start.runId, { promptId, typed: "Trojanville", suggested: "USC" }, T0)).toEqual({ ok: true });
+    await expect(unpublishDive(DAY)).rejects.toThrow("dive_played");
+    expect((await replaceToday(await planPrompts(1))).version).toBe(2);
+    const two = await play();
+    expect([two.start.counted, two.start.version]).toEqual([true, 2]);
+    await finalizeDay(DAY);
+    const reveal = await getReveal(DAY, T0 + 86_400_000);
+    expect([reveal.version, reveal.prompts[0].players]).toEqual([2, 1]);
+  });
+});

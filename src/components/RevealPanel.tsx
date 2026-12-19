@@ -1,0 +1,66 @@
+"use client";
+
+import { useEffect, useState } from "react";
+
+interface Reveal {
+  date: string;
+  puzzleNumber: number;
+  prompts: { text: string; category: string; players: number; validAnswers: number; top: { answer: string; percent: number }[]; rarest: { answer: string; percent: number }[] }[];
+}
+
+/** Yesterday's top and rarest answers per prompt. */
+export function RevealPanel({ date, title = "Yesterday's reveal" }: { date: string; title?: string }) {
+  const [data, setData] = useState<Reveal | null>(null);
+  const [open, setOpen] = useState<number | null>(null);
+  useEffect(() => {
+    fetch(`/api/daily/${date}/reveal`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then(setData)
+      .catch(() => setData(null));
+  }, [date]);
+  if (!data) return null;
+  const played = data.prompts.some((p) => p.players > 0);
+  return (
+    <section className="paper p-5">
+      <h2 className="label mb-1 text-muted">
+        {title} · #{data.puzzleNumber}
+      </h2>
+      {!played && <p className="text-sm text-muted">Nobody dove that day.</p>}
+      {played && (
+        <ul className="divide-y divide-tint/20">
+          {data.prompts.map((p, i) => (
+            <li key={i}>
+              <button className="flex w-full items-center justify-between py-2.5 text-left" onClick={() => setOpen(open === i ? null : i)} aria-expanded={open === i}>
+                <span className="pr-3 text-sm font-semibold">{p.text}</span>
+                <span className="text-muted">{open === i ? "−" : "+"}</span>
+              </button>
+              {open === i && (
+                <div className="grid grid-cols-2 gap-4 pb-3 text-sm">
+                  <div>
+                    <p className="mb-1 text-xs uppercase tracking-wider text-muted">Most said</p>
+                    {p.top.slice(0, 3).map((a) => (
+                      <p key={a.answer}>
+                        {a.answer} <span className="text-muted">{a.percent}%</span>
+                      </p>
+                    ))}
+                  </div>
+                  <div>
+                    <p className="mb-1 text-xs uppercase tracking-wider text-muted">Rarest found</p>
+                    {p.rarest.slice(0, 3).map((a) => (
+                      <p key={a.answer}>
+                        {a.answer} <span className="text-muted">{a.percent}%</span>
+                      </p>
+                    ))}
+                  </div>
+                  <p className="col-span-2 text-xs text-muted">
+                    {p.players} answers counted · {p.validAnswers} valid answers on the list
+                  </p>
+                </div>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}

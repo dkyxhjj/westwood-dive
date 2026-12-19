@@ -1,0 +1,45 @@
+import type { Metadata, Viewport } from "next";
+import { Fredoka, Nunito } from "next/font/google";
+import Link from "next/link";
+import "./globals.css";
+
+const fredoka = Fredoka({ subsets: ["latin"], variable: "--font-fredoka" });
+const nunito = Nunito({ subsets: ["latin"], variable: "--font-nunito" });
+
+export const metadata: Metadata = {
+  title: "Bruin Dive · daily campus trivia",
+  description: "A free daily trivia game for Bruins: campus prompts, and the rarer your right answer, the more it scores.",
+};
+
+export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#2774ae" };
+
+export default function RootLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <html lang="en" className={`${fredoka.variable} ${nunito.variable}`}>
+      <body className="min-h-dvh">
+        <div className="relative mx-auto flex min-h-dvh w-full max-w-md flex-col px-4">
+          <header className="flex items-center justify-between py-5">
+            <Link href="/" className="flex items-center gap-3 font-display text-xl font-medium text-heading">
+              {/* original monogram: initials in a simple, slightly tilted circle */}
+              <svg width="40" height="40" viewBox="0 0 40 40" className="-rotate-3" aria-hidden>
+                <circle cx="20" cy="20" r="19" fill="var(--color-cream)" stroke="var(--color-navy)" strokeWidth="2" />
+                <text x="20" y="26" textAnchor="middle" fontSize="16" fontWeight="500" fill="var(--color-navy)" style={{ fontFamily: "var(--font-fredoka)" }}>
+                  BD
+                </text>
+              </svg>
+              Bruin Dive
+            </Link>
+            <Link href="/how-to-play" className="chunk flex h-10 w-10 items-center justify-center bg-cream text-base" aria-label="How to play">
+              ?
+            </Link>
+          </header>
+          <main className="flex-1 pb-10 pt-5">{children}</main>
+          <footer className="sheet mb-4 px-5 py-4 text-center text-sm text-muted">
+            A fan-made game. Not affiliated with, sponsored or endorsed by UCLA or the Regents of the University of California.
+            {process.env.CAMPUS_CREDIT && <p className="mt-2">Photo: {process.env.CAMPUS_CREDIT}</p>}
+          </footer>
+        </div>
+      </body>
+    </html>
+  );
+}

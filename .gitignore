@@ -1,0 +1,11 @@
+node_modules
+.next
+# secrets
+.env*
+!.env.example
+# local data and its backups
+data/
+backups/
+.vercel
+*.tsbuildinfo
+next-env.d.ts
