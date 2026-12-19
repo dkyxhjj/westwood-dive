@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { GET as today } from "@/app/api/daily/today/route";
+import { GET as publicStats } from "@/app/api/stats/public/route";
 import { GET as adminGet, POST as adminPost } from "@/app/api/admin/[...path]/route";
 import { finalizeDay, finishRun, getRunPrompt, runState, startRun, submitAnswer } from "@/lib/game";
 import { submitReport } from "@/lib/reports";
@@ -99,7 +99,7 @@ describe("run counter", () => {
   });
 
   it("shows on the home page unless SHOW_RUN_COUNT is false", async () => {
-    const home = async () => (await (await today()).json()).runCount;
+    const home = async () => (await (await publicStats()).json()).total;
     expect(await home()).toBe(0);
     await getStore().countFinishedRun("x", DAY);
     expect(await home()).toBe(1);

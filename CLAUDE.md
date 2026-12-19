@@ -35,6 +35,8 @@ There is no lint script configured.
 
 **Nightly finalize** (`/api/cron/finalize`, triggered by Vercel Cron per `vercel.json` at 08:05 UTC): freezes each prompt's counts for the day into `FinalCounts` (`finalizeDay` in `game.ts`); it never changes priors. It's safe to call more than once (idempotent — skips prompts that already have a `FinalCounts` row for that date). `getReveal` (used by `/api/daily/[date]/reveal`) calls it defensively before reading, and only ever exposes past days.
 
+**Done screen**: `DoneHome.tsx` shows home once today is finished, from `/api/stats/public` (global counts only, CDN-cached 30s, nulls when hidden) and `/api/stats/me` (your total, today's average from 5 counted runs, whether tomorrow is published).
+
 **Run counter**: `tally` in `game.ts` calls `Store.countFinishedRun` (idempotent per run) once every prompt is resolved; `finalizeDay` closes runs abandoned on their last prompt. Totals are stored counters (`all` and per date), never a scan. `SHOW_RUN_COUNT=false` hides the home page line.
 
 **Anti-cheat surface**: answer lists and correctness never reach the client; prompts are released one at a time and only once the previous slot is resolved (`getRunPrompt` enforces ordering); the server clock plus a fixed grace period (`GRACE_MS`) decides timeouts, not the client's timer; run tokens are HMAC-signed (`runToken`/`verify` in `security.ts`); one *counted* run per player per day is claimed via `claimCountedRun` (cookie-based anonymous player id + hashed IP), with later runs that day treated as uncounted practice; per-IP rate limiting goes through `Store.rateLimit`.

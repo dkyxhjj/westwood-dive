@@ -134,6 +134,13 @@ export class LocalStore implements Store {
     this.data.runs[r.id] = r;
     this.persist();
   }
+  async countPlayerRuns(playerId: string) {
+    return Object.values(this.data.runs).filter((r) => r.playerId === playerId && r.counted && r.finishedAt).length;
+  }
+  async scoreStats(date: string, version: number) {
+    const runs = Object.values(this.data.runs).filter((r) => r.date === date && (r.version ?? 1) === version && r.counted && r.finishedAt);
+    return { count: runs.length, total: runs.reduce((sum, r) => sum + r.totalScore, 0) };
+  }
   async claimCountedRun(date: string, playerId: string) {
     const k = `${date}:${playerId}`;
     if (this.data.played[k]) return false;

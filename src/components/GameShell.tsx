@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { readStreak, resultKey, useGame, type FinishSummary, type Streak } from "@/store/game";
 import { CountdownRing } from "./CountdownRing";
 import { DepthGauge } from "./DepthGauge";
+import { DoneHome, type PublicStats } from "./DoneHome";
 import { NoDive } from "./NoDive";
 import { ResultsSummary } from "./ResultsSummary";
 import { RevealPanel } from "./RevealPanel";
@@ -20,7 +21,6 @@ interface Today {
   lastDive: string | null;
   yesterday: string;
   msToReset: number;
-  runCount: number | null;
 }
 
 const ERRORS: Record<string, string> = {
@@ -34,10 +34,18 @@ export function GameShell() {
   const g = useGame();
   const [today, setToday] = useState<Today | null>(null);
   const [streak, setStreak] = useState<Streak | null>(null);
+  const [runs, setRuns] = useState<PublicStats | null>(null);
   const [played, setPlayed] = useState<FinishSummary | null>(null);
   const [text, setText] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
+
+  useEffect(() => {
+    fetch("/api/stats/public")
+      .then((r) => (r.ok ? r.json() : null))
+      .then(setRuns)
+      .catch(() => {});
+  }, []);
 
   // Home screen data + resume after refresh
   useEffect(() => {
@@ -188,6 +196,8 @@ export function GameShell() {
 
   if (today && !today.published) return <NoDive msToReset={today.msToReset} lastDive={today.lastDive} yesterday={today.yesterday} />;
 
+  if (played) return <DoneHome played={played} streak={streak} onPractice={() => g.start()} />;
+
   // Home
   return (
     <div className="flex flex-col gap-8">
@@ -202,34 +212,20 @@ export function GameShell() {
             🔥 {streak.current}-day streak <span className="text-muted">· best {streak.best}</span>
           </p>
         )}
-        {played ? (
-          <div className="flex w-full flex-col items-center gap-4">
-            <p className="text-lg">
-              You scored <span className="font-medium">{played.totalScore}</span>/{played.maxScore} today.
+        <div className="flex w-full flex-col items-center gap-2">
+          <button
+            onClick={() => g.start()}
+            disabled={!today || g.phase === "loading"}
+            className="chunk w-full bg-gold px-6 py-4 text-xl font-medium text-navy disabled:opacity-50"
+          >
+            {g.phase === "loading" ? "Diving…" : "Start today's dive"}
+          </button>
+          {runs?.total != null && (
+            <p className="text-sm text-muted">
+              {runs.total.toLocaleString("en-US")} {runs.total === 1 ? "dive" : "dives"} played
             </p>
-            <Link href={`/results/${played.date}`} className="chunk w-full bg-gold px-6 py-3.5 text-lg font-medium text-navy">
-              See your results
-            </Link>
-            <button onClick={() => g.start()} className="chunk bg-cream px-4 py-1.5 text-sm font-semibold">
-              Practice run (doesn&apos;t count)
-            </button>
-          </div>
-        ) : (
-          <div className="flex w-full flex-col items-center gap-2">
-            <button
-              onClick={() => g.start()}
-              disabled={!today || g.phase === "loading"}
-              className="chunk w-full bg-gold px-6 py-4 text-xl font-medium text-navy disabled:opacity-50"
-            >
-              {g.phase === "loading" ? "Diving…" : "Start today's dive"}
-            </button>
-            {today?.runCount != null && (
-              <p className="text-sm text-muted">
-                {today.runCount.toLocaleString("en-US")} {today.runCount === 1 ? "dive" : "dives"} played
-              </p>
-            )}
-          </div>
-        )}
+          )}
+        </div>
         <Link href="/how-to-play" className="text-sm text-link underline underline-offset-4">
           How to play
         </Link>

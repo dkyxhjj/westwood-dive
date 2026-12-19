@@ -103,6 +103,19 @@ describe.each([
     expect([await store.answerScored("x", "a"), await store.answerScored("x", "b"), await store.answerScored("y", "a")]).toEqual([true, false, false]);
   });
 
+  it("adds up finished counted runs, by player and by dive version", async () => {
+    const store = make();
+    const done = { ...run("a"), finishedAt: T0, totalScore: 100 };
+    await store.saveRun(done);
+    await store.saveRun({ ...done, id: "b", playerId: "p2", totalScore: 201 });
+    await store.saveRun({ ...done, id: "c", counted: false });
+    await store.saveRun({ ...done, id: "d", version: 2 });
+    await store.saveRun(run("e")); // unfinished
+    expect(await store.scoreStats(DAY, 1)).toEqual({ count: 2, total: 301 });
+    expect(await store.scoreStats(DAY, 2)).toEqual({ count: 1, total: 100 });
+    expect([await store.countPlayerRuns("p1"), await store.countPlayerRuns("p2"), await store.countPlayerRuns("p3")]).toEqual([2, 1, 0]);
+  });
+
   it("limits requests per window", async () => {
     const store = make();
     const hit = () => store.rateLimit("k", 2, 60_000);

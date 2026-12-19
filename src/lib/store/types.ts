@@ -36,6 +36,11 @@ export interface Store {
 
   // For counted runs, live counts and finals, `date` is an edition key (see editionKey): store it as text.
 
+  /** Finished counted runs by one player, ever. */
+  countPlayerRuns(playerId: string): Promise<number>;
+  /** How many counted runs of this dive version have finished, and their scores added up. */
+  scoreStats(date: string, version: number): Promise<{ count: number; total: number }>;
+
   // Live counts (Redis in production)
   incrementCount(date: string, promptId: string, answerId: string): Promise<{ count: number; total: number }>;
   getCounts(date: string, promptId: string): Promise<{ counts: Record<string, number>; total: number }>;

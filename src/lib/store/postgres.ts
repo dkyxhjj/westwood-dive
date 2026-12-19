@@ -26,6 +26,7 @@ export const SCHEMA = [
   `create table if not exists wd_tallied (run_id text primary key)`,
   `create table if not exists wd_run_totals (key text primary key, count bigint not null)`,
   `create index if not exists wd_runs_date on wd_runs (date)`,
+  `create index if not exists wd_runs_player on wd_runs ((data->>'playerId'))`,
 ];
 
 /** One statement, so the run is marked and both counters move together or not at all. */
@@ -122,6 +123,18 @@ export class PgStore implements Store {
   }
   async listRunDates() {
     return (await this.run(`select distinct date from wd_runs`)).map((r) => r.date as string);
+  }
+  async countPlayerRuns(playerId: string) {
+    const [row] = await this.run(`select count(*)::int as n from wd_runs where data->>'playerId' = $1 and data->>'counted' = 'true' and data->>'finishedAt' is not null`, [playerId]);
+    return Number(row.n);
+  }
+  async scoreStats(date: string, version: number) {
+    const [row] = await this.run(
+      `select count(*)::int as n, coalesce(sum((data->>'totalScore')::int), 0)::int as total from wd_runs
+       where date = $1 and coalesce((data->>'version')::int, 1) = $2 and data->>'counted' = 'true' and data->>'finishedAt' is not null`,
+      [date, version],
+    );
+    return { count: Number(row.n), total: Number(row.total) };
   }
   async claimCountedRun(date: string, playerId: string) {
     const rows = await this.run(`insert into wd_played (date, player_id) values ($1, $2) on conflict do nothing returning player_id`, [date, playerId]);

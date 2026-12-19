@@ -20,8 +20,6 @@ export async function GET() {
       puzzleNumber: today?.puzzleNumber ?? (published ? numberFor(date, dailies) : null),
       lastDive: dailies.filter((d) => d.date < date).at(-1)?.date ?? null,
       yesterday: addDays(date, -1),
-      // null hides the line on the home page
-      runCount: process.env.SHOW_RUN_COUNT?.toLowerCase() === "false" ? null : (await getStore().getRunTotals(["all"])).all,
       msToReset: msToReset(now),
       serverNow: now,
     });
