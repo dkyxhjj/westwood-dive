@@ -1,67 +1,29 @@
-/* The Report Card results screen. Motion is off under prefers-reduced-motion (bottom). */
+/* The Report Card results screen: navy, cream, gold and one red. Spacing keeps to 8px steps. */
 
-/* rows alternate a faint tint */
-.rc-row:nth-child(odd) { background: color-mix(in srgb, var(--color-navy) 5%, transparent); }
-.rc-row:nth-child(even) { background: color-mix(in srgb, #ffffff 55%, transparent); }
+/* the card is plain cream paper, no water gradient */
+.pool .rc-card { background: #fff8e7; background-image: none; }
 
-/* grade stickers pop in one by one; --i is the row */
-.rc-pop { position: relative; display: inline-flex; animation: rc-pop 0.5s cubic-bezier(0.3, 1.6, 0.5, 1) both; animation-delay: calc(0.25s + var(--i, 0) * 0.12s); }
-@keyframes rc-pop { 0% { opacity: 0; scale: 0.2; } 60% { opacity: 1; } 100% { scale: 1; } }
+/* rows are split by a thin dashed navy line */
+.rc-row + .rc-row { border-top: 1.5px dashed color-mix(in srgb, var(--color-navy) 55%, transparent); }
 
-/* A+: a quick burst of sparks once its sticker lands */
-.rc-burst { position: absolute; inset: 50% auto auto 50%; pointer-events: none; }
-.rc-burst i {
-  position: absolute; width: 7px; height: 7px; margin: -3.5px; background: #ffd100; border: 1.5px solid #0f1f3a; rotate: 45deg; border-radius: 2px;
-  opacity: 0; animation: rc-spark 0.6s ease-out both; animation-delay: calc(0.45s + var(--i, 0) * 0.12s);
-}
-@keyframes rc-spark {
-  0% { opacity: 1; transform: rotate(var(--a)) translateY(0) scale(0.4); }
-  100% { opacity: 0; transform: rotate(var(--a)) translateY(-30px) scale(1); }
+/* the prompt number in a small navy circle */
+.rc-num {
+  display: grid; place-items: center; flex-shrink: 0; width: 1.5rem; height: 1.5rem; border-radius: 9999px;
+  background: var(--color-navy); color: #fff8e7; font-size: 0.75rem; font-weight: 800; line-height: 1;
 }
 
-/* the big sticker beside the title lands after the rows */
-.rc-overall { display: inline-flex; animation: rc-slap 0.55s cubic-bezier(0.3, 1.5, 0.6, 1) both; animation-delay: calc(0.4s + var(--n, 7) * 0.12s); }
-@keyframes rc-slap { from { opacity: 0; scale: 2.2; rotate: -20deg; } }
+/* each badge is stamped down in turn; --i is its place in the order */
+.rc-stamp { display: inline-flex; animation: rc-stamp 0.22s ease-out both; animation-delay: calc(0.1s + var(--i, 0) * 0.08s); }
+@keyframes rc-stamp { from { opacity: 0; scale: 1.2; } }
 
-/* the total: gold, outlined thick */
-.rc-total {
-  color: #ffc21a; -webkit-text-stroke: 7px #0f1f3a; paint-order: stroke fill;
-  text-shadow: 3px 3px 0 #0f1f3a; font-weight: 700; letter-spacing: 0.02em;
-}
-
-/* the mascot on the card's top edge */
+/* where the mascot will stand, on the card's top edge: dashed until there's a picture */
 .rc-mascot {
-  display: grid; place-items: center; width: 4.5rem; height: 4.5rem; border-radius: 9999px; overflow: hidden;
-  background: #fff7d6; border: 3px solid #0f1f3a; box-shadow: 3px 3px 0 #0f1f3a; font-size: 2.25rem;
-  animation: rc-pop 0.5s cubic-bezier(0.3, 1.6, 0.5, 1) 0.1s both;
+  display: grid; place-items: center; width: 4rem; height: 4rem; border-radius: 9999px; overflow: hidden;
+  background: #fff8e7; border: 2px dashed var(--color-navy);
 }
+.rc-mascot[data-loaded] { border: 3px solid var(--color-navy); }
 .rc-mascot img { width: 100%; height: 100%; object-fit: cover; }
 
-/* the progress bar: you against the average */
-.rc-bar { position: relative; height: 1.5rem; border: 3px solid #0f1f3a; border-radius: 9999px; background: #ffffff; box-shadow: 3px 3px 0 #0f1f3a; }
-.rc-fill {
-  height: 100%; border-radius: 9999px; border-right: 3px solid #0f1f3a;
-  background: repeating-linear-gradient(-45deg, #ffc21a 0 10px, #ffd65a 10px 20px);
-  animation: rc-grow 0.9s cubic-bezier(0.3, 1.2, 0.5, 1) 0.3s both;
-}
-.rc-fill[data-empty] { border-right: 0; }
-@keyframes rc-grow { from { width: 0; } }
-.rc-marker { position: absolute; translate: -50% 0; display: flex; flex-direction: column; align-items: center; white-space: nowrap; }
-.rc-tag { border: 2px solid #0f1f3a; border-radius: 9999px; padding: 0 0.5rem; font-size: 0.75rem; font-weight: 700; line-height: 1.25rem; box-shadow: 2px 2px 0 #0f1f3a; }
-
-/* confetti for a score over the average: covers the whole card (the nearest positioned box), which clips it */
-.rc-confetti { position: absolute; inset: -1.25rem -0.75rem -2.25rem; overflow: hidden; pointer-events: none; }
-.rc-confetti i {
-  position: absolute; top: -12px; width: 8px; height: 12px; border: 1.5px solid #0f1f3a; border-radius: 2px;
-  opacity: 0; animation: rc-fall 1.8s cubic-bezier(0.25, 0.5, 0.6, 1) both;
-}
-@keyframes rc-fall {
-  0% { opacity: 1; top: -12px; transform: translateX(0) rotate(0deg); }
-  80% { opacity: 1; }
-  100% { opacity: 0; top: 100%; transform: translateX(var(--dx)) rotate(var(--r)); }
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .rc-pop, .rc-overall, .rc-mascot, .rc-fill { animation: none; }
-  .rc-burst, .rc-confetti { display: none; }
+  .rc-stamp { animation: none; }
 }

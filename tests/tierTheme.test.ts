@@ -57,16 +57,22 @@ describe("presets", () => {
   });
 
   it("grades a miss F in red, and no tier is ever F", () => {
-    expect(REPORT_CARD.missed).toMatchObject({ label: "F", color: "#ef3b2d", emoji: "🟥" });
+    expect(REPORT_CARD.missed).toMatchObject({ label: "F", color: "#d9412b", emoji: "🟥" });
     expect(TIERS.map((t) => REPORT_CARD.tiers[t.name].label)).not.toContain("F");
     expect(CLASSIC.missed.label).toBe("Missed");
   });
 
-  it("runs red, orange, yellow, green, teal, gold up the grades, white letters but on yellow", () => {
+  it("keeps to navy, cream, gold and one red: F red, C and D cream, A and B navy, A+ gold", () => {
     const styles = [REPORT_CARD.missed, ...[...TIERS].reverse().map((t) => REPORT_CARD.tiers[t.name])];
-    expect(styles.map((s) => s.color)).toEqual(["#ef3b2d", "#ff8a1f", "#ffd23f", "#3dbb4f", "#14b3a0", "#ffc21a"]);
-    expect(styles.map((s) => s.letter)).toEqual(["#ffffff", "#ffffff", "#0f1f3a", "#ffffff", "#ffffff", "#ffffff"]);
-    expect(REPORT_CARD.tiers.Legendary.sparkle).toBe(true);
+    expect(styles.map((s) => [s.label, s.color, s.letter])).toEqual([
+      ["F", "#d9412b", "#fff8e7"],
+      ["D", "#fff8e7", "#0f1f3a"],
+      ["C", "#fff8e7", "#0f1f3a"],
+      ["B", "#0f1f3a", "#fff8e7"],
+      ["A", "#0f1f3a", "#fff8e7"],
+      ["A+", "#ffc21a", "#0f1f3a"],
+    ]);
+    expect(styles.some((s) => s.sparkle)).toBe(false);
   });
 
   it("falls back to Report Card for none, or one that's gone", () => {
@@ -109,11 +115,12 @@ describe("presets", () => {
     expect(card).toContain("Overall grade C");
     expect(card).toContain('data-mood="ok"');
     expect(card).toContain('src="/mascot/ok.png"');
-    expect(card).toContain("rc-bar");
+    expect(card).toContain("rc-card");
+    expect(card).not.toMatch(/Full dive|Better than|rc-bar/);
     const classic = html("classic", createElement(ResultsSummary, { summary }));
     expect(classic).toContain("Prompt 1: Epic");
     expect(classic).not.toContain("Report card");
-    expect(classic).not.toMatch(/rc-bar|mascot|Overall grade/);
+    expect(classic).not.toMatch(/rc-card|mascot|Overall grade/);
   });
 });
 

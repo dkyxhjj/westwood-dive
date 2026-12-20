@@ -39,8 +39,8 @@ const played: FinishSummary = {
   share: "",
   slots: tiers.map((tier) => ({ prompt: "p", category: "c", answer: null, tier, points: 0, rarestFound: [] })),
 };
-const render = (mine: MyStats | null, runs: PublicStats | null) =>
-  renderToStaticMarkup(createElement(TierThemeProvider, { id: "classic", children: createElement(DoneView, { played, streak: { last: 4, current: 1, best: 3 }, mine, runs, copy: "idle", onShare: () => {}, onPractice: () => {} }) }))
+const render = (mine: MyStats | null, runs: PublicStats | null, theme = "classic") =>
+  renderToStaticMarkup(createElement(TierThemeProvider, { id: theme, children: createElement(DoneView, { played, streak: { last: 4, current: 1, best: 3 }, mine, runs, copy: "idle", onShare: () => {}, onPractice: () => {} }) }))
     .replace(/<!-- -->/g, "")
     .replace(/&#x27;/g, "'");
 const me = async (): Promise<MyStats> => (await myStats()).json();
@@ -55,6 +55,16 @@ describe("the finished screen", () => {
       expect(html, text).toContain(text);
     }
     expect(html).not.toContain("Rarest right answer wins");
+  });
+
+  it("keeps a report card to the grades, the score and one average line", () => {
+    const full = { ...played, slots: played.slots.map((s) => ({ ...s, tier: "Legendary" as const })) };
+    const html = renderToStaticMarkup(
+      createElement(TierThemeProvider, { id: "report-card", children: createElement(DoneView, { played: full, streak: null, mine: { dives: 1, average: 370 }, runs: null, betterThan: 62, copy: "idle", onShare: () => {}, onPractice: () => {} }) }),
+    ).replace(/<!-- -->/g, "");
+    for (const text of ["Report card", "Overall grade C", "Grade A+", "/700", "Avg tonight: 370"]) expect(html, text).toContain(text);
+    expect(html).not.toMatch(/Full dive|Better than|You 305|Avg 370/);
+    expect(render({ dives: 1, average: null }, null, "report-card")).not.toContain("Avg tonight");
   });
 
   it("words the tiers", () => {

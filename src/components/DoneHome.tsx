@@ -96,19 +96,25 @@ export function DoneView({
   onShare: () => void;
   onPractice: () => void;
 }) {
-  const { Head, Tally } = RESULTS[useTierTheme().results];
+  const results = RESULTS[useTierTheme().results];
+  const { Head, Tally, Corner } = results;
   return (
     <div className="pool -mt-4 -mb-6 flex flex-col items-center gap-3 text-center">
-      <div className="relative mt-3 w-full">
+      <div className={`relative w-full ${Corner ? "mt-8" : "mt-3"}`}>
         <DiveTab dive={played.puzzleNumber} />
-        <section className="paper pool-card relative w-full overflow-hidden px-3 pb-8 pt-5">
-          <Wave />
+        {Corner && <Corner total={played.totalScore} max={played.maxScore} />}
+        <section className={`paper pool-card relative w-full overflow-hidden ${results.bare ? results.card : "px-3 pb-8 pt-5"}`}>
+          {results.wave && <Wave />}
           <div className="relative flex flex-col items-center gap-2">
-            <Head slots={played.slots} total={played.totalScore} max={played.maxScore} />
+            <Head slots={played.slots} total={played.totalScore} max={played.maxScore} average={mine?.average ?? null} />
             <Tally slots={played.slots} />
-            <FullDiveBadge slots={played.slots} />
-            <RankLine betterThan={betterThan} />
-            {mine?.average != null && <AverageBar score={played.totalScore} average={mine.average} max={played.maxScore} />}
+            {!results.bare && (
+              <>
+                <FullDiveBadge slots={played.slots} />
+                <RankLine betterThan={betterThan} />
+                {mine?.average != null && <AverageBar score={played.totalScore} average={mine.average} max={played.maxScore} />}
+              </>
+            )}
           </div>
         </section>
       </div>

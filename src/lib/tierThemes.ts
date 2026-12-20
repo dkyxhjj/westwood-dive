@@ -11,9 +11,9 @@ import type { TierName } from "./types";
 
 export interface TierStyle {
   label: string;
-  /** Fill for chips, pills and borders. Navy text must read on it. */
+  /** Fill for chips, pills, borders and grade badges. */
   color: string;
-  /** The letter on a grade sticker (white unless the fill is too pale); only the grade badge uses it. */
+  /** The letter on a grade badge; only the grade badge uses it. */
   letter?: string;
   emoji: string;
   sparkle?: boolean;
@@ -62,18 +62,24 @@ export const CLASSIC: TierTheme = {
     `${GAME_NAME} #${puzzle} · ${total}/${max}${fullDive(tiers)}\n${tiers.map((t) => styleOf(theme, t).emoji).join("")}\n${url}`,
 };
 
+/** Report Card keeps to four colours: navy, cream, gold, and red for a fail. */
+export const NAVY = "#0f1f3a";
+export const CREAM = "#fff8e7";
+export const GOLD = "#ffc21a";
+export const RED = "#d9412b";
+
 export const REPORT_CARD: TierTheme = {
   id: "report-card",
   name: "Report Card",
   tiers: {
-    Legendary: { label: "A+", color: "#ffc21a", letter: "#ffffff", emoji: "🌟", sparkle: true },
-    Epic: { label: "A", color: "#14b3a0", letter: "#ffffff", emoji: "🟩" },
-    Rare: { label: "B", color: "#3dbb4f", letter: "#ffffff", emoji: "🟩" },
-    Uncommon: { label: "C", color: "#ffd23f", letter: "#0f1f3a", emoji: "🟨" },
-    Common: { label: "D", color: "#ff8a1f", letter: "#ffffff", emoji: "🟧" },
+    Legendary: { label: "A+", color: GOLD, letter: NAVY, emoji: "🌟" },
+    Epic: { label: "A", color: NAVY, letter: CREAM, emoji: "🟩" },
+    Rare: { label: "B", color: NAVY, letter: CREAM, emoji: "🟩" },
+    Uncommon: { label: "C", color: CREAM, letter: NAVY, emoji: "🟨" },
+    Common: { label: "D", color: CREAM, letter: NAVY, emoji: "🟧" },
   },
-  /** No correct answer: a failing grade. Classic keeps its grey "Missed". */
-  missed: { label: "F", color: "#ef3b2d", letter: "#ffffff", emoji: "🟥" },
+  /** No correct answer: a failing grade, the one red. Classic keeps its grey "Missed". */
+  missed: { label: "F", color: RED, letter: CREAM, emoji: "🟥" },
   noun: "Grade",
   badge: "grade",
   results: "reportCard",

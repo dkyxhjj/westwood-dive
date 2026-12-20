@@ -43,6 +43,7 @@
 @theme inline {
   --font-sans: var(--font-nunito), system-ui, sans-serif;
   --font-display: var(--font-fredoka), system-ui, sans-serif;
+  --font-grade: var(--font-bricolage), var(--font-fredoka), system-ui, sans-serif;
 }
 
 @layer base {

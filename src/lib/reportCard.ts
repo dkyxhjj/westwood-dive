@@ -24,46 +24,5 @@ export function mascotMood(tier: TierName | null): MascotMood {
   return "rough";
 }
 
-/** Tilt in degrees for row i: looks random, but the same row always leans the same way. */
-export const tiltOf = (i: number) => [-6, 4, -3, 6, -5, 2, -2, 5][i % 8];
-
-const ICONS: Record<string, string> = {
-  athletics: "🏈",
-  "athletics-roster": "🏀",
-  "boba-coffee": "🧋",
-  "campus-building": "🏛️",
-  "campus-dining": "🍽️",
-  "home-country": "🌍",
-  "rendezvous-toppings": "🌯",
-  "socal-city": "🌴",
-  "student-transportation": "🚌",
-  "ucla-fraternity": "🏠",
-  "ucla-ge-course": "📖",
-  "ucla-major": "🎓",
-  "ucla-school": "🏫",
-  "westwood-restaurant": "🍔",
-  "westwood-street": "🛣️",
-};
-
-/** For a slug not listed above: the first word in it that names a kind of thing. */
-const KEYWORDS: [RegExp, string][] = [
-  [/athlet|sport|team|roster/, "🏈"],
-  [/boba|coffee|cafe|drink/, "🧋"],
-  [/dining|food|restaurant|eat|topping/, "🍽️"],
-  [/building|hall|library|landmark/, "🏛️"],
-  [/street|road/, "🛣️"],
-  [/city|country|place|map/, "🌍"],
-  [/transport|bus|bike/, "🚌"],
-  [/major|course|class|school|(^|-)ge(-|$)/, "🎓"],
-  [/club|frat|soror|greek/, "🏠"],
-  [/music|song|band/, "🎵"],
-  [/movie|film|tv/, "🎬"],
-];
-
-export const FALLBACK_ICON = "📚";
-
-/** A small emoji for a prompt's category slug. */
-export function categoryIcon(category: string | undefined): string {
-  const slug = (category ?? "").trim().toLowerCase().replace(/[\s_]+/g, "-");
-  return ICONS[slug] ?? KEYWORDS.find(([re]) => re.test(slug))?.[1] ?? FALLBACK_ICON;
-}
+/** Tilt in degrees for row i: a small lean, alternating left and right. */
+export const tiltOf = (i: number) => (i % 2 ? 3 : -3);
