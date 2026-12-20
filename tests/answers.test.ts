@@ -53,7 +53,7 @@ async function dive(text?: string) {
   if (!text) return;
   const { runId } = await startRun({ playerId: "p1", ip: "1.1.1.1", now: T0 });
   const p = await getRunPrompt(runId, 0, T0);
-  expect((await submitAnswer(runId, 0, text, p.previewEndsAt + 10)).valid).toBe(true);
+  expect((await submitAnswer(runId, 0, text, p.startedAt + 10)).valid).toBe(true);
 }
 
 describe("renaming an answer", () => {

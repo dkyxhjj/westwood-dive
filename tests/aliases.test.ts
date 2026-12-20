@@ -44,9 +44,9 @@ const listed = async (answerId: string) => {
 async function play(text: string, playerId: string) {
   const { runId } = await startRun({ playerId, ip: playerId, now: Date.now() });
   const p = await getRunPrompt(runId, 0, Date.now());
-  let res = await submitAnswer(runId, 0, text, p.previewEndsAt + 10);
+  let res = await submitAnswer(runId, 0, text, p.startedAt + 10);
   // an alias is offered first; take it
-  if ("status" in res) res = await submitAnswer(runId, 0, res.options[0].answer, p.previewEndsAt + 20);
+  if ("status" in res) res = await submitAnswer(runId, 0, res.options[0].answer, p.startedAt + 20);
   return { runId, matched: res.valid ? res.answer : null };
 }
 

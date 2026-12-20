@@ -31,12 +31,15 @@ export function ResultCard({
   slot,
   detail,
   report,
+  children,
 }: {
   index: number;
   slot: FinishSummary["slots"][number];
   detail?: SlotDetail;
   /** What a miss needs to open the report form. */
   report?: { runId: string; date: string; token?: string };
+  /** Shown at the bottom of the card. */
+  children?: React.ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   const tier = slot.tier ? tierByName(slot.tier) : null;
@@ -81,6 +84,7 @@ export function ResultCard({
           <ReportMissed {...report} link promptId={detail?.promptId} promptText={slot.prompt} />
         </div>
       )}
+      {children}
     </li>
   );
 }

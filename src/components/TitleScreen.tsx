@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { nextDiveTime } from "@/lib/time";
+import { ANSWER_MS, nextDiveTime } from "@/lib/time";
 import { TIERS } from "@/lib/scoring";
 import { DiveTab, Icon, Wave, WAVE_PATH } from "./pool";
 
@@ -14,7 +14,7 @@ const STEPS = [
     ),
   },
   {
-    text: "Answer in 25 seconds",
+    text: `Answer in ${ANSWER_MS / 1000} seconds`,
     icon: (
       <>
         <circle cx="12" cy="13" r="8" />
@@ -76,7 +76,7 @@ export function TitleScreen({
           <Wave />
           <div className="relative flex flex-col items-center gap-3">
             <h1 className="text-[2rem] font-medium leading-tight text-heading">Rarest right answer wins.</h1>
-            <p className="max-w-xs text-muted">Name something that fits each prompt in 25 seconds. The rarer the answer, the more it&apos;s worth.</p>
+            <p className="max-w-xs text-muted">Name something that fits each prompt in {ANSWER_MS / 1000} seconds. The rarer the answer, the more it&apos;s worth.</p>
             <ol className="flex w-full gap-2" aria-label="How it works">
               {STEPS.map((s) => (
                 <li key={s.text} className="flex min-w-0 flex-1 flex-col items-center gap-1 rounded-xl border-2 border-navy bg-white/70 px-1 py-2 text-[0.8125rem] font-semibold leading-tight">
@@ -102,14 +102,9 @@ export function TitleScreen({
           </p>
         )}
       </div>
-      <div className="flex flex-wrap justify-center gap-5 text-sm text-link">
-        <Link href="/best" className="underline underline-offset-4">
-          Best answers
-        </Link>
-        <Link href="/how-to-play" className="underline underline-offset-4">
-          How to play
-        </Link>
-      </div>
+      <Link href="/how-to-play" className="text-sm text-link underline underline-offset-4">
+        How to play
+      </Link>
     </div>
   );
 }

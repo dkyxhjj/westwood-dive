@@ -13,7 +13,7 @@ const title = (props: Partial<Parameters<typeof TitleScreen>[0]>) =>
 describe("title page", () => {
   it("shows the dive, how it works, every tier's points and both chips", () => {
     const html = title({});
-    for (const text of ["Dive #3", "Read the prompt", "Answer in 25 seconds", "Rarer = more points", "Finish to keep your streak", "86 dives played", "Start the dive"]) expect(html).toContain(text);
+    for (const text of ["Dive #3", "Read the prompt", "Answer in 30 seconds", "Rarer = more points", "Finish to keep your streak", "86 dives played", "Start the dive"]) expect(html).toContain(text);
     for (const t of TIERS) expect(html).toContain(`>${t.name}</span>`);
   });
 

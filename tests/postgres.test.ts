@@ -146,7 +146,7 @@ describe("postgres store", () => {
       let now = T0;
       for (let i = 0; i < start.promptCount; i++) {
         const prompt = await getRunPrompt(start.runId, i, now);
-        now = prompt.previewEndsAt + 10;
+        now = prompt.startedAt + 10;
         const slot = (await getStore().getRun(start.runId))!.slots[i];
         const answers = (await getStore().getPrompt(slot.promptId))!.answers;
         for (const a of answers) if ((await submitAnswer(start.runId, i, a.canonical, now)).valid) break;

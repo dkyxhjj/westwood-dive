@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { AllAnswers } from "./AllAnswers";
 import type { FinishSummary } from "@/store/game";
 import { FullDiveBadge } from "./FullDiveBadge";
 import { DiveTab, Icon, Wave } from "./pool";
@@ -61,7 +62,7 @@ export function ResultsSummary({ summary, onReplay, revealOpen }: { summary: Fin
         </section>
       </div>
 
-      {!revealOpen && summary.token && <RateDive key={summary.runId} runId={summary.runId} token={summary.token} />}
+      {!revealOpen && summary.token && <RateDive key={`rate-${summary.runId}`} runId={summary.runId} token={summary.token} />}
 
       <div className="flex flex-col items-center gap-2">
         <div className="w-full">
@@ -78,7 +79,9 @@ export function ResultsSummary({ summary, onReplay, revealOpen }: { summary: Fin
         <h2 className="text-2xl font-medium text-heading">Your answers</h2>
         <ol className="flex flex-col gap-3">
           {summary.slots.map((s, i) => (
-            <ResultCard key={i} index={i} slot={s} detail={details[i]} report={report} />
+            <ResultCard key={i} index={i} slot={s} detail={details[i]} report={report}>
+              <AllAnswers dive={summary.puzzleNumber} index={i} version={summary.version ?? 1} />
+            </ResultCard>
           ))}
         </ol>
       </section>
@@ -94,14 +97,11 @@ export function ResultsSummary({ summary, onReplay, revealOpen }: { summary: Fin
         </section>
       )}
 
-      <ReportMissed key={summary.runId} {...report} />
+      <ReportMissed key={`report-${summary.runId}`} {...report} />
 
       <div className="flex flex-wrap items-center justify-center gap-5 text-sm text-link">
         <Link href={`/results/${summary.puzzleNumber}`} className="underline underline-offset-4">
           Results page
-        </Link>
-        <Link href="/best" className="underline underline-offset-4">
-          Best answers
         </Link>
         {onReplay && (
           <button onClick={onReplay} className="chunk bg-cream px-4 py-1.5 font-semibold text-fg">

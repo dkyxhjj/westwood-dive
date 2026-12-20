@@ -38,10 +38,8 @@ describe("dive flow", () => {
     const run = await getStore().getRun(start.runId);
     for (let i = 0; i < 7; i++) {
       const pr = await getRunPrompt(start.runId, i, now);
-      expect(pr.deadline - pr.previewEndsAt).toBe(ANSWER_MS);
-      // answering during the preview is refused
-      expect(await submitAnswer(start.runId, i, "x y z", now)).toMatchObject({ valid: false, reason: "too_early" });
-      now = pr.previewEndsAt + 1000;
+      expect(pr.deadline - pr.startedAt).toBe(ANSWER_MS);
+      now = pr.startedAt + 1000;
       if (i === 6) {
         // let the last prompt time out
         now = pr.deadline + GRACE_MS + 1;
@@ -98,7 +96,7 @@ describe("dive flow", () => {
     let now = T0;
     for (let i = 0; i <= shared!.b; i++) {
       const pr = await getRunPrompt(start.runId, i, now);
-      now = pr.previewEndsAt + 10;
+      now = pr.startedAt + 10;
       const text = i === shared!.a || i === shared!.b ? shared!.name : prompts[i]!.answers[1].canonical;
       const r = await submitAnswer(start.runId, i, text, now);
       if (i === shared!.b) expect(r).toMatchObject({ valid: false, reason: "already_used" });
@@ -115,7 +113,7 @@ describe("dive flow", () => {
     for (const playerId of ["a", "b", "c"]) {
       const start = await startRun({ playerId, ip: "3.3.3.3", now: T0 });
       const pr = await getRunPrompt(start.runId, 0, T0);
-      expect(await submitAnswer(start.runId, 0, "Royce Hall", pr.previewEndsAt + 10)).toMatchObject({ tier: "Legendary", points: 100 });
+      expect(await submitAnswer(start.runId, 0, "Royce Hall", pr.startedAt + 10)).toMatchObject({ tier: "Legendary", points: 100 });
     }
     const before = structuredClone(await store.getPrompt("campus-building"));
     await finalizeDive("2026-12-18");

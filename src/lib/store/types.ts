@@ -108,9 +108,6 @@ export interface Store {
   /** Every input turned down on this prompt in a counted run. */
   rejectedInputs(date: string, version: number, promptId: string): Promise<{ runId: string; text: string }[]>;
 
-  /** The highest scores of finished counted runs on this dive version, best first. Scores only. */
-  topScores(date: string, version: number, limit: number): Promise<number[]>;
-
   /** Finished counted runs of this dive version, and how many scored under `score`. */
   scoreRank(date: string, version: number, score: number): Promise<{ count: number; lower: number }>;
 

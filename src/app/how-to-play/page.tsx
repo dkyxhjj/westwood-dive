@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { TIERS } from "@/lib/scoring";
 import { TierChip } from "@/components/TierChip";
+import { ANSWER_MS } from "@/lib/time";
 
 export const metadata = { title: "How to play · Bruin Dive" };
 
@@ -10,7 +11,8 @@ export default function HowToPlay() {
       <h1 className="text-3xl font-medium text-heading">How to play</h1>
       <ol className="flex list-decimal flex-col gap-2 pl-5 text-fg">
         <li>Everyone gets the same 7 prompts on each dive.</li>
-        <li>Each prompt shows for 3 seconds, then you have 25 seconds to type an answer and press Enter.</li>
+        <li>You have {ANSWER_MS / 1000} seconds on each prompt to type an answer and press Enter. The timer starts as the prompt appears.</li>
+        <li>After each prompt, press Next when you&apos;re ready. Time on the result screen doesn&apos;t count.</li>
         <li>Wrong or unknown answers shake, and you can keep trying until time runs out. Your first accepted answer locks in.</li>
         <li>You can&apos;t use the same answer twice in one dive. Running out of time scores 0.</li>
         <li>Finish the dive to keep your streak. Answer all 7 and you get a Full dive badge (no extra points).</li>

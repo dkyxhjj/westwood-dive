@@ -236,7 +236,7 @@
 }
 .shake { animation: shake 0.35s ease-in-out; }
 
-/* the countdown's last five seconds */
+/* the timer's last five seconds */
 @keyframes ring-pulse {
   50% { scale: 1.06; }
 }

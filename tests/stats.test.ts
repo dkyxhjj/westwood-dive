@@ -42,7 +42,7 @@ async function play(playerId: string, plan: string[], at: number) {
   let now = at;
   for (const [i, move] of plan.entries()) {
     const prompt = await getRunPrompt(runId, i, now);
-    now = prompt.previewEndsAt + 10;
+    now = prompt.startedAt + 10;
     const promptId = (await getStore().getRun(runId))!.slots[i].promptId;
     if (move === "good") {
       for (const a of (await getStore().getPrompt(promptId))!.answers) if ((await submitAnswer(runId, i, a.canonical, now)).valid) break;

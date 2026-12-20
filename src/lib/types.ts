@@ -74,7 +74,6 @@ export interface PromptSlot {
   promptId: string;
   /** ms epoch when the prompt was released to the player */
   startedAt?: number;
-  previewEndsAt?: number;
   deadline?: number;
   status: "pending" | "open" | "answered" | "timeout";
   answerId?: string;

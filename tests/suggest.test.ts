@@ -8,11 +8,11 @@ import { getStore, resetStore } from "@/lib/store";
 import { LocalStore } from "@/lib/store/local";
 import { PgStore, type Query } from "@/lib/store/postgres";
 import type { Prompt } from "@/lib/types";
-import { ANSWER_MS, GRACE_MS, PREVIEW_MS } from "@/lib/time";
+import { ANSWER_MS, GRACE_MS } from "@/lib/time";
 import { firstSeven } from "./helpers";
 
 const T0 = Date.parse("2026-12-18T20:00:00Z");
-const NOW = T0 + PREVIEW_MS + 10;
+const NOW = T0 + 10;
 
 const db = new PGlite();
 const query: Query = async (text, params) => (await db.query<Record<string, unknown>>(text, params)).rows;
@@ -102,7 +102,7 @@ describe.each([
   it("scores nothing if time runs out before the submit, and keeps what was typed", async () => {
     const { runId, promptId } = await setUp();
     await submitAnswer(runId, 0, "Kerkhoff", NOW);
-    const late = T0 + PREVIEW_MS + ANSWER_MS + GRACE_MS + 1;
+    const late = T0 + ANSWER_MS + GRACE_MS + 1;
     expect(await submitAnswer(runId, 0, "Kerckhoff", late)).toMatchObject({ valid: false, reason: "time_up" });
     expect(await slot(runId)).toMatchObject({ status: "timeout", points: 0, rejected: "Kerkhoff" });
     expect((await reviewQueue({ all: true })).items).toMatchObject([{ example: "Kerkhoff", promptId, submitted: [] }]);

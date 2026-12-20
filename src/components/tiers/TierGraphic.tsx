@@ -30,7 +30,7 @@ function DiveCard({ tier, answer, points }: { tier: TierName; answer: string; po
 
 /**
  * The end-of-prompt graphic, filling its parent. A tap anywhere jumps to the final frame;
- * it never changes when the next prompt starts.
+ * it never moves the run on.
  */
 export function TierGraphic({ timeout, tier, answer = "", points = 0 }: { timeout?: boolean; tier?: TierName; answer?: string; points?: number }) {
   const [skip, setSkip] = useState(false);

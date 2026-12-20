@@ -56,8 +56,8 @@ export function StatsTab({ onMsg }: { onMsg: OnMsg }) {
           ))}
         </select>
       )}
-      {data && <SummaryView key={data.dive} data={data} onMsg={onMsg} />}
-      {shown !== null && <Runs key={shown} dive={shown} onMsg={onMsg} />}
+      {data && <SummaryView key={`summary-${data.dive}`} data={data} onMsg={onMsg} />}
+      {shown !== null && <Runs key={`runs-${shown}`} dive={shown} onMsg={onMsg} />}
     </div>
   );
 }

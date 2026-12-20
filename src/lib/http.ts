@@ -34,6 +34,11 @@ export async function playerId(): Promise<string> {
   return id;
 }
 
+/** The player cookie if there is one, without creating it. */
+export async function knownPlayerId(): Promise<string | null> {
+  return (await cookies()).get(PLAYER_COOKIE)?.value ?? null;
+}
+
 /** Checks the run token sent in the x-run-token header. */
 export async function authorizeRun(runId: string, req: Request) {
   const run = await loadRun(runId);

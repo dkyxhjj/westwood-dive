@@ -30,9 +30,9 @@ async function play() {
   let now = T0;
   for (let i = 0; i < 7; i++) {
     const p = await getRunPrompt(runId, i, now);
-    if (i === 0) await submitAnswer(runId, 0, first, p.previewEndsAt + 10);
-    if (i === 1) await submitAnswer(runId, 1, "Zorbleville", p.previewEndsAt + 10);
-    now = i === 0 ? p.previewEndsAt + 20 : p.deadline + 60_000;
+    if (i === 0) await submitAnswer(runId, 0, first, p.startedAt + 10);
+    if (i === 1) await submitAnswer(runId, 1, "Zorbleville", p.startedAt + 10);
+    now = i === 0 ? p.startedAt + 20 : p.deadline + 60_000;
   }
   return { runId, first, summary: (await finishRun(runId, now)) as FinishSummary };
 }

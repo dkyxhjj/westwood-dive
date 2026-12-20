@@ -13,8 +13,9 @@ async function play(playerId: string, finish = true) {
   await store.saveDaily({ date: "2026-12-18", puzzleNumber: 1, promptIds: PROMPTS, publishedAt: T0 });
   const { runId } = await startRun({ playerId, ip: "1.1.1.1", now: T0 });
   let now = T0;
-  for (const [i, answer] of ["Royce Hall", "USC"].entries()) {
-    now = (await getRunPrompt(runId, i, now)).previewEndsAt + 10;
+  // an unfinished run stops before its last prompt: answering that would finish it
+  for (const [i, answer] of (finish ? ["Royce Hall", "USC"] : ["Royce Hall"]).entries()) {
+    now = (await getRunPrompt(runId, i, now)).startedAt + 10;
     if (i === 1) expect((await submitAnswer(runId, i, "Trojanville", now)).valid).toBe(false);
     expect((await submitAnswer(runId, i, answer, now + 1)).valid).toBe(true);
   }

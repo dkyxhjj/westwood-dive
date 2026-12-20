@@ -2,9 +2,9 @@
 
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { liveStreak, readStreak, resultKey, useGame, type FinishSummary, type Streak, type Suggestion } from "@/store/game";
+import { liveStreak, onLastCard, readStreak, resultKey, useGame, type FinishSummary, type Streak, type Suggestion } from "@/store/game";
 import { categoryLabel } from "@/lib/categoryLabel";
-import { CountdownRing, useMsLeft } from "./CountdownRing";
+import { CountdownRing } from "./CountdownRing";
 import { DepthGauge } from "./DepthGauge";
 import { DoneHome, type PublicStats } from "./DoneHome";
 import { NoDive } from "./NoDive";
@@ -35,17 +35,15 @@ const ERRORS: Record<string, string> = {
   run_not_found: "That run expired. Start a new one.",
 };
 
-/** The one input, kept for the whole run so the phone keyboard stays up. */
-function AnswerInput({ inputRef, value, onChange, open, preview, previewEndsAt, serverNow }: {
+/** The one input, kept mounted for the whole run so a press on Next can bring the phone keyboard back. */
+function AnswerInput({ inputRef, value, onChange, open, hidden }: {
   inputRef: React.RefObject<HTMLInputElement | null>;
   value: string;
   onChange: (v: string) => void;
   open: boolean;
-  preview: boolean;
-  previewEndsAt: number;
-  serverNow: () => number;
+  /** Behind a result card. */
+  hidden: boolean;
 }) {
-  const secs = Math.ceil(useMsLeft(previewEndsAt, serverNow) / 1000);
   return (
     <div className="relative">
       <input
@@ -55,8 +53,8 @@ function AnswerInput({ inputRef, value, onChange, open, preview, previewEndsAt, 
         onChange={(e) => onChange(e.target.value)}
         // a held-down Enter must not run on into the suggestion, then submit it
         onKeyDown={(e) => e.key === "Enter" && e.repeat && e.preventDefault()}
-        readOnly={!open}
-        placeholder={open ? "Type your answer" : preview ? `Starts in ${secs}…` : ""}
+        tabIndex={hidden ? -1 : undefined}
+        placeholder="Type your answer"
         autoComplete="off"
         autoCorrect="off"
         autoCapitalize="off"
@@ -64,13 +62,14 @@ function AnswerInput({ inputRef, value, onChange, open, preview, previewEndsAt, 
         enterKeyHint="send"
         maxLength={80}
         aria-label="Your answer"
-        className={`field w-full !rounded-full py-4 pl-5 pr-16 text-lg font-semibold placeholder:text-muted ${open ? "" : "text-muted"}`}
+        className="field w-full !rounded-full py-4 pl-5 pr-16 text-lg font-semibold placeholder:text-muted"
       />
       {/* pressing it must not take focus from the input, or the phone keyboard closes */}
       <button
         type="submit"
         aria-label="Submit answer"
         disabled={!open}
+        tabIndex={hidden ? -1 : undefined}
         onMouseDown={(e) => e.preventDefault()}
         className="absolute right-2 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border-2 border-navy bg-gold disabled:opacity-40"
       >
@@ -117,6 +116,7 @@ export function GameShell() {
   const [quitting, setQuitting] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
+  const nextRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     fetch("/api/stats/public")
@@ -137,21 +137,15 @@ export function GameShell() {
       const saved = localStorage.getItem(resultKey(t.date));
       // a result from a version that was replaced doesn't count as having played today
       const result = saved ? (JSON.parse(saved) as FinishSummary) : null;
-      if (result && (result.version ?? 1) === t.version) setPlayed(result);
-      else await useGame.getState().resume(t.date, t.version);
+      const current = !!result && (result.version ?? 1) === t.version;
+      if (current) setPlayed(result);
+      // a run left on its last result card opens there again
+      if (!current || onLastCard(t.date)) await useGame.getState().resume(t.date, t.version);
     })().catch(() => setToday(null));
     return () => {
       cancelled = true;
     };
   }, []);
-
-  // preview -> answering when the server's preview window ends
-  useEffect(() => {
-    if (g.phase !== "preview" || !g.prompt) return;
-    const ms = g.prompt.previewEndsAt - g.serverNow();
-    const t = setTimeout(() => useGame.getState().beginAnswering(), Math.max(0, ms));
-    return () => clearTimeout(t);
-  }, [g.phase, g.prompt, g.serverNow]);
 
   // answering -> time's up at the server deadline
   useEffect(() => {
@@ -161,11 +155,13 @@ export function GameShell() {
     return () => clearTimeout(t);
   }, [g.phase, g.prompt, g.serverNow]);
 
-  // keep focus (and the mobile keyboard) on the one input for the whole run
+  // the input has focus while a prompt is open, the Next button once its result is up
   useEffect(() => {
-    if (["preview", "answering", "feedback", "loading"].includes(g.phase) && g.run) inputRef.current?.focus();
-    if (g.phase === "preview") setText("");
+    if (g.phase === "answering" && g.run) inputRef.current?.focus();
+    if (g.phase === "feedback") nextRef.current?.focus();
   }, [g.phase, g.prompt?.index, g.run]);
+
+  useEffect(() => setText(""), [g.prompt?.index, g.run]);
 
   // restart the shake animation without remounting the input (keeps the keyboard open)
   useEffect(() => {
@@ -216,7 +212,14 @@ export function GameShell() {
     if (g.suggestion) g.dismissSuggestion();
   }
 
-  const inRun = g.run && ["loading", "preview", "answering", "feedback"].includes(g.phase);
+  function next() {
+    setText("");
+    void g.advance();
+    // inside the press itself, or a phone won't raise its keyboard
+    inputRef.current?.focus();
+  }
+
+  const inRun = g.run && ["loading", "answering", "feedback"].includes(g.phase);
 
   if (g.phase === "error") {
     return (
@@ -257,9 +260,12 @@ export function GameShell() {
           </div>
           <div className="flex items-center gap-3">
             <DepthGauge count={g.run.promptCount} done={g.results.length} current={p?.index ?? 0} />
-            <button type="button" onClick={() => setQuitting(true)} className="text-sm text-link underline underline-offset-4">
-              Quit
-            </button>
+            {/* after the last prompt the run is over: nothing left to quit */}
+            {!(g.phase === "feedback" && p?.index === g.run.promptCount - 1) && (
+              <button type="button" onClick={() => setQuitting(true)} className="text-sm text-link underline underline-offset-4">
+                Quit
+              </button>
+            )}
           </div>
         </div>
         {quitting && (
@@ -267,7 +273,7 @@ export function GameShell() {
             counted={g.run.counted}
             onStay={() => {
               setQuitting(false);
-              setTimeout(() => inputRef.current?.focus(), 0);
+              setTimeout(() => (g.phase === "feedback" ? nextRef : inputRef).current?.focus(), 0);
             }}
             onQuit={() => {
               setQuitting(false);
@@ -284,12 +290,10 @@ export function GameShell() {
             <div className="relative p-5 pb-9">
               <div className="mb-3 flex h-22 items-start justify-between gap-4">
                 <span className="rounded-full bg-tint/10 px-3 py-0.5 text-sm font-bold">{categoryLabel(p.category)}</span>
-                {g.phase === "preview" && <CountdownRing preview start={p.previewEndsAt - 3000} end={p.previewEndsAt} serverNow={g.serverNow} />}
-                {g.phase === "answering" && <CountdownRing start={p.previewEndsAt} end={p.deadline} serverNow={g.serverNow} />}
+                {g.phase === "answering" && <CountdownRing end={p.deadline} serverNow={g.serverNow} />}
               </div>
               <h2 className="text-3xl font-medium leading-snug text-heading">{p.text}</h2>
               <p className="mt-2 text-sm text-muted">
-                {g.phase === "preview" && "Think of the rarest answer you can…"}
                 {g.phase === "answering" && "Rarer correct answers score more."}
               </p>
             </div>
@@ -304,27 +308,40 @@ export function GameShell() {
           {g.phase === "feedback" && fb ? announce(fb) : ""}
         </p>
 
-        <div className="flex flex-col gap-2">
-          <form onSubmit={onSubmit} ref={formRef}>
-            <AnswerInput
-              inputRef={inputRef}
-              value={text}
-              onChange={type}
-              open={g.phase === "answering"}
-              preview={g.phase === "preview"}
-              previewEndsAt={p?.previewEndsAt ?? 0}
-              serverNow={g.serverNow}
-            />
-          </form>
-          <p className="text-center text-sm text-muted">Pick a suggestion to fill it in, then press Enter.</p>
-          <div className="flex min-h-18 flex-col gap-1">
-            {g.phase === "answering" && g.suggestion && <DidYouMean suggestion={g.suggestion} onPick={fill} onEdit={editSuggestion} />}
-            <p className="text-center text-sm font-bold text-error" aria-live="polite">
-              {g.invalidMsg}
-            </p>
-            {g.phase === "answering" && g.rejected && <NotAccepted key={g.shake} />}
-            {g.phase === "feedback" && g.run.counted && p?.index === g.run.promptCount - 1 && <p className="text-center text-sm font-semibold">Finish to see how you rank today</p>}
+        {g.phase === "feedback" && (
+          <div className="flex flex-col gap-2">
+            {g.run.counted && p?.index === g.run.promptCount - 1 && <p className="text-center text-sm font-semibold">Your dive is in. See how you rank today</p>}
+            <button
+              ref={nextRef}
+              autoFocus
+              type="button"
+              onClick={next}
+              // a held-down Enter from the answer must not skip its result
+              onKeyDown={(e) => e.repeat && e.preventDefault()}
+              disabled={g.advancing}
+              className="chunk w-full bg-gold px-6 py-4 text-xl font-medium text-navy disabled:opacity-60"
+            >
+              {p && p.index === g.run.promptCount - 1 ? "See results" : "Next"}
+            </button>
           </div>
+        )}
+
+        <div className={g.phase === "feedback" ? "sr-only" : "flex flex-col gap-2"}>
+          <form onSubmit={onSubmit} ref={formRef}>
+            <AnswerInput inputRef={inputRef} value={text} onChange={type} open={g.phase === "answering"} hidden={g.phase === "feedback"} />
+          </form>
+          {g.phase !== "feedback" && (
+            <>
+              <p className="text-center text-sm text-muted">Pick a suggestion to fill it in, then press Enter.</p>
+              <div className="flex min-h-18 flex-col gap-1">
+                {g.phase === "answering" && g.suggestion && <DidYouMean suggestion={g.suggestion} onPick={fill} onEdit={editSuggestion} />}
+                <p className="text-center text-sm font-bold text-error" aria-live="polite">
+                  {g.invalidMsg}
+                </p>
+                {g.phase === "answering" && g.rejected && <NotAccepted key={g.shake} />}
+              </div>
+            </>
+          )}
         </div>
       </div>
     );

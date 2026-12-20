@@ -1,6 +1,6 @@
 # Bruin Dive (MVP)
 
-A free browser trivia game for UCLA students: 7 campus prompts a dive, 25 seconds each,
+A free browser trivia game for UCLA students: 7 campus prompts a dive, 30 seconds each,
 and the rarer your correct answer, the more it scores. Built from the "UCLA rare-answer trivia game PRD"
 (Dec 18, 2026). Working title from the PRD; fan-made, not affiliated with UCLA.
 
@@ -23,7 +23,7 @@ npm run build && npm start      # production build
 
 | PRD feature | Where |
 |---|---|
-| Daily dive: 7 prompts, 3 s preview, 25 s answer, first valid answer locks, timeout = 0, max 700 | `src/lib/game.ts`, `src/components/GameShell.tsx`, `src/store/game.ts` (Zustand state machine: idle → preview → answering → feedback → done) |
+| Daily dive: 7 prompts, 30 s answer (`ANSWER_MS`), Next button between prompts, first valid answer locks, timeout = 0, max 700 | `src/lib/game.ts`, `src/components/GameShell.tsx`, `src/store/game.ts` (Zustand state machine: idle → preview → answering → feedback → done) |
 | Server-side matching: normalize, per-prompt filler stripping with collision check, exact alias map, strict Damerau-Levenshtein (≤4 chars none, 5–8 one edit, 9+ two), inputs under 2 chars rejected, no prefix matching, short codes exact-only | `src/lib/matcher.ts`, `src/lib/normalize.ts`, `src/lib/damerau.ts` |
 | Matcher test set (CSV of typos that must pass and made-up words that must fail) | `tests/matcher-cases.csv`, `tests/matcher.test.ts` |
 | Rarity scoring: each answer's tier is set by hand in admin; Legendary 100, Epic 85, Rare 60, Uncommon 30, Common 10; unset answers get a bucket from their prior's rank in the prompt (top 15% Common, next 25% Uncommon, 30% Rare, 20% Epic, last 10% Legendary). If all priors are equal they show "needs a tier" and score as Uncommon. Live counts only feed the reveal stats | `src/lib/scoring.ts` |
@@ -56,7 +56,7 @@ npm run build && npm start      # production build
 - **Publishing:** by hand, from seven blank slots. "Publish as new dive" makes the next number current, closes the previous one and reveals its answers. "Replace current dive" keeps the number and bumps the version, so everyone can play it again. One counted run per player per dive; a streak is consecutive dives whose counted run was finished.
 - **Points:** come from the answer's tier only, so they don't depend on who else has played.
 - **Aliases and typos ask first:** only an answer's own name is scored. A listed alias or a fuzzy match gets a "Did you mean" list of up to 3 answers, closest first (ties by name). Picking one fills the input; the player then submits it, with the timer still running. This replaces the PRD's rule of rejecting two equally close answers.
-- **Best answers** (`/best`, `bestOfDive`): closed dives only. Per prompt, the 5 answers fewest players got; plus the top 10 scores, anonymous. A prompt the live dive reuses keeps its answers hidden.
+- **All answers:** results list every accepted answer per prompt (points, then name; aliases not shown; the player's own marked, across their runs on that dive). The live dive's lists need a finished run; `/api/answers`.
 - **Extra matcher guards:** an input that only adds or drops whole words isn't treated as a typo ("Michigan Tech" doesn't match "Michigan"); a filler-stripped key that is the start of another answer's name isn't added ("Bruin" alone doesn't mean Bruin Plaza). ALL-CAPS codes (COM SCI, STATS) are exact-match only.
 - **Counted run:** claimed when a player presses Start; later runs that day are practice and don't touch counts.
 - **Tier colours / squares:** Legendary 🟪, Epic 🟥, Rare 🟧, Uncommon 🟩, Common 🟦, timeout ⬛.

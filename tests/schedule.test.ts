@@ -41,7 +41,7 @@ async function playThrough(playerId: string) {
   const prompt = await getRunPrompt(start.runId, 0);
   const run = (await getStore().getRun(start.runId))!;
   const answer = (await getStore().getPrompt(run.slots[0].promptId))!.answers[0];
-  await submitAnswer(start.runId, 0, answer.canonical, prompt.previewEndsAt + 10);
+  await submitAnswer(start.runId, 0, answer.canonical, prompt.startedAt + 10);
   for (const s of run.slots.slice(1)) s.status = "timeout";
   const summary = await finishRun(start.runId);
   return { start, summary, answer: answer.canonical };
@@ -197,7 +197,7 @@ describe("replacing the current dive", () => {
     const prompt = await getRunPrompt(start.runId, 0);
     const first = (await getStore().getRun(start.runId))!.slots[0];
     const answer = (await getStore().getPrompt(first.promptId))!.answers[0].canonical;
-    await submitAnswer(start.runId, 0, answer, prompt.previewEndsAt + 10);
+    await submitAnswer(start.runId, 0, answer, prompt.startedAt + 10);
     await swap();
     const now = prompt.deadline;
     await expect(getRunPrompt(start.runId, 1, now)).rejects.toThrow("dive_replaced");

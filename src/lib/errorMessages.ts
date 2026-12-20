@@ -27,6 +27,7 @@ const MESSAGES: Record<string, string> = {
   dive_replaced: "This dive was replaced. Start the new one.",
   duplicate_prompt_text: "Another prompt already has that name.",
   empty_prompt_text: "A prompt needs a name.",
+  list_locked: "Finish a run on this dive to see its answers.",
   has_problems: "Fix the problems listed below, then preview again.",
   missing_fields: "Some information is missing.",
   missing_note: "Add a note.",

@@ -3,10 +3,11 @@
 import { create } from "zustand";
 import type { TierName } from "@/lib/types";
 import { nextStreak, type Streak } from "@/lib/streak";
+import { GRACE_MS } from "@/lib/time";
 
 export { liveStreak, nextStreak, type Streak } from "@/lib/streak";
 
-export type Phase = "idle" | "loading" | "preview" | "answering" | "feedback" | "done" | "error";
+export type Phase = "idle" | "loading" | "answering" | "feedback" | "done" | "error";
 
 export interface RunInfo {
   runId: string;
@@ -23,7 +24,6 @@ export interface PromptInfo {
   index: number;
   text: string;
   category: string;
-  previewEndsAt: number; // server ms
   deadline: number; // server ms
 }
 
@@ -69,8 +69,6 @@ type AnswerReply =
   | { status: "suggest"; options: Suggestion["options"] }
   | { status?: undefined; valid: boolean; reason?: string; answer?: string; tier?: TierName; points?: number; done: boolean };
 
-const GRACE_MS = 1_500;
-const FEEDBACK_MS = 2_000;
 
 /** Local storage keys: the server is the source of truth, this only lets a refresh resume. */
 export const runKey = (date: string) => `wd_run_${date}`; // `date` is the dive's id
@@ -90,6 +88,19 @@ export function readStreak(): Streak {
 
 function bumpStreak(dive: number) {
   localStorage.setItem(STREAK_KEY, JSON.stringify(nextStreak(readStreak(), dive)));
+}
+
+/**
+ * Marks the saved run as sitting on its last result card, so a reload shows the card again rather
+ * than the finished screen. Cleared by "See results".
+ */
+function markLastCard(run: RunInfo, on: boolean) {
+  const saved = JSON.parse(localStorage.getItem(runKey(run.date)) ?? "null") as (RunInfo & { lastCard?: boolean }) | null;
+  if (saved?.runId === run.runId) localStorage.setItem(runKey(run.date), JSON.stringify({ ...saved, lastCard: on }));
+}
+
+export function onLastCard(date: string): boolean {
+  return !!JSON.parse(localStorage.getItem(runKey(date)) ?? "null")?.lastCard;
 }
 
 /** Drops the saved run of a replaced dive, so a reload doesn't bring it back. */
@@ -113,15 +124,17 @@ interface GameState {
   /** The last answer the list turned down, for the struck-through graphic. */
   rejected: string | null;
   submitting: boolean;
+  /** Next has been pressed and the following screen isn't up yet. */
+  advancing: boolean;
   suggestion: Suggestion | null;
   serverNow: () => number;
   start: () => Promise<void>;
   resume: (date: string, version: number) => Promise<boolean>;
   loadPrompt: (i: number) => Promise<void>;
-  beginAnswering: () => void;
   submit: (text: string) => Promise<void>;
   dismissSuggestion: () => void;
   timeUp: () => void;
+  /** The button on a result card: the next prompt, or after the last, the results. */
   advance: () => Promise<void>;
   reset: () => void;
   /** The Quit button, once confirmed. */
@@ -142,10 +155,50 @@ const INVALID_TEXT: Record<string, string> = {
   no_match: "Not on the list. Try another.",
   already_used: "You already used that one this run.",
   too_short: "Too short.",
-  too_early: "Hold on, the timer hasn't started.",
 };
 
-export const useGame = create<GameState>((set, get) => ({
+export const useGame = create<GameState>((set, get) => {
+  /** The finishing of the run now ending, so it's only done once. */
+  let ending: { runId: string; done: Promise<void> } | null = null;
+
+  /** Saves the result and streak of a run whose last prompt has just been scored. */
+  async function record(run: RunInfo) {
+    // keepalive: a tab closed right now still gets the request out
+    const post = () => api<FinishSummary>(`/api/run/${run.runId}/finish`, run, { method: "POST", keepalive: true });
+    const summary: FinishSummary = {
+      ...(await post().catch(async (e: Error) => {
+        if (e.message !== "run_not_complete") throw e;
+        // this clock ran a little ahead of the server's
+        await new Promise((done) => setTimeout(done, GRACE_MS + 300));
+        return post();
+      })),
+      token: run.token,
+    };
+    if (summary.counted || !localStorage.getItem(resultKey(summary.date))) localStorage.setItem(resultKey(summary.date), JSON.stringify(summary));
+    // only a finished counted run: a practice run after quitting doesn't earn the dive back
+    if (summary.counted) bumpStreak(summary.puzzleNumber);
+    markLastCard(run, true);
+    if (get().run?.runId === run.runId) set({ summary });
+  }
+
+  function complete(run: RunInfo): Promise<void> {
+    if (ending?.runId !== run.runId) {
+      const done = record(run).catch((e) => {
+        ending = null; // "See results" tries again
+        throw e;
+      });
+      ending = { runId: run.runId, done };
+    }
+    return ending.done;
+  }
+
+  /** Call when a prompt has just been scored or timed out. */
+  function finishIfLast(index: number) {
+    const { run } = get();
+    if (run && index === run.promptCount - 1) complete(run).catch(() => {});
+  }
+
+  return {
   phase: "idle",
   run: null,
   prompt: null,
@@ -158,11 +211,15 @@ export const useGame = create<GameState>((set, get) => ({
   shake: 0,
   rejected: null,
   submitting: false,
+  advancing: false,
   suggestion: null,
 
   serverNow: () => Date.now() + get().clockOffset,
 
-  reset: () => set({ phase: "idle", run: null, prompt: null, feedback: null, results: [], summary: null, error: null, invalidMsg: null, suggestion: null }),
+  reset: () => {
+    ending = null;
+    set({ phase: "idle", run: null, prompt: null, feedback: null, results: [], summary: null, error: null, invalidMsg: null, suggestion: null, advancing: false });
+  },
 
   quit: async () => {
     const { run } = get();
@@ -178,6 +235,7 @@ export const useGame = create<GameState>((set, get) => ({
   },
 
   start: async () => {
+    ending = null;
     set({ phase: "loading", error: null, results: [], summary: null, feedback: null });
     try {
       const run = await api<RunInfo>("/api/run/start", null, { method: "POST" });
@@ -204,10 +262,15 @@ export const useGame = create<GameState>((set, get) => ({
         return false;
       }
       set({ run, results, phase: "loading" });
-      if (st.finished || st.nextIndex === -1) {
-        await get().advance();
+      const next = st.nextIndex;
+      if (st.finished) {
+        // its last card, where "See results" is
+        await get().loadPrompt(st.slots.length - 1);
+      } else if (next === 0 || st.slots[next]?.status === "open") {
+        await get().loadPrompt(next);
       } else {
-        await get().loadPrompt(st.nextIndex);
+        // between prompts: back to the last result card, so only Next starts the next clock
+        await get().loadPrompt(next - 1);
       }
       return true;
     } catch (e) {
@@ -228,25 +291,21 @@ export const useGame = create<GameState>((set, get) => ({
       const t1 = Date.now();
       if (get().run?.runId !== run.runId) return; // quit while loading
       const clockOffset = p.serverNow - (t0 + t1) / 2;
-      set({ clockOffset, prompt: { index: p.index, text: p.text, category: p.category, previewEndsAt: p.previewEndsAt, deadline: p.deadline } });
+      set({ clockOffset, prompt: { index: p.index, text: p.text, category: p.category, deadline: p.deadline } });
       if (p.status === "answered" || p.status === "timeout") {
-        // resumed onto a prompt that is already done (or that ran out while away)
+        // resumed onto a prompt that is already done (or that ran out while away): show its card
         const r = p.result;
-        set((s) => ({ results: [...s.results, { valid: p.status === "answered", answer: r?.answer ?? undefined, tier: r?.tier ?? undefined, points: r?.points ?? 0, timeout: p.status === "timeout" }] }));
-        await get().advance();
+        const fb: Feedback = { valid: p.status === "answered", answer: r?.answer ?? undefined, tier: r?.tier ?? undefined, points: r?.points ?? 0, timeout: p.status === "timeout" };
+        set((s) => ({ phase: "feedback", feedback: fb, results: s.results.length > p.index ? s.results : [...s.results, fb] }));
+        finishIfLast(p.index);
         return;
       }
-      const now = Date.now() + clockOffset;
-      set({ phase: now < p.previewEndsAt ? "preview" : "answering" });
+      set({ phase: "answering" });
     } catch (e) {
       if (get().run?.runId !== run.runId) return;
       replaced(e, run);
       set({ phase: "error", error: (e as Error).message });
     }
-  },
-
-  beginAnswering: () => {
-    if (get().phase === "preview") set({ phase: "answering" });
   },
 
   submit: async (text) => {
@@ -264,11 +323,12 @@ export const useGame = create<GameState>((set, get) => ({
       } else if (r.valid) {
         const fb: Feedback = { valid: true, answer: r.answer, tier: r.tier, points: r.points };
         set((s) => ({ phase: "feedback", feedback: fb, results: [...s.results, fb], invalidMsg: null, rejected: null, suggestion: null }));
-        setTimeout(() => get().run?.runId === run.runId && get().advance(), FEEDBACK_MS);
+        finishIfLast(prompt.index);
       } else if (r.reason === "time_up") {
+        set({ submitting: false });
         get().timeUp();
       } else {
-        set((s) => ({ shake: s.shake + 1, invalidMsg: INVALID_TEXT[r.reason ?? ""] ?? "Not accepted.", rejected: r.reason === "too_early" ? null : typed, suggestion: null }));
+        set((s) => ({ shake: s.shake + 1, invalidMsg: INVALID_TEXT[r.reason ?? ""] ?? "Not accepted.", rejected: typed, suggestion: null }));
       }
     } catch (e) {
       if (replaced(e, run)) {
@@ -279,44 +339,47 @@ export const useGame = create<GameState>((set, get) => ({
       set((s) => ({ shake: s.shake + 1, rejected: null, invalidMsg: (e as Error).message === "rate_limited" ? "Slow down a little." : "Network hiccup, try again." }));
     } finally {
       set({ submitting: false });
+      // the deadline passed while this was on its way, and the answer didn't count
+      if (here() && get().serverNow() >= prompt.deadline) get().timeUp();
     }
   },
 
   dismissSuggestion: () => set({ suggestion: null }),
 
   timeUp: () => {
-    const { phase, prompt, run } = get();
-    if (phase !== "answering" || !prompt) return;
+    const { phase, prompt, submitting } = get();
+    // an answer sent in time may still count: its reply decides what the card shows
+    if (phase !== "answering" || !prompt || submitting) return;
     const fb: Feedback = { valid: false, timeout: true, points: 0 };
     set((s) => ({ phase: "feedback", feedback: fb, results: [...s.results, fb], invalidMsg: null, rejected: null, suggestion: null }));
-    // The server only releases the next prompt once this one's deadline + grace has passed.
-    const wait = Math.max(FEEDBACK_MS, prompt.deadline + GRACE_MS + 300 - get().serverNow());
-    setTimeout(() => get().run?.runId === run?.runId && get().advance(), wait);
+    finishIfLast(prompt.index);
   },
 
   advance: async () => {
-    const { run, prompt } = get();
-    if (!run) return;
-    const next = (prompt?.index ?? -1) + 1;
-    if (prompt && next < run.promptCount) {
-      await get().loadPrompt(next);
-      return;
-    }
-    set({ phase: "loading" });
+    const { run, prompt, feedback, advancing } = get();
+    if (!run || !prompt || advancing) return;
+    set({ advancing: true });
     try {
-      const summary: FinishSummary = { ...(await api<FinishSummary>(`/api/run/${run.runId}/finish`, run, { method: "POST" })), token: run.token };
-      if (summary.counted || !localStorage.getItem(resultKey(summary.date))) localStorage.setItem(resultKey(summary.date), JSON.stringify(summary));
-      // only a finished counted run: a practice run after quitting doesn't earn the dive back
-      if (summary.counted) bumpStreak(summary.puzzleNumber);
-      set({ summary, phase: "done" });
-    } catch (e) {
-      if ((e as Error).message === "run_not_complete" && !prompt) {
-        // resumed with no prompt loaded: fetch state again
-        const st = await api<{ nextIndex: number }>(`/api/run/${run.runId}`, run);
-        if (st.nextIndex >= 0) return get().loadPrompt(st.nextIndex);
+      const next = prompt.index + 1;
+      if (next < run.promptCount) {
+        // the server only moves past a timed-out prompt once its grace period is over too
+        const wait = feedback?.timeout ? prompt.deadline + GRACE_MS + 300 - get().serverNow() : 0;
+        if (wait > 0) await new Promise((done) => setTimeout(done, wait));
+        if (get().run?.runId === run.runId) await get().loadPrompt(next);
+        return;
       }
+      // the run is already finished; this only shows it
+      await complete(run);
+      if (get().run?.runId !== run.runId) return;
+      markLastCard(run, false);
+      ending = null;
+      set({ phase: "done" });
+    } catch (e) {
       replaced(e, run);
       set({ phase: "error", error: (e as Error).message });
+    } finally {
+      set({ advancing: false });
     }
   },
-}));
+  };
+});

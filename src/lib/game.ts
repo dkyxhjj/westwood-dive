@@ -5,7 +5,7 @@ import { GameError } from "./errors";
 import { hashIp, newId, runToken } from "./security";
 import { shareText } from "./share";
 import { getStore } from "./store";
-import { ANSWER_MS, GRACE_MS, PREVIEW_MS, pacificDate } from "./time";
+import { ANSWER_MS, GRACE_MS, pacificDate } from "./time";
 import { activeAnswers, editionKey, type Daily, type Prompt, type PromptSlot, type Run, type TierName } from "./types";
 
 const MAX_POINTS = TIERS[0].points;
@@ -33,6 +33,13 @@ function expireIfLate(slot: PromptSlot, now: number): boolean {
 }
 
 export { GameError };
+
+/** A run is finished as soon as its last prompt is scored. Call before saving. */
+function settle(run: Run, now: number): boolean {
+  if (run.finishedAt || !isDone(run)) return false;
+  run.finishedAt = now;
+  return true;
+}
 
 /** Records on each prompt when it was last in a dive. */
 export async function syncLastUsed() {
@@ -180,12 +187,16 @@ export async function runDetails(runId: string, now = Date.now()) {
   return { slots };
 }
 
-/** Releases prompt i (only once every earlier prompt is done) and starts its server clock. */
+/**
+ * Releases prompt i (only once every earlier prompt is done) and starts its server clock. The clock
+ * starts when the player asks, so time spent on the last result screen isn't taken from it.
+ */
 export async function getRunPrompt(runId: string, index: number, now = Date.now()) {
   const store = getStore();
   const run = await liveRun(runId, now);
-  if (run.finishedAt) throw new GameError("run_finished", 409);
   if (!Number.isInteger(index) || index < 0 || index >= run.slots.length) throw new GameError("bad_index");
+  // only the last result card can still be asked for once the run is over
+  if (run.finishedAt && index !== run.slots.length - 1) throw new GameError("run_finished", 409);
 
   let changed = false;
   for (let i = 0; i < index; i++) {
@@ -197,19 +208,18 @@ export async function getRunPrompt(runId: string, index: number, now = Date.now(
   changed = expireIfLate(slot, now) || changed;
   if (slot.status === "pending") {
     slot.startedAt = now;
-    slot.previewEndsAt = now + PREVIEW_MS;
-    slot.deadline = slot.previewEndsAt + ANSWER_MS;
+    slot.deadline = now + ANSWER_MS;
     slot.status = "open";
     changed = true;
   }
-  if (changed) await store.saveRun(run);
+  if (settle(run, now) || changed) await store.saveRun(run);
   const prompt = await promptOrThrow(slot.promptId);
   return {
     index,
     promptCount: run.slots.length,
     text: prompt.text,
     category: prompt.category,
-    previewEndsAt: slot.previewEndsAt!,
+    startedAt: slot.startedAt!,
     deadline: slot.deadline!,
     serverNow: now,
     status: slot.status,
@@ -231,8 +241,8 @@ async function openSlot(runId: string, index: number, now: number) {
   if (!slot) throw new GameError("bad_index");
   if (slot.status === "pending") throw new GameError("prompt_not_started", 409);
   if (slot.status !== "open") throw new GameError("already_done", 409);
-  if (now < slot.previewEndsAt! - 250) return { refused: { valid: false, reason: "too_early", done: false } as const };
   if (expireIfLate(slot, now)) {
+    settle(run, now);
     await getStore().saveRun(run);
     return { refused: { valid: false, reason: "time_up", done: true } as const };
   }
@@ -257,6 +267,7 @@ async function accept(run: Run, slot: PromptSlot, prompt: Prompt, answerId: stri
   } satisfies Partial<PromptSlot>);
   run.usedKeys.push(reuseKey(canonical));
   run.totalScore += s.points;
+  settle(run, now);
   await store.saveRun(run);
   await store.addSubmission({
     id: newId(), runId: run.id, date: run.date, promptId: prompt.id, rawText: typed, answerId,
@@ -318,7 +329,7 @@ export async function runState(runId: string, now = Date.now()) {
   const run = await liveRun(runId, now);
   let changed = false;
   for (const s of run.slots) changed = expireIfLate(s, now) || changed;
-  if (changed) await store.saveRun(run);
+  if (settle(run, now) || changed) await store.saveRun(run);
   const next = run.slots.findIndex((s) => s.status === "pending" || s.status === "open");
   return {
     runId: run.id,
@@ -336,12 +347,11 @@ export async function runState(runId: string, now = Date.now()) {
 export async function finishRun(runId: string, now = Date.now()) {
   const store = getStore();
   const run = await liveRun(runId, now);
-  for (const s of run.slots) expireIfLate(s, now);
+  // The last prompt counts as timed out right at its deadline: the client asks only once it has no
+  // answer on the way, so there's no need to sit out the grace period.
+  run.slots.forEach((s, i) => expireIfLate(s, i === run.slots.length - 1 ? now + GRACE_MS + 1 : now));
   if (run.slots.some((s) => s.status === "pending" || s.status === "open")) throw new GameError("run_not_complete", 409);
-  if (!run.finishedAt) {
-    run.finishedAt = now;
-    await store.saveRun(run);
-  }
+  if (settle(run, now)) await store.saveRun(run);
   const prompts = await Promise.all(run.slots.map((s) => promptOrThrow(s.promptId)));
   const slots = await Promise.all(
     run.slots.map(async (s, i) => ({
@@ -417,40 +427,42 @@ export async function getReveal(ref: string, now = Date.now()) {
   return { date, puzzleNumber: daily.puzzleNumber, version: daily.version ?? 1, prompts };
 }
 
-const BEST_ANSWERS = 5;
-const BEST_SCORES = 10;
-
 /**
- * The best-answers page: one closed dive (by number; default the newest closed one) and the list
- * of closed dives. The current dive is never included, and a prompt it reuses keeps its answers back.
+ * Every accepted answer on one prompt of a dive (`index` is its place in the dive), with the ones
+ * this player gave marked. A closed dive's are open to anyone. The live dive's go only to a player
+ * with a finished run on it and no counted run still to play; the same goes for a closed dive's
+ * prompt that the live dive uses again.
  */
-export async function bestOfDive(ref: string | null, now = Date.now()) {
+export async function allAnswers(ref: string, index: number, playerId: string | null, now = Date.now()) {
   const store = getStore();
   const dailies = await publishedDives(now);
   const current = dailies.at(-1);
-  const closed = dailies.slice(0, -1);
-  const dives = closed.map((d) => d.puzzleNumber).reverse();
-  const daily = ref ? dailies.find((d) => String(d.puzzleNumber) === ref) : closed.at(-1);
-  if (ref && !daily) throw new GameError("no_such_dive", 404);
-  if (ref && daily === current) throw new GameError("not_available_yet", 403);
-  if (!daily) return { dives, dive: null };
+  const daily = dailies.find((d) => String(d.puzzleNumber) === ref);
+  if (!daily) throw new GameError("no_such_dive", 404);
+  const promptId = Number.isInteger(index) ? daily.promptIds[index] : undefined;
+  if (promptId === undefined) throw new GameError("bad_index");
+
+  const mine = playerId ? await store.listPlayerRuns(playerId) : [];
+  const runsOn = (d: Daily) => mine.filter((r) => r.date === d.date && (r.version ?? 1) === (d.version ?? 1));
+  const live = daily === current;
+  if (live || current!.promptIds.includes(promptId)) {
+    const runs = runsOn(current!);
+    const midRun = runs.some((r) => r.counted && !isDone(r) && r.quitAt === undefined);
+    if (midRun || !runs.some(isDone)) throw new GameError("list_locked", 403);
+  }
 
   const version = daily.version ?? 1;
-  await finalizeDive(daily.date, now);
-  const prompts = await Promise.all(
-    daily.promptIds.map(async (id) => {
-      const p = await promptOrThrow(id);
-      const about = { text: p.text, category: p.category };
-      if (current!.promptIds.includes(id)) return { ...about, live: true, answers: [] };
-      const final = await store.getFinal(editionKey(daily.date, version), id);
-      const answers = Object.entries(final?.counts ?? {})
-        .filter(([, players]) => players > 0)
-        .map(([aid, players]) => ({ answer: p.answers.find((a) => a.id === aid)?.canonical ?? aid, ...scoreAnswer(p, aid), players }))
-        .sort((a, b) => a.players - b.players || b.points - a.points || a.answer.localeCompare(b.answer))
-        .slice(0, BEST_ANSWERS)
-        .map(({ answer, tier, points, players }) => ({ answer, tier, points, players }));
-      return { ...about, live: false, answers };
-    }),
-  );
-  return { dives, dive: { number: daily.puzzleNumber, prompts, scores: await store.topScores(daily.date, version, BEST_SCORES) } };
+  const key = editionKey(daily.date, version);
+  if (!live) await finalizeDive(daily.date, now);
+  const counts = live ? await store.getCounts(key, promptId) : ((await store.getFinal(key, promptId)) ?? { counts: {} as Record<string, number>, total: 0 });
+  const got = new Set(runsOn(daily).flatMap((r) => r.slots.filter((s) => s.promptId === promptId && s.status === "answered").map((s) => s.answerId)));
+  const prompt = await promptOrThrow(promptId);
+  const answers = activeAnswers(prompt)
+    .map((a) => {
+      const { tier, points } = scoreAnswer(prompt, a.id);
+      const percent = counts.total ? Math.round(((counts.counts[a.id] ?? 0) / counts.total) * 1000) / 10 : 0;
+      return { answer: a.canonical, tier, points, percent, found: got.has(a.id) };
+    })
+    .sort((a, b) => b.points - a.points || a.answer.localeCompare(b.answer));
+  return { puzzleNumber: daily.puzzleNumber, version, completeSet: !!prompt.completeSet, found: answers.filter((a) => a.found).length, answers };
 }

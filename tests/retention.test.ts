@@ -38,7 +38,7 @@ async function play(playerId: string, plan: string[]) {
   let now = T0;
   for (const [i, move] of plan.entries()) {
     const prompt = await getRunPrompt(runId, i, now);
-    now = prompt.previewEndsAt + 10;
+    now = prompt.startedAt + 10;
     if (move === "good") {
       const promptId = (await getStore().getRun(runId))!.slots[i].promptId;
       for (const a of (await getStore().getPrompt(promptId))!.answers) if ((await submitAnswer(runId, i, a.canonical, now)).valid) break;
@@ -156,7 +156,7 @@ describe("the streak", () => {
   afterEach(() => vi.unstubAllGlobals());
 
   const end = async (how: "quit" | "advance") => {
-    useGame.setState({ run: { runId: "r", token: "t", date: DAY, puzzleNumber: 1, promptCount: 7, maxScore: 700, counted }, prompt: { index: 6, text: "", category: "", previewEndsAt: 0, deadline: 0 } });
+    useGame.setState({ run: { runId: "r", token: "t", date: DAY, puzzleNumber: 1, promptCount: 7, maxScore: 700, counted }, prompt: { index: 6, text: "", category: "", deadline: 0 } });
     await useGame.getState()[how]();
   };
 

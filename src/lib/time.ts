@@ -1,6 +1,6 @@
 export const TIME_ZONE = "America/Los_Angeles";
-export const PREVIEW_MS = 3_000;
-export const ANSWER_MS = 25_000;
+/** Time to answer one prompt. The server's deadline, the client's ring and the page text all use this. */
+export const ANSWER_MS = 30_000;
 export const GRACE_MS = 1_500;
 
 /** YYYY-MM-DD for the given instant in Pacific time. Only used to date records; no dive depends on it. */

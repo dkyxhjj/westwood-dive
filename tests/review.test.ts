@@ -29,8 +29,8 @@ const examples = (q: { items: { example: string }[] }) => q.items.map((i) => i.e
 /** One player typing these, in order, at the first prompt of the current dive. */
 async function type(playerId: string, ...inputs: string[]) {
   const { runId } = await startRun({ playerId, ip: "1.1.1.1", now: T0 });
-  const { previewEndsAt } = await getRunPrompt(runId, 0, T0);
-  for (const [i, text] of inputs.entries()) expect((await submitAnswer(runId, 0, text, previewEndsAt + 10 + i)).valid).toBe(false);
+  const { startedAt } = await getRunPrompt(runId, 0, T0);
+  for (const [i, text] of inputs.entries()) expect((await submitAnswer(runId, 0, text, startedAt + 10 + i)).valid).toBe(false);
 }
 
 describe.each([
@@ -125,7 +125,7 @@ describe.each([
     const promptId = (await getStore().listDailies())[0].promptIds[1];
     const { runId } = await startRun({ playerId: "p2", ip: "1.1.1.1", now: T0 });
     let now = (await getRunPrompt(runId, 0, T0)).deadline + 5000;
-    now = (await getRunPrompt(runId, 1, now)).previewEndsAt + 10;
+    now = (await getRunPrompt(runId, 1, now)).startedAt + 10;
     await submitAnswer(runId, 1, "Zorble Hut", now);
     expect((await getStore().listRejected()).some((r) => r.promptId === promptId)).toBe(true);
     expect((await get("view=dismissed")).dismissed).toMatchObject([{ example: "Zorble Hut", promptText: null }]);
