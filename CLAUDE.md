@@ -60,4 +60,5 @@ There is no lint script configured.
 
 - A dive stays live until the next is published by hand. One counted run per player per dive.
 - Points come from the answer's tier, never from how many players gave it.
+- Pool theme colours, border and shadow are variables in `src/app/theme.css`, used by player and admin screens; admin-only rules are in `src/app/admin/admin.css`.
 - Tier colors avoid blue/gold (UCLA brand rule) — see `TIERS` in `scoring.ts` and the footer disclaimer in `layout.tsx`.

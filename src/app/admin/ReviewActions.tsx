@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { AnswerDialog } from "./AnswerDialog";
-import { btn, post } from "./shared";
+import { btn, post, primary, danger } from "./shared";
 
 export interface ReviewItem {
   /** The review queue's id for this input. */
@@ -54,7 +54,7 @@ export function ReviewActions({
           </option>
         ))}
       </select>
-      <button className={btn} disabled={!pick} onClick={() => act({ action: "alias", answerId: pick })}>
+      <button className={primary} disabled={!pick} onClick={() => act({ action: "alias", answerId: pick })}>
         Add alias
       </button>
       <button className={btn} disabled={!pick} onClick={() => setDialog("rename")}>
@@ -64,12 +64,12 @@ export function ReviewActions({
         New answer
       </button>
       {dismissable && (
-        <button className={btn} onClick={() => act({ action: "dismiss" })}>
+        <button className={danger} onClick={() => act({ action: "dismiss" })}>
           Dismiss
         </button>
       )}
       {dismissable && (
-        <button className={btn} onClick={() => act({ action: "dismiss-everywhere" })}>
+        <button className={danger} onClick={() => act({ action: "dismiss-everywhere" })}>
           Dismiss this input everywhere
         </button>
       )}

@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "./theme.css";
 
 /* Text colours default to what reads on the blue page; cream surfaces swap them below. */
 @theme {
@@ -177,19 +178,19 @@
  */
 @layer components {
   :root:has(.pool) {
-    --color-blue: #2f5f9a;
-    --color-navy: #0f1f3a;
-    --color-cream: #dceeff;
-    --color-gold: #f7d046;
+    --color-blue: var(--wd-deep);
+    --color-navy: var(--wd-ink);
+    --color-cream: var(--wd-card);
+    --color-gold: var(--wd-yellow);
   }
   :root:has(.pool) :is(.paper, .field, .chunk, .sheet) {
-    --color-fg: #0f1f3a;
-    --color-heading: #0f1f3a;
-    --color-tint: #0f1f3a;
-    --color-muted: #3a5578;
+    --color-fg: var(--wd-ink);
+    --color-heading: var(--wd-ink);
+    --color-tint: var(--wd-ink);
+    --color-muted: var(--wd-muted);
   }
   :root:has(.pool) :is(.sheet, .stat-tile, .result-card) {
-    background-color: #e8f4ff;
+    background-color: var(--wd-card-light);
   }
   /* a navy focus ring is too faint on the deeper blue; on the light cards it stays navy */
   :root:has(.pool) :focus-visible {
@@ -199,7 +200,7 @@
     outline-color: var(--color-navy);
   }
   .pool :is(.pool-card, .stat-tile, .result-card) {
-    box-shadow: 3px 3px 0 var(--color-navy);
+    box-shadow: var(--wd-shadow);
   }
   .pool .pool-card {
     background-image: linear-gradient(to bottom, #eaf5ff, #bfe0ff);

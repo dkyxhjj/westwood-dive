@@ -7,7 +7,8 @@ import { MatchTest } from "./MatchTest";
 import { ReviewTab } from "./ReviewTab";
 import { ScheduleTab } from "./ScheduleTab";
 import { StatsTab } from "./StatsTab";
-import { ApiError, btn, call, card, post } from "./shared";
+import { TierChip } from "./Tier";
+import { ApiError, btn, call, card, post, primary, danger } from "./shared";
 import { TIERS } from "@/lib/scoring";
 import type { PreviewRow, Problem } from "@/lib/importAnswers";
 import type { Prompt } from "@/lib/types";
@@ -74,7 +75,7 @@ export function AdminPanel() {
         ))}
       </nav>
       {msg && (
-        <p className="paper px-4 py-2.5 text-sm text-error" onClick={() => setMsg(null)}>
+        <p className={`paper px-4 py-2.5 text-sm ${msg.startsWith("Saved ") ? "text-success" : "text-error"}`} onClick={() => setMsg(null)}>
           {msg}
         </p>
       )}
@@ -218,7 +219,7 @@ function Reports({ onMsg, onCount }: { onMsg: (m: string) => void; onCount: (n: 
                       </option>
                     ))}
                   </select>
-                  <button className={btn} disabled={busy || !p.answerId} onClick={() => act(r.id, "alias", { answerId: p.answerId })}>
+                  <button className={primary} disabled={busy || !p.answerId} onClick={() => act(r.id, "alias", { answerId: p.answerId })}>
                     Add as alias
                   </button>
                 </div>
@@ -228,7 +229,7 @@ function Reports({ onMsg, onCount }: { onMsg: (m: string) => void; onCount: (n: 
                       Add as new answer
                     </button>
                   )}
-                  <button className={btn} disabled={busy} onClick={() => act(r.id, "dismiss")}>
+                  <button className={danger} disabled={busy} onClick={() => act(r.id, "dismiss")}>
                     Dismiss
                   </button>
                 </div>
@@ -358,7 +359,7 @@ function Prompts({ onMsg }: { onMsg: (m: string) => void }) {
               </label>
               <p className="text-xs text-muted">Filler words: {p.fillers.join(", ") || "none"}</p>
               <MatchTest prompt={p} onChanged={load} />
-              <button className={`${btn} self-start`} onClick={() => setAdding(p)}>
+              <button className={`${primary} self-start`} onClick={() => setAdding(p)}>
                 Add answer
               </button>
               <ul className="flex max-h-96 flex-col gap-4 overflow-y-auto p-1 pr-2">
@@ -474,7 +475,7 @@ function Import({ onMsg }: { onMsg: (m: string) => void }) {
         onChange={(e) => edit(e.target.value)}
       />
       <div className="flex gap-2">
-        <button className={btn} disabled={busy || !text.trim()} onClick={() => send(false)}>
+        <button className={primary} disabled={busy || !text.trim()} onClick={() => send(false)}>
           Preview
         </button>
         <button className="chunk bg-gold px-4 py-2 font-medium text-navy disabled:opacity-40" disabled={busy || !preview || preview.problems.length > 0} onClick={() => send(true)}>
@@ -502,6 +503,7 @@ function Import({ onMsg }: { onMsg: (m: string) => void }) {
           </div>
           {preview.note && <p className="mb-2 text-xs">{preview.note}</p>}
           {preview.links.length > 0 && <p className="mb-2 break-all text-xs text-muted">Sources: {preview.links.join(" | ")}</p>}
+          <div className="table-wrap">
           <table className="w-full text-left text-xs">
             <thead className="text-muted">
               <tr>
@@ -515,11 +517,14 @@ function Import({ onMsg }: { onMsg: (m: string) => void }) {
                 <tr key={r.line} className="border-t border-tint/15">
                   <td className="py-1 pr-2">{r.canonical}</td>
                   <td className="py-1 pr-2">{r.aliases.join(" · ")}</td>
-                  <td className="py-1">{r.tier || "needs a tier"}</td>
+                  <td className="py-1">
+                    <TierChip name={TIERS.find((t) => t.name.toLowerCase() === r.tier?.toLowerCase())?.name ?? (r.tier || "needs a tier")} />
+                  </td>
                 </tr>
               ))}
             </tbody>
           </table>
+          </div>
         </div>
       )}
     </div>

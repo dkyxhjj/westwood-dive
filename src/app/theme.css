@@ -1,0 +1,17 @@
+/* The pool theme's colours, border and shadow. The player screens and the admin both read these. */
+:root {
+  --wd-deep: #2f5f9a;
+  --wd-ink: #0f1f3a;
+  --wd-muted: #3a5578;
+  --wd-card: #dceeff;
+  --wd-card-light: #e8f4ff;
+  /* the second stripe in tables */
+  --wd-stripe: #d2e8ff;
+  --wd-yellow: #f7d046;
+  --wd-coral: #ff8a5b;
+  --wd-coral-soft: #ffd9c9;
+  --wd-green: #2b8a3e;
+  --wd-green-soft: #cff2d6;
+  --wd-border: 2px solid var(--wd-ink);
+  --wd-shadow: 3px 3px 0 var(--wd-ink);
+}

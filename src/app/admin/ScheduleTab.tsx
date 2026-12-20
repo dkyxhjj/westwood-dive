@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { DraftDive } from "./DraftDive";
 import { MatchReport, runCheck } from "./MatchReport";
-import { btn, call, card } from "./shared";
+import { btn, call, card, primary, danger } from "./shared";
 import { loadDraft, saveDraft, tidy, type BankPrompt, type Slots } from "@/lib/diveDraft";
 import type { CheckReport } from "@/lib/promptCheck";
 import { pacificDayTime, pacificInput } from "@/lib/time";
@@ -24,12 +24,12 @@ interface Schedule {
   scheduled: { puzzleNumber: number; promptIds: string[]; at: number } | null;
 }
 
-function Confirm({ question, yes, onYes, onNo, busy }: { question: string; yes: string; onYes: () => void; onNo: () => void; busy: boolean }) {
+function Confirm({ question, yes, onYes, onNo, busy, destructive }: { question: string; yes: string; onYes: () => void; onNo: () => void; busy: boolean; destructive?: boolean }) {
   return (
     <div role="alertdialog" aria-label={question} className="flex flex-col gap-2">
       <p className="text-sm font-semibold">{question}</p>
       <div className="flex gap-2">
-        <button className="chunk bg-gold px-3 py-1 text-xs font-medium text-navy disabled:opacity-40" disabled={busy} onClick={onYes}>
+        <button className={destructive ? danger : primary} disabled={busy} onClick={onYes}>
           {yes}
         </button>
         <button className={btn} onClick={onNo}>
@@ -99,7 +99,7 @@ function Scheduled({ scheduled, names, goesLive, busy, send }: { scheduled: NonN
           <button className={btn} onClick={() => setDoing("edit")}>
             Edit time
           </button>
-          <button className={btn} onClick={() => setDoing("cancel")}>
+          <button className={danger} onClick={() => setDoing("cancel")}>
             Cancel
           </button>
           <button className={btn} onClick={() => setDoing("publish")}>
@@ -111,7 +111,7 @@ function Scheduled({ scheduled, names, goesLive, busy, send }: { scheduled: NonN
         <div className="flex flex-col items-start gap-2">
           <TimeField value={at} onChange={setAt} />
           <div className="flex gap-2">
-            <button className={btn} disabled={busy || !at} onClick={() => send("/api/admin/schedule/next", "PATCH", { at })}>
+            <button className={primary} disabled={busy || !at} onClick={() => send("/api/admin/schedule/next", "PATCH", { at })}>
               Save time
             </button>
             <button className={btn} onClick={() => setDoing(null)}>
@@ -120,7 +120,7 @@ function Scheduled({ scheduled, names, goesLive, busy, send }: { scheduled: NonN
           </div>
         </div>
       )}
-      {doing === "cancel" && <Confirm question={`Cancel the scheduled Dive #${n}?`} yes="Yes, cancel it" busy={busy} onNo={() => setDoing(null)} onYes={() => send("/api/admin/schedule/next", "DELETE", undefined)} />}
+      {doing === "cancel" && <Confirm destructive question={`Cancel the scheduled Dive #${n}?`} yes="Yes, cancel it" busy={busy} onNo={() => setDoing(null)} onYes={() => send("/api/admin/schedule/next", "DELETE", undefined)} />}
       {doing === "publish" && <Confirm question={`Publish Dive #${n} now? It goes live${goesLive}.`} yes="Yes, publish" busy={busy} onNo={() => setDoing(null)} onYes={() => send("/api/admin/schedule/publish", "POST", undefined)} />}
     </div>
   );
@@ -271,12 +271,12 @@ export function ScheduleTab({ onMsg }: { onMsg: (m: string) => void }) {
                 Clear all
               </button>
             </div>
-            <button className={`${btn} self-start`} disabled={left > 0 || testing} onClick={test}>
+            <button className={`${primary} self-start`} disabled={left > 0 || testing} onClick={test}>
               {testing ? "Testing…" : "Test this dive"}
             </button>
             {tested?.map((r) => (
               <details key={r.promptId}>
-                <summary className={`text-xs font-semibold ${r.failed ? "text-error" : ""}`}>
+                <summary className={`text-xs font-semibold ${r.failed ? "text-error" : "text-success"}`}>
                   {r.failed ? `${r.failed} failed` : "OK"}: {r.text}
                 </summary>
                 <MatchReport report={r} onAdded={test} />

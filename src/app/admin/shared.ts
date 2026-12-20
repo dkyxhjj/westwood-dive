@@ -25,5 +25,9 @@ export async function post(url: string, body: object): Promise<string | undefine
   return notice && errorMessage({ error: notice });
 }
 
-export const btn = "chunk bg-cream px-3 py-1 text-xs font-semibold disabled:opacity-40";
+const small = "chunk px-3 py-1 text-xs font-semibold disabled:opacity-40";
+/** Secondary, main and destructive buttons. */
+export const btn = `${small} bg-cream`;
+export const primary = `${small} bg-gold text-navy`;
+export const danger = `${small} danger`;
 export const card = "paper p-4";

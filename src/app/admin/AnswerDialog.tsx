@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { ApiError, btn } from "./shared";
-import { TIERS } from "@/lib/scoring";
+import { TierSelect } from "./Tier";
 
 export interface AnswerFields {
   text: string;
@@ -106,14 +106,9 @@ export function AnswerDialog({
         </label>
         <label className={label}>
           Tier
-          <select value={f.tier} onChange={(e) => set({ tier: e.target.value })} className="field px-2 py-1 text-sm">
+          <TierSelect value={f.tier} onChange={(tier) => set({ tier })} className="text-sm">
             <option value="">{needsTier ? "Choose a tier…" : "No tier yet"}</option>
-            {TIERS.map((t) => (
-              <option key={t.name} value={t.name}>
-                {t.name}
-              </option>
-            ))}
-          </select>
+          </TierSelect>
         </label>
         {note && <p className="text-xs text-muted">{note}</p>}
         {error && <p className="text-sm text-error">{error}</p>}

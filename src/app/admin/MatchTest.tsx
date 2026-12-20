@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { MatchReport, runCheck } from "./MatchReport";
-import { btn, call } from "./shared";
+import { call, primary } from "./shared";
 import { formatGuesses, type CheckReport } from "@/lib/promptCheck";
 import type { Prompt } from "@/lib/types";
 
@@ -33,7 +33,7 @@ export function MatchTest({ prompt, onChanged }: { prompt: Prompt; onChanged: ()
         Extra guesses, one per line: input =&gt; expected answer, or input =&gt; none
         <textarea value={guesses} onChange={(e) => setGuesses(e.target.value)} rows={3} className="field p-2 text-sm" />
       </label>
-      <button className={`${btn} self-start`} disabled={busy} onClick={test}>
+      <button className={`${primary} self-start`} disabled={busy} onClick={test}>
         {busy ? "Testing…" : "Test matching"}
       </button>
       {error && <p className="text-xs text-error">{error}</p>}

@@ -1,8 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { ApiError, btn, call } from "./shared";
-import { TIERS } from "@/lib/scoring";
+import { ApiError, btn, call, primary, danger } from "./shared";
+import { TierSelect } from "./Tier";
 import type { Answer } from "@/lib/types";
 
 /** One answer in the Prompts tab: its tier, aliases, inline editing and deletion. */
@@ -34,14 +34,9 @@ export function AnswerRow({ promptId, answer: a, onChanged }: { promptId: string
   const patch = (body: object) => call(url, { method: "PATCH", body: JSON.stringify(body) });
 
   const tierSelect = (value: string, onChange: (tier: string) => void) => (
-    <select aria-label={`Rarity tier for ${a.canonical}`} value={value} onChange={(e) => onChange(e.target.value)} className="field px-2 py-1 text-xs">
+    <TierSelect aria-label={`Rarity tier for ${a.canonical}`} value={value} shown={value || a.rankTier} onChange={onChange} className="text-xs">
       <option value="">{a.rankTier ? `default (${a.rankTier})` : "needs a tier"}</option>
-      {TIERS.map((t) => (
-        <option key={t.name} value={t.name}>
-          {t.name}
-        </option>
-      ))}
-    </select>
+    </TierSelect>
   );
 
   if (edit) {
@@ -66,7 +61,7 @@ export function AnswerRow({ promptId, answer: a, onChanged }: { promptId: string
           </label>
           {error && <p className="text-xs text-error">{error}</p>}
           <div className="flex gap-2">
-            <button className={btn} disabled={busy}>
+            <button className={primary} disabled={busy}>
               Save
             </button>
             <button type="button" className={btn} onClick={() => (setEdit(null), setError(null))}>
@@ -99,7 +94,7 @@ export function AnswerRow({ promptId, answer: a, onChanged }: { promptId: string
         }}
       >
         <input value={alias} onChange={(e) => setAlias(e.target.value)} aria-label={`New alias for ${a.canonical}`} placeholder="add alias" className="field min-w-0 flex-1 px-2 py-0.5 text-xs" />
-        <button className={btn} disabled={!alias || busy}>
+        <button className={primary} disabled={!alias || busy}>
           Add
         </button>
       </form>
@@ -110,7 +105,7 @@ export function AnswerRow({ promptId, answer: a, onChanged }: { promptId: string
           {deleting.warning && <p className="text-xs">{deleting.warning}</p>}
           <div className="flex gap-2">
             <button
-              className={btn}
+              className={danger}
               disabled={busy}
               onClick={() =>
                 run(
@@ -131,7 +126,7 @@ export function AnswerRow({ promptId, answer: a, onChanged }: { promptId: string
           <button className={btn} onClick={() => (setError(null), setEdit({ name: a.canonical, aliases: a.aliases.map((x) => x.text).join(" | "), tier: a.tier ?? "", keepOld: true }))}>
             Edit
           </button>
-          <button className={btn} onClick={() => (setError(null), setDeleting({}))}>
+          <button className={danger} onClick={() => (setError(null), setDeleting({}))}>
             Delete
           </button>
         </div>

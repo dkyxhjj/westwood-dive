@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { btn, call } from "./shared";
+import { call, primary } from "./shared";
 import { describeFix, describeIssue, type CheckReport, type Issue } from "@/lib/promptCheck";
 
 export const runCheck = (promptIds: string[]) => call<{ reports: CheckReport[] }>("/api/admin/check", { method: "POST", body: JSON.stringify({ promptIds }) }).then((d) => d.reports);
@@ -33,7 +33,7 @@ export function MatchReport({ report, onAdded }: { report: CheckReport; onAdded:
             {i.fix && <span className="block text-muted">Suggested: {describeFix(i.fix)}</span>}
           </span>
           {i.fix?.type === "add_alias" && (
-            <button className={`${btn} shrink-0`} disabled={busy} onClick={() => add(i)}>
+            <button className={`${primary} shrink-0`} disabled={busy} onClick={() => add(i)}>
               Add alias
             </button>
           )}
@@ -44,7 +44,7 @@ export function MatchReport({ report, onAdded }: { report: CheckReport; onAdded:
 
   return (
     <div className="flex flex-col gap-2 text-xs" role="region" aria-label={`Matching report: ${report.text}`}>
-      <p className={`font-semibold ${report.failed ? "text-error" : ""}`}>
+      <p className={`font-semibold ${report.failed ? "text-error" : "text-success"}`}>
         {report.passed} passed, {report.failed} failed
       </p>
       {error && <p className="text-error">{error}</p>}

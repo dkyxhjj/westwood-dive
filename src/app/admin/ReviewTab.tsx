@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { pacificTime } from "@/lib/time";
 import { ReviewActions } from "./ReviewActions";
-import { btn, call, card } from "./shared";
+import { btn, call, card, danger } from "./shared";
 import type { reviewQueue, ReviewView } from "@/lib/review";
 
 type Queue = Awaited<ReturnType<typeof reviewQueue>>;
@@ -109,7 +109,7 @@ export function ReviewTab({ onMsg }: { onMsg: (m: string) => void }) {
               Select all
             </label>
           )}
-          <button className={btn} disabled={busy || picked.length === 0} onClick={() => post({ action: "dismiss", ids: picked })}>
+          <button className={danger} disabled={busy || picked.length === 0} onClick={() => post({ action: "dismiss", ids: picked })}>
             Dismiss selected ({picked.length})
           </button>
           {view === "archived" && (
@@ -118,7 +118,7 @@ export function ReviewTab({ onMsg }: { onMsg: (m: string) => void }) {
             </button>
           )}
           {view === "open" && (
-            <button className={btn} disabled={busy || data.dive === null} onClick={() => post({ action: "dismiss-one-offs", dive: data.dive })}>
+            <button className={danger} disabled={busy || data.dive === null} onClick={() => post({ action: "dismiss-one-offs", dive: data.dive })}>
               Dismiss all one-offs on this dive
             </button>
           )}

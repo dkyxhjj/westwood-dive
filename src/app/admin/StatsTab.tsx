@@ -4,6 +4,8 @@ import { Fragment, useCallback, useEffect, useState } from "react";
 import { pacificTime } from "@/lib/time";
 import { ReviewActions } from "./ReviewActions";
 import { btn, call, card } from "./shared";
+import { TierChip } from "./Tier";
+import { TIERS } from "@/lib/scoring";
 import type { diveRunPage, diveSummary, playerHistory, promptPicks, runDetail } from "@/lib/stats";
 
 type Summary = Awaited<ReturnType<typeof diveSummary>>;
@@ -60,15 +62,15 @@ export function StatsTab({ onMsg }: { onMsg: OnMsg }) {
   );
 }
 
-function Bars({ rows }: { rows: { label: string; count: number; note?: string }[] }) {
+function Bars({ rows }: { rows: { label: string; count: number; note?: string; color?: string }[] }) {
   const max = Math.max(1, ...rows.map((r) => r.count));
   return (
     <ul className="flex flex-col gap-1 text-xs">
       {rows.map((r) => (
         <li key={r.label} className="flex items-center gap-2">
-          <span className="w-20 shrink-0">{r.label}</span>
+          <span className={`${rows.some((x) => x.color) ? "w-28" : "w-20"} shrink-0`}>{r.color ? <TierChip name={r.label} /> : r.label}</span>
           <span className="flex-1">
-            <span className="block h-3 rounded-sm bg-navy" style={{ width: `${(r.count / max) * 100}%` }} />
+            <span className={`block h-3 rounded-sm bg-navy ${r.color && r.count ? "border border-navy" : ""}`} style={{ width: `${(r.count / max) * 100}%`, ...(r.color ? { background: r.color } : {}) }} />
           </span>
           <span className="w-24 shrink-0 text-right tabular-nums">
             {num(r.count)}
@@ -141,7 +143,7 @@ function SummaryView({ data, onMsg }: { data: Summary; onMsg: OnMsg }) {
       </section>
       <section className={`${card} flex flex-col gap-2`}>
         <h2 className="font-semibold">Tier mix</h2>
-        <Bars rows={data.tiers.map((x) => ({ label: x.name, count: x.count, note: ` (${x.percent}%)` }))} />
+        <Bars rows={data.tiers.map((x) => ({ label: x.name, count: x.count, note: ` (${x.percent}%)`, color: TIERS.find((t) => t.name === x.name)?.color }))} />
       </section>
       <section className="flex flex-col gap-2">
         <h2 className="font-semibold">Prompts</h2>
@@ -166,6 +168,7 @@ function PromptPicks({ dive, promptId, onMsg }: { dive: number; promptId: string
   if (!data) return null;
   return (
     <div className="flex flex-col gap-3">
+      <div className="table-wrap">
       <table className="w-full text-left text-xs">
         <thead>
           <tr>
@@ -181,12 +184,15 @@ function PromptPicks({ dive, promptId, onMsg }: { dive: number; promptId: string
                 {a.name}
                 {a.deleted ? " (deleted)" : ""}
               </td>
-              <td>{a.tier}</td>
+              <td>
+                <TierChip name={a.tier} />
+              </td>
               <td className="text-right tabular-nums">{a.count}</td>
             </tr>
           ))}
         </tbody>
       </table>
+      </div>
       <h3 className="font-semibold">Rejected inputs</h3>
       {data.rejected.length === 0 && <p className="text-xs text-muted">None.</p>}
       {data.rejected.map((r) => (
@@ -249,7 +255,7 @@ function Runs({ dive, onMsg }: { dive: number; onMsg: OnMsg }) {
       {data && data.total === 0 && <p className="text-sm">No runs.</p>}
       {data && data.total > 0 && (
         <>
-          <div className={`${card} overflow-x-auto`}>
+          <div className={`${card} table-wrap`}>
             <table className="w-full text-left text-xs">
               <thead>
                 <tr>
