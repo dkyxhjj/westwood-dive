@@ -4,7 +4,7 @@ import type { TierStyle } from "@/lib/tierThemes";
 export function GradeBadge({ style, size = 32, label = style.label }: { style: TierStyle; size?: number; label?: string }) {
   const ink = style.ink ?? "#0f1f3a";
   return (
-    <svg role="img" aria-label={label === "—" ? "No grade" : `Grade ${label}`} width={size} height={size} viewBox="0 0 48 48" className="shrink-0">
+    <svg role="img" aria-label={`Grade ${label}`} width={size} height={size} viewBox="0 0 48 48" className="shrink-0">
       <g transform="rotate(-7 24 24)">
         <rect x="5" y="5" width="38" height="38" rx="11" fill={`color-mix(in srgb, ${style.color} 35%, white)`} stroke={ink} strokeWidth="3" />
         <path d="M9 14Q10 8 17 7.500L34 8Q41 9 41 17" fill="none" stroke={ink} strokeWidth="1.300" strokeLinecap="round" opacity="0.7" />

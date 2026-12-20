@@ -46,14 +46,26 @@ describe("presets", () => {
     for (const theme of TIER_THEMES) for (const t of TIERS) expect(theme.tiers[t.name]).toMatchObject({ label: expect.any(String), color: expect.any(String), emoji: expect.any(String) });
   });
 
-  it("grades Common to Legendary F to A+, with the same points", () => {
+  it("grades Common to Legendary D to A+, with the same points", () => {
     expect([...TIERS].reverse().map((t) => [t.name, REPORT_CARD.tiers[t.name].label, t.points])).toEqual([
-      ["Common", "F", 10],
+      ["Common", "D", 10],
       ["Uncommon", "C", 30],
       ["Rare", "B", 60],
       ["Epic", "A", 85],
       ["Legendary", "A+", 100],
     ]);
+  });
+
+  it("grades a miss F in red, and no tier is ever F", () => {
+    expect(REPORT_CARD.missed).toMatchObject({ label: "F", color: "#ff5a4d", emoji: "🟥" });
+    expect(TIERS.map((t) => REPORT_CARD.tiers[t.name].label)).not.toContain("F");
+    expect(CLASSIC.missed.label).toBe("Missed");
+  });
+
+  it("runs red, orange, yellow, light green, green, gold up the grades", () => {
+    const colors = [REPORT_CARD.missed, ...[...TIERS].reverse().map((t) => REPORT_CARD.tiers[t.name])].map((s) => s.color);
+    expect(colors).toEqual(["#ff5a4d", "#ffab4a", "#ffe45c", "#a6e07a", "#3fc15f", "#ffc21a"]);
+    expect(REPORT_CARD.tiers.Legendary.sparkle).toBe(true);
   });
 
   it("falls back to Report Card for none, or one that's gone", () => {
@@ -63,7 +75,7 @@ describe("presets", () => {
   it("words the share text its own way", () => {
     const input = { puzzle: 3, total: 195, max: 300, tiers: ["Legendary", "Uncommon", null] as const, url: "u" };
     expect(shareFor(CLASSIC, { ...input, tiers: [...input.tiers] })).toBe("Bruin Dive #3 · 195/300\n🟪🟩⬛\nu");
-    expect(shareFor(REPORT_CARD, { ...input, tiers: [...input.tiers] })).toBe("📝 Bruin Dive #3 · Report card\n1. 🌟 A+\n2. 🟧 C\n3. ⬜ —\nTotal: 195/300\nu");
+    expect(shareFor(REPORT_CARD, { ...input, tiers: [...input.tiers] })).toBe("📝 Bruin Dive #3 · Report card\n1. 🌟 A+\n2. 🟨 C\n3. 🟥 F\nTotal: 195/300\nu");
   });
 
   it("switches what the badges and the announcement say", () => {
@@ -74,14 +86,14 @@ describe("presets", () => {
   });
 
   it("adds the preset's label to internal names for the admin", () => {
-    expect([withLabel(REPORT_CARD, "Epic"), withLabel(CLASSIC, "Epic"), withLabel(REPORT_CARD, "needs a tier")]).toEqual(["Epic · A", "Epic", "needs a tier"]);
+    expect([withLabel(REPORT_CARD, "Epic"), withLabel(REPORT_CARD, "Common"), withLabel(CLASSIC, "Epic"), withLabel(REPORT_CARD, "needs a tier")]).toEqual(["Epic · A", "Common · D", "Epic", "needs a tier"]);
   });
 
   it("lays the results out as a report card, or as squares", () => {
     const slots = ["Epic", null].map((tier, i) => ({ prompt: `prompt ${i}`, category: "c", answer: null, tier: tier as "Epic" | null, points: tier ? 85 : 0, rarestFound: [] }));
     const summary: FinishSummary = { runId: "r", date: "dive-1", puzzleNumber: 1, counted: true, totalScore: 85, maxScore: 200, share: "old\ntext\nurl", slots };
     const card = html("report-card", createElement(ResultsSummary, { summary }));
-    for (const text of ["Report card", "prompt 0", "Grade A", "No grade", "Total score"]) expect(card).toContain(text);
+    for (const text of ["Report card", "prompt 0", "Grade A", "Grade F", "Total score"]) expect(card).toContain(text);
     expect(card.indexOf("Total score")).toBeGreaterThan(card.indexOf("prompt 1"));
     const classic = html("classic", createElement(ResultsSummary, { summary }));
     expect(classic).toContain("Prompt 1: Epic");

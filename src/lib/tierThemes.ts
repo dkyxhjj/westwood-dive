@@ -67,12 +67,13 @@ export const REPORT_CARD: TierTheme = {
   name: "Report Card",
   tiers: {
     Legendary: { label: "A+", color: "#ffc21a", ink: "#8a6100", emoji: "🌟", sparkle: true },
-    Epic: { label: "A", color: "#6fd37f", ink: "#1f7a33", emoji: "🟩" },
-    Rare: { label: "B", color: "#fff06a", ink: "#806c00", emoji: "🟨" },
-    Uncommon: { label: "C", color: "#ffab4a", ink: "#b35600", emoji: "🟧" },
-    Common: { label: "F", color: "#ff7a6e", ink: "#c0231a", emoji: "🟥" },
+    Epic: { label: "A", color: "#3fc15f", ink: "#1a7a33", emoji: "🟩" },
+    Rare: { label: "B", color: "#a6e07a", ink: "#3f7a14", emoji: "🟩" },
+    Uncommon: { label: "C", color: "#ffe45c", ink: "#7a6600", emoji: "🟨" },
+    Common: { label: "D", color: "#ffab4a", ink: "#b35600", emoji: "🟧" },
   },
-  missed: { label: "—", color: "#d5dbe4", ink: "#4d5768", emoji: "⬜" },
+  /** No correct answer: a failing grade. Classic keeps its grey "Missed". */
+  missed: { label: "F", color: "#ff5a4d", ink: "#b3150c", emoji: "🟥" },
   noun: "Grade",
   badge: "grade",
   results: "reportCard",

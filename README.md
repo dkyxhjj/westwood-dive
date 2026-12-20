@@ -77,12 +77,12 @@ The admin's **Tier theme** switch picks what every player sees, from their next 
 
 | Internal tier | Points | Report Card (default) | Classic |
 |---|---|---|---|
-| Common | 10 | F, red | Common 🟦 |
-| Uncommon | 30 | C, orange | Uncommon 🟩 |
-| Rare | 60 | B, yellow | Rare 🟧 |
+| Common | 10 | D, orange | Common 🟦 |
+| Uncommon | 30 | C, yellow | Uncommon 🟩 |
+| Rare | 60 | B, light green | Rare 🟧 |
 | Epic | 85 | A, green | Epic 🟥 |
 | Legendary | 100 | A+, gold with a sparkle | Legendary 🟪 |
-| Missed | 0 | — ⬜ | ⬛ |
+| Missed | 0 | F, red 🟥 | ⬛ |
 
 Report Card shows the finished screen as a report card and shares one grade per line. Classic shows seven tier squares. To add a preset, add it to `src/lib/tierThemes.ts`; a new badge or results layout also needs an entry in `src/components/theme/parts.tsx`.
 - **Approval rule:** the admin can't approve a prompt with fewer than 17 answers. Set `MIN_ANSWERS` to change the number. A prompt ticked "Complete set" (every valid answer is listed) needs only 5.
