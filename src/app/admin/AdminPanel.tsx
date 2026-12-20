@@ -5,7 +5,9 @@ import { AnswerDialog } from "./AnswerDialog";
 import { AnswerList } from "./AnswerList";
 import { SearchBar } from "./SearchBar";
 import { promptMatches } from "@/lib/adminSearch";
+import { statusSave } from "@/lib/promptToast";
 import { MatchTest } from "./MatchTest";
+import { PromptToast, type Toast } from "./PromptToast";
 import { ReviewTab } from "./ReviewTab";
 import { ScheduleTab } from "./ScheduleTab";
 import { StatsTab } from "./StatsTab";
@@ -21,6 +23,12 @@ export function AdminPanel() {
   const [authed, setAuthed] = useState<boolean | null>(null);
   const [tab, setTab] = useState<Tab>("review");
   const [msg, setMsg] = useState<string | null>(null);
+  const [toast, setToast] = useState<(Toast & { key: number }) | null>(null);
+  /** The prompt "View" asked for, until the Prompts tab has opened it. */
+  const [viewing, setViewing] = useState<string | null>(null);
+  const showToast = useCallback((t: Toast) => setToast({ ...t, key: Date.now() }), []);
+  const closeToast = useCallback(() => setToast(null), []);
+  const viewed = useCallback(() => setViewing(null), []);
 
   const [reportCount, setReportCount] = useState(0);
   const [stats, setStats] = useState<{ total: number; dive: number } | null>(null);
@@ -77,16 +85,28 @@ export function AdminPanel() {
         ))}
       </nav>
       {msg && (
-        <p className={`paper px-4 py-2.5 text-sm ${msg.startsWith("Saved ") ? "text-success" : "text-error"}`} onClick={() => setMsg(null)}>
+        <p className="paper px-4 py-2.5 text-sm text-error" onClick={() => setMsg(null)}>
           {msg}
         </p>
       )}
       {tab === "review" && <ReviewTab onMsg={setMsg} />}
       {tab === "reports" && <Reports onMsg={setMsg} onCount={setReportCount} />}
       {tab === "stats" && <StatsTab onMsg={setMsg} />}
-      {tab === "prompts" && <Prompts onMsg={setMsg} />}
+      {tab === "prompts" && <Prompts onMsg={setMsg} onSaved={showToast} view={viewing} onViewed={viewed} />}
       {tab === "schedule" && <ScheduleTab onMsg={setMsg} />}
-      {tab === "import" && <Import onMsg={setMsg} />}
+      {tab === "import" && <Import onMsg={setMsg} onSaved={showToast} />}
+      {toast && (
+        <PromptToast
+          key={toast.key}
+          toast={toast}
+          onClose={closeToast}
+          onView={(id) => {
+            setViewing(id);
+            setTab("prompts");
+            closeToast();
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -273,7 +293,7 @@ function CompleteSetBox({ checked, min, onChange }: { checked: boolean; min?: nu
 
 type AdminPrompt = Prompt & { warnings: string[]; minAnswers: number; timesUsed: number };
 
-function Prompts({ onMsg }: { onMsg: (m: string) => void }) {
+function Prompts({ onMsg, onSaved, view, onViewed }: { onMsg: (m: string) => void; onSaved: (t: Toast) => void; view: string | null; onViewed: () => void }) {
   const [prompts, setPrompts] = useState<AdminPrompt[] | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const [adding, setAdding] = useState<AdminPrompt | null>(null);
@@ -290,6 +310,14 @@ function Prompts({ onMsg }: { onMsg: (m: string) => void }) {
   useEffect(() => {
     void load();
   }, [load]);
+  const loaded = !!prompts;
+  useEffect(() => {
+    if (!view || !loaded) return;
+    setQuery("");
+    setOpen(view);
+    onViewed();
+    requestAnimationFrame(() => document.getElementById(`prompt-${view}`)?.scrollIntoView({ block: "start" }));
+  }, [view, loaded, onViewed]);
   async function run(f: () => Promise<unknown>) {
     try {
       await f();
@@ -297,6 +325,19 @@ function Prompts({ onMsg }: { onMsg: (m: string) => void }) {
     } catch (e) {
       onMsg((e as Error).message);
     }
+  }
+  /** Changes a prompt's own fields, then says so. */
+  function save(p: AdminPrompt, change: { status?: string; text?: string; sourceNote?: string; completeSet?: boolean }) {
+    void run(async () => {
+      await call(`/api/admin/prompts/${p.id}`, { method: "PATCH", body: JSON.stringify(change) });
+      onSaved({
+        kind: change.status ? statusSave(change.status) : "updated",
+        promptId: p.id,
+        text: change.text?.trim() || p.text,
+        category: p.category,
+        tiers: p.answers.map((a) => a.tier ?? a.rankTier),
+      });
+    });
   }
   if (!prompts) return null;
   const shown = new Set(prompts.filter((p) => promptMatches(p, query)).map((p) => p.id));
@@ -308,7 +349,7 @@ function Prompts({ onMsg }: { onMsg: (m: string) => void }) {
       {shown.size === 0 && prompts.length > 0 && <li className="text-xs text-muted">No prompts match.</li>}
       <li className="text-xs text-muted">Sorted by how many dives each prompt has been in, fewest first, then A to Z.</li>
       {prompts.map((p) => (
-        <li key={p.id} className={card} hidden={!shown.has(p.id)}>
+        <li key={p.id} id={`prompt-${p.id}`} className={card} hidden={!shown.has(p.id)}>
           <div className="flex items-start justify-between gap-2">
             <button className="flex-1 text-left" onClick={() => setOpen(open === p.id ? null : p.id)}>
               <p className="font-semibold">{p.text}</p>
@@ -323,7 +364,7 @@ function Prompts({ onMsg }: { onMsg: (m: string) => void }) {
             <div className="flex flex-col items-end gap-1">
               <select
                 value={p.status}
-                onChange={(e) => run(() => call(`/api/admin/prompts/${p.id}`, { method: "PATCH", body: JSON.stringify({ status: e.target.value }) }))}
+                onChange={(e) => save(p, { status: e.target.value })}
                 className={`field px-2 py-1 text-xs font-medium ${p.status === "retired" ? "text-muted" : ""}`}
               >
                 <option value="draft">draft</option>
@@ -347,21 +388,21 @@ function Prompts({ onMsg }: { onMsg: (m: string) => void }) {
                   defaultValue={p.text}
                   rows={2}
                   maxLength={200}
-                  onBlur={(e) => e.target.value.trim() !== p.text && run(() => call(`/api/admin/prompts/${p.id}`, { method: "PATCH", body: JSON.stringify({ text: e.target.value }) }))}
+                  onBlur={(e) => e.target.value.trim() !== p.text && save(p, { text: e.target.value })}
                   className="field p-2 text-sm"
                 />
               </label>
               <CompleteSetBox
                 checked={!!p.completeSet}
                 min={normalMin}
-                onChange={(completeSet) => run(() => call(`/api/admin/prompts/${p.id}`, { method: "PATCH", body: JSON.stringify({ completeSet }) }))}
+                onChange={(completeSet) => save(p, { completeSet })}
               />
               <label className="flex flex-col gap-1 text-xs text-muted">
                 Source note
                 <textarea
                   defaultValue={p.sourceNote}
                   rows={3}
-                  onBlur={(e) => e.target.value !== p.sourceNote && run(() => call(`/api/admin/prompts/${p.id}`, { method: "PATCH", body: JSON.stringify({ sourceNote: e.target.value }) }))}
+                  onBlur={(e) => e.target.value !== p.sourceNote && save(p, { sourceNote: e.target.value })}
                   className="field p-2 text-sm"
                 />
               </label>
@@ -409,7 +450,7 @@ interface Preview {
   minCompleteSet: number;
 }
 
-function Import({ onMsg }: { onMsg: (m: string) => void }) {
+function Import({ onMsg, onSaved }: { onMsg: (m: string) => void; onSaved: (t: Toast) => void }) {
   const [text, setText] = useState("");
   const [preview, setPreview] = useState<Preview | null>(null);
   const [busy, setBusy] = useState(false);
@@ -428,7 +469,9 @@ function Import({ onMsg }: { onMsg: (m: string) => void }) {
       const init = { method: "POST", body: JSON.stringify({ text, save, completeSet: completeSet ?? undefined }) };
       if (save) {
         const r = await call<{ id: string; answers: number; warnings: string[] }>("/api/admin/import", init);
-        onMsg(`Saved "${r.id}" as a draft with ${r.answers} answers.${r.warnings.length ? " Warnings: " + r.warnings.join("; ") : ""}`);
+        // Save is only offered on a preview of this same text
+        const { text: prompt, category, rows } = preview!;
+        onSaved({ kind: "draft", promptId: r.id, text: prompt, category, tiers: rows.map((row) => row.tier || undefined), warnings: r.warnings.length });
         edit("");
       } else {
         setPreview(await call<Preview>("/api/admin/import", init));
