@@ -3,7 +3,7 @@
  * inputs that are matched wrongly (they fail); "warnings" are lists that look risky.
  */
 import { damerauLevenshtein } from "./damerau";
-import { compileMatcher, type CompiledMatcher } from "./matcher";
+import { compileMatcher, maxEdits, type CompiledMatcher } from "./matcher";
 import { normalize, tokens } from "./normalize";
 import { activeAnswers, type Answer, type Guess, type Prompt } from "./types";
 
@@ -21,6 +21,12 @@ export interface Issue {
   fix: Fix | null;
 }
 
+export interface PassedTest {
+  input: string;
+  /** The canonical name it matched, as it should; null when it should match nothing. */
+  expected: string | null;
+}
+
 export interface CheckReport {
   promptId: string;
   text: string;
@@ -28,14 +34,16 @@ export interface CheckReport {
   failed: number;
   problems: Issue[];
   warnings: Issue[];
+  passedTests: PassedTest[];
 }
 
 const names = (a: Answer) => [a.canonical, ...a.aliases.map((x) => x.text)];
 
-/** A dropped, swapped and replaced letter, in the middle of the longest word. */
-function typos(name: string): string[] {
-  const words = name.split(" ");
-  const k = words.reduce((best, w, i) => (w.length > words[best].length ? i : best), 0);
+/** The fewest letters a name needs before the matcher forgives a typo in it. */
+const MIN_TYPO_LEN = 5;
+
+/** A dropped, swapped and replaced letter, in the middle of one word. */
+function wordTypos(words: string[], k: number): string[] {
   const w = words[k];
   if (w.length < 3) return [];
   let m = Math.floor(w.length / 2);
@@ -48,12 +56,89 @@ function typos(name: string): string[] {
   ];
 }
 
+const longestWord = (words: string[]) => words.reduce((best, w, i) => (w.length > words[best].length ? i : best), 0);
+
+/**
+ * One-letter slips the matcher should forgive: in the first and the longest word, and a trailing
+ * "s". None for names it only takes exactly, or where the slip leaves too few letters for that.
+ */
+function typos(name: string): string[] {
+  if (normalize(name).length < MIN_TYPO_LEN) return [];
+  const words = name.split(" ");
+  const out = [...wordTypos(words, 0), ...wordTypos(words, longestWord(words))];
+  // only after a letter: nobody types "Jr.s" or "1s"
+  if (/\p{L}$/u.test(name) && !/s$/i.test(name)) out.push(`${name}s`);
+  return out.filter((t) => maxEdits(normalize(t).length) >= 1);
+}
+
+/** The name with its spaces gone, and with one too many. */
+function spacing(name: string): string[] {
+  const words = name.split(" ");
+  const out: string[] = [];
+  for (let i = 1; i < words.length; i++) out.push([...words.slice(0, i - 1), words[i - 1] + words[i], ...words.slice(i + 1)].join(" "));
+  const k = longestWord(words);
+  const w = words[k];
+  if (w.length >= 4) {
+    const m = Math.floor(w.length / 2);
+    out.push(words.map((x, i) => (i === k ? `${w.slice(0, m)} ${w.slice(m)}` : x)).join(" "));
+  }
+  return out;
+}
+
+/**
+ * "Royce" for "Royce Hall" when "hall" is a filler here. Not when another answer's name starts
+ * with what's left: the matcher keeps the word then, so as not to guess.
+ */
+function withoutFiller(name: string, fillers: string[], otherNames: string[][]): string[] {
+  const words = name.split(" ");
+  if (words.length < 2 || !fillers.flatMap(tokens).includes(normalize(words.at(-1)!))) return [];
+  const short = words.slice(0, -1).join(" ");
+  const left = tokens(short);
+  if (normalize(short).length < 2 || otherNames.some((n) => left.every((w, i) => n[i] === w))) return [];
+  return [short];
+}
+
 /** Everything a player might reasonably type for one listed name. */
-function variants(name: string, fillers: string[]): string[] {
+function variants(name: string, abbr: boolean, fillers: string[], otherNames: string[][]): string[] {
   const out = [name, name.toLowerCase(), name.toUpperCase(), name.replace(/&/g, " ").replace(/[^\p{L}\p{N}\s]/gu, "").replace(/\s+/g, " "), `the ${name}`];
   for (const f of fillers) out.push(`${f} ${name}`, `${name} ${f}`);
-  if (normalize(name).length > 8) out.push(...typos(name));
+  if (!abbr) out.push(...typos(name), ...spacing(name), ...withoutFiller(name, fillers, otherNames));
   return out;
+}
+
+/** What the game makes of one typed input, for the admin's "Try a guess". */
+export interface Preview {
+  answerId: string | null;
+  answer: string | null;
+  /** "typo" and "exact" for a match; why not, otherwise. */
+  result: "exact" | "typo" | "too_short" | "no_match" | "ambiguous";
+  distance: number;
+  /** The alias it hit, if it was one rather than the answer's own name. */
+  alias: string | null;
+  /** Other answers within reach. */
+  close: string[];
+  /** Only an answer's own name scores; anything else near gets "did you mean". */
+  scores: boolean;
+}
+
+export function previewGuess(prompt: Prompt, m: CompiledMatcher, input: string): Preview {
+  const r = m.match(input);
+  const close = (r.close ?? []).filter((id) => !r.ok || id !== r.answerId).map((id) => m.canonicalById.get(id)!);
+  if (!r.ok) return { answerId: null, answer: null, result: r.reason, distance: 0, alias: null, close, scores: false };
+  const answer = activeAnswers(prompt).find((a) => a.id === r.answerId)!;
+  const fillers = new Set(m.fillers.flatMap(tokens));
+  const strip = (text: string) => tokens(text).filter((t) => !fillers.has(t)).join("");
+  const typed = [normalize(input), strip(input)].filter(Boolean);
+  let alias: string | null = null;
+  if (r.matchedBy === "exact") {
+    if (r.alias) alias = answer.aliases.find((x) => typed.includes(normalize(x.text)) || typed.includes(strip(x.text)))?.text ?? null;
+  } else {
+    // the matcher doesn't say which name the typo was closest to; the answer's own wins a tie
+    const far = (text: string) => Math.min(...typed.flatMap((t) => [normalize(text), strip(text)].filter(Boolean).map((k) => damerauLevenshtein(t, k, 2))));
+    const best = answer.aliases.reduce((found, x) => (far(x.text) < found.d ? { d: far(x.text), text: x.text } : found), { d: far(answer.canonical), text: null as string | null });
+    alias = best.text;
+  }
+  return { answerId: r.answerId, answer: r.canonical, result: r.matchedBy === "fuzzy" ? "typo" : "exact", distance: r.distance, alias, close, scores: r.matchedBy === "exact" && !r.alias };
 }
 
 export function checkPrompt(prompt: Prompt, others: Prompt[]): CheckReport {
@@ -62,6 +147,7 @@ export function checkPrompt(prompt: Prompt, others: Prompt[]): CheckReport {
   const canonical = (id: string) => m.canonicalById.get(id) ?? id;
   const problems: Issue[] = [];
   const warnings: Issue[] = [];
+  const passedTests: PassedTest[] = [];
   /** The matcher only sees the words, so inputs with the same words are one test. */
   const tried = new Set<string>();
   const failedKeys = new Set<string>();
@@ -88,7 +174,7 @@ export function checkPrompt(prompt: Prompt, others: Prompt[]): CheckReport {
     tests++;
     const r = m.match(input);
     const got = r.ok ? r.answerId : null;
-    if (got === expected) return;
+    if (got === expected) return void passedTests.push({ input, expected: expected && canonical(expected) });
     const found: Issue = {
       kind: kind === "guess" ? "guess" : kind === "decoy" ? "decoy" : got ? "collision" : "unreachable",
       input,
@@ -103,7 +189,11 @@ export function checkPrompt(prompt: Prompt, others: Prompt[]): CheckReport {
     problems.push(found);
   }
 
-  for (const a of answers) for (const name of names(a)) for (const input of variants(name, prompt.fillers)) run(input, a.id, "generated");
+  for (const a of answers) {
+    const otherNames = answers.filter((o) => o !== a).flatMap((o) => names(o).map(tokens));
+    const listed = [{ text: a.canonical, kind: "canonical" }, ...a.aliases];
+    for (const { text, kind } of listed) for (const input of variants(text, kind === "abbr", prompt.fillers, otherNames)) run(input, a.id, "generated");
+  }
 
   // a name listed here is a right answer here, wherever else it's listed
   const own = new Set(answers.flatMap(names).map(normalize));
@@ -164,7 +254,7 @@ export function checkPrompt(prompt: Prompt, others: Prompt[]): CheckReport {
     if (a.aliases.length === 0 && tokens(a.canonical).length >= 3) warn("no_alias", a.canonical, a.canonical, null, "3 or more words and no alias; players will likely shorten it");
   }
 
-  return { promptId: prompt.id, text: prompt.text, passed: tests - problems.length, failed: problems.length, problems, warnings };
+  return { promptId: prompt.id, text: prompt.text, passed: tests - problems.length, failed: problems.length, problems, warnings, passedTests };
 }
 
 export const describeFix = (f: Fix) => (f.type === "add_filler" ? `add filler “${f.text}”` : `${f.type === "add_alias" ? "add" : "remove"} alias “${f.text}” ${f.type === "add_alias" ? "to" : "from"} ${f.answer}`);

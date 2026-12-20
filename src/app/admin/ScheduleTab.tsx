@@ -279,7 +279,7 @@ export function ScheduleTab({ onMsg }: { onMsg: (m: string) => void }) {
                 <summary className={`text-xs font-semibold ${r.failed ? "text-error" : "text-success"}`}>
                   {r.failed ? `${r.failed} failed` : "OK"}: {r.text}
                 </summary>
-                <MatchReport report={r} onAdded={test} />
+                <MatchReport report={r} onChanged={test} />
               </details>
             ))}
             {asking === "replace" && notes}

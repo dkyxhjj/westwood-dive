@@ -12,7 +12,7 @@ import { TIERS } from "@/lib/scoring";
 import { ADMIN_COOKIE, adminConfigured, checkAdminPassword, makeAdminSession } from "@/lib/security";
 import { dismissEverywhere, dismissInputs, dismissOneOffs, restoreInputs, reviewItem, reviewQueue, undoDismissal } from "@/lib/review";
 import { openReports, resolveReport, type ReportAction } from "@/lib/reports";
-import { diveRunPage, diveSummary, exportRuns, playerHistory, promptPicks, runDetail } from "@/lib/stats";
+import { diveRunPage, diveSummary, exportRuns, playerHistory, promptMisses, promptPicks, runDetail } from "@/lib/stats";
 import { getStore } from "@/lib/store";
 import { isDateString, pacificDate } from "@/lib/time";
 import { activeAnswers, type Answer, type Prompt, type PromptStatus } from "@/lib/types";
@@ -41,10 +41,14 @@ function csv({ filename, lines }: Awaited<ReturnType<typeof exportRuns>>): Respo
 }
 
 async function GETx(req: Request, ctx: Ctx) {
-  const [section, view] = (await ctx.params).path;
+  const path = (await ctx.params).path;
+  const [section, view] = path;
   await requireAdmin();
   await goLive();
   const store = getStore();
+
+  // GET /api/admin/prompts/{id}/misses  what players typed on it and had turned down
+  if (section === "prompts" && path[2] === "misses" && path.length === 3) return json(await promptMisses(path[1]));
 
   if (section === "prompts") {
     const prompts = await store.listPrompts();

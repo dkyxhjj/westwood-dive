@@ -173,6 +173,34 @@ export async function promptPicks(number: string | null, promptId: string | null
   };
 }
 
+const MAX_MISSES = 200;
+
+/**
+ * Everything turned down on a prompt in counted runs, on every dive and version it has been in,
+ * most players first. Spellings that normalize alike are one input, as in the review queue.
+ */
+export async function promptMisses(promptId: string) {
+  const store = getStore();
+  const prompt = await store.getPrompt(promptId);
+  if (!prompt) throw new GameError("prompt_not_found", 404);
+  const matcher = getMatcher(prompt);
+  const inputs = new Map<string, { example: string; runs: Set<string> }>();
+  for (const daily of await store.listDailies()) {
+    // an earlier version may have had the prompt even if the newest doesn't
+    for (let version = 1; version <= (daily.version ?? 1); version++) {
+      for (const { runId, text } of await store.rejectedInputs(daily.date, version, promptId)) {
+        const key = matcher.match(text).normalized;
+        if (key.length < 2) continue;
+        const input = inputs.get(key) ?? { example: text, runs: new Set<string>() };
+        input.runs.add(runId);
+        inputs.set(key, input);
+      }
+    }
+  }
+  const misses = [...inputs.values()].map(({ example, runs }) => ({ example, count: runs.size })).sort((a, b) => b.count - a.count || a.example.localeCompare(b.example));
+  return { misses: misses.slice(0, MAX_MISSES), total: misses.length };
+}
+
 function square(run: Run, i: number, now: number): string {
   const slot = run.slots[i];
   const outcome = slotOutcome(slot, now, run.quitAt !== undefined);
