@@ -58,7 +58,7 @@ describe("dive flow", () => {
     expect(state.nextIndex).toBe(-1);
     const fin = await finishRun(start.runId, now);
     expect(fin.slots[6].tier).toBeNull();
-    expect(fin.share).toMatch(/^📝 Bruin Dive #1 · Report card\n(.*\n){7}Total: \d+\/700( · 🏅 Full dive)?\n/);
+    expect(fin.share).toMatch(/^📝 Bruin Dive #1 · Report card\n(.*\n){7}Total: \d+\/700 · Grade (A\+|[A-DF])( · 🏅 Full dive)?\n/);
     expect(fin.share.split("\n").filter((l) => /^[1-7]\. /.test(l))).toHaveLength(7);
 
     // a second run on the same dive does not count

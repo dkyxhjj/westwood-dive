@@ -6,15 +6,16 @@
  * src/components/theme/parts.tsx; a new look needs a new entry there.
  */
 import { tierByName, TIERS } from "./scoring";
+import { overallTier } from "./reportCard";
 import { GAME_NAME, isFullDive } from "./share";
 import type { TierName } from "./types";
 
 export interface TierStyle {
   label: string;
-  /** Fill for chips, pills and borders. Navy text must read on it. */
+  /** Fill for chips, pills, borders and grade badges. */
   color: string;
-  /** For letters and pen strokes on a pale ground; only the grade badge uses it. */
-  ink?: string;
+  /** The letter on a grade badge; only the grade badge uses it. */
+  letter?: string;
   emoji: string;
   sparkle?: boolean;
 }
@@ -62,27 +63,41 @@ export const CLASSIC: TierTheme = {
     `${GAME_NAME} #${puzzle} · ${total}/${max}${fullDive(tiers)}\n${tiers.map((t) => styleOf(theme, t).emoji).join("")}\n${url}`,
 };
 
+/** The Report Card's paper and ink, and the gold its buttons use. */
+export const NAVY = "#0f1f3a";
+export const CREAM = "#fff8e7";
+export const GOLD = "#ffc21a";
+const WHITE = "#ffffff";
+
 export const REPORT_CARD: TierTheme = {
   id: "report-card",
   name: "Report Card",
   tiers: {
-    Legendary: { label: "A+", color: "#ffc21a", ink: "#8a6100", emoji: "🌟", sparkle: true },
-    Epic: { label: "A", color: "#3fc15f", ink: "#1a7a33", emoji: "🟩" },
-    Rare: { label: "B", color: "#a6e07a", ink: "#3f7a14", emoji: "🟩" },
-    Uncommon: { label: "C", color: "#ffe45c", ink: "#7a6600", emoji: "🟨" },
-    Common: { label: "D", color: "#ffab4a", ink: "#b35600", emoji: "🟧" },
+    Legendary: { label: "A+", color: "#ffd100", letter: NAVY, emoji: "🌟", sparkle: true },
+    Epic: { label: "A", color: "#2774ae", letter: WHITE, emoji: "🟦" },
+    Rare: { label: "B", color: "#4caf6a", letter: WHITE, emoji: "🟩" },
+    Uncommon: { label: "C", color: "#f2c94c", letter: NAVY, emoji: "🟨" },
+    Common: { label: "D", color: "#e8833a", letter: WHITE, emoji: "🟧" },
   },
   /** No correct answer: a failing grade. Classic keeps its grey "Missed". */
-  missed: { label: "F", color: "#ff5a4d", ink: "#b3150c", emoji: "🟥" },
+  missed: { label: "F", color: "#d64545", letter: WHITE, emoji: "🟥" },
   noun: "Grade",
   badge: "grade",
   results: "reportCard",
   // one line a prompt, like the card on screen; no prompts or answers, so it spoils nothing
   share: (theme, { puzzle, total, max, tiers, url }) =>
-    [`📝 ${GAME_NAME} #${puzzle} · Report card`, ...tiers.map((t, i) => `${i + 1}. ${styleOf(theme, t).emoji} ${styleOf(theme, t).label}`), `Total: ${total}/${max}${fullDive(tiers)}`, url].join("\n"),
+    [
+      `📝 ${GAME_NAME} #${puzzle} · Report card`,
+      ...tiers.map((t, i) => `${i + 1}. ${styleOf(theme, t).emoji} ${styleOf(theme, t).label}`),
+      `Total: ${total}/${max} · Grade ${styleOf(theme, overallTier(total, max)).label}${fullDive(tiers)}`,
+      url,
+    ].join("\n"),
 };
 
 export const TIER_THEMES: TierTheme[] = [REPORT_CARD, CLASSIC];
+
+/** The cream Report Card look, which the finished page's other parts follow too. */
+export const isReportCard = (theme: TierTheme) => theme.results === "reportCard";
 export const DEFAULT_THEME = REPORT_CARD;
 
 /** The preset with this id; the default for none, or one that no longer exists. */

@@ -1,0 +1,61 @@
+/* The Report Card results screen: navy, cream, gold and one red. Spacing keeps to 8px steps. */
+
+/* the card is plain cream paper, no water gradient */
+.pool .rc-card { background: #fff8e7; background-image: none; }
+
+/* rows are split by a thin dashed navy line */
+.rc-row + .rc-row { border-top: 1.5px dashed color-mix(in srgb, var(--color-navy) 55%, transparent); }
+
+/* the prompt number in a small navy circle */
+.rc-num {
+  display: grid; place-items: center; flex-shrink: 0; width: 1.5rem; height: 1.5rem; border-radius: 9999px;
+  background: var(--color-navy); color: #fff8e7; font-size: 0.75rem; font-weight: 800; line-height: 1;
+}
+
+/* each badge is stamped down in turn; --i is its place in the order */
+.rc-stamp { display: inline-flex; animation: rc-stamp 0.22s ease-out both; animation-delay: calc(0.1s + var(--i, 0) * 0.08s); }
+@keyframes rc-stamp { from { opacity: 0; scale: 1.2; } }
+
+/* where the mascot will stand, on the card's top edge: dashed until there's a picture */
+.rc-mascot {
+  display: grid; place-items: center; width: 4rem; height: 4rem; border-radius: 9999px; overflow: hidden;
+  background: #fff8e7; border: 2px dashed var(--color-navy);
+}
+.rc-mascot[data-loaded] { border: 3px solid var(--color-navy); }
+.rc-mascot img { width: 100%; height: 100%; object-fit: cover; }
+
+/*
+ * The finished page, all cream: tiles, banner, footer and the cream buttons (See answers, the
+ * header's ?). Each keeps its navy outline and offset shadow.
+ */
+:root:has(.rc-page) { --color-cream: #fff8e7; }
+:root:has(.rc-page) :is(.sheet, .stat-tile, .result-card, .streak-tile) { background-color: #fff8e7; }
+:root:has(.rc-page) .stat-tile { box-shadow: 3px 3px 0 var(--color-navy); }
+
+/* the rest of the finished page: cream panels with a navy outline and offset shadow */
+.pool .rc-panel { background: #fff8e7; box-shadow: 3px 3px 0 var(--color-navy); }
+
+/* rating keys: small cream squares; the chosen one turns gold and stamps down */
+.rc-key {
+  height: 2.5rem; border: 2px solid var(--color-navy); border-radius: 8px; background: #fff8e7;
+  font-family: var(--font-grade); font-weight: 800; color: var(--color-navy);
+}
+.rc-key[aria-pressed="true"] { background: #ffc21a; box-shadow: 2px 2px 0 var(--color-navy); animation: rc-press 0.22s ease-out both; }
+@keyframes rc-press { from { scale: 1.2; } }
+
+/* the comment box and Send, in the same chunky cream */
+.pool .rc-field { background: #fff8e7; border: 2px solid var(--color-navy); border-radius: 12px; box-shadow: 2px 2px 0 var(--color-navy); }
+.pool .rc-button { background: #fff8e7; border: 2px solid var(--color-navy); border-radius: 9999px; box-shadow: 3px 3px 0 var(--color-navy); font-family: var(--font-grade); font-weight: 800; color: var(--color-navy); }
+.rc-button:disabled { opacity: 0.5; }
+
+/* A+: a small dog-ear in its gold in the top-right corner, outlined navy along its edge */
+.rc-ribbon { position: absolute; top: 0; right: 0; width: 3rem; height: 3rem; background: var(--color-navy); clip-path: polygon(0 0, 100% 0, 100% 100%); }
+.rc-ribbon::before { content: ""; position: absolute; inset: 0 0 3px 3px; background: #ffd100; clip-path: polygon(0 0, 100% 0, 100% 100%); }
+.rc-ribbon span {
+  position: absolute; top: 0.5rem; right: 0.25rem; rotate: 45deg;
+  font-family: var(--font-grade); font-size: 0.75rem; font-weight: 800; line-height: 1; color: var(--color-navy);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rc-stamp, .rc-key[aria-pressed="true"] { animation: none; }
+}

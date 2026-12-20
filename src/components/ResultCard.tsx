@@ -2,7 +2,10 @@
 
 import { useState } from "react";
 import { useTierTheme } from "./theme/TierThemeProvider";
-import { styleOf } from "@/lib/tierThemes";
+import { GradeBadge } from "./theme/GradeBadge";
+import "./theme/reportCard.css";
+import { tiltOf } from "@/lib/reportCard";
+import { isReportCard, styleOf } from "@/lib/tierThemes";
 import type { FinishSummary } from "@/store/game";
 import { ReportMissed } from "./ReportMissed";
 import { ENCOURAGEMENT } from "./tiers/TimedOutGraphic";
@@ -49,7 +52,52 @@ export function ResultCard({
   const missed = !tier;
   // a report card grades a miss too (F, red); Classic keeps its neutral colours
   const missColor = theme.badge === "grade" ? theme.missed.color : null;
-  const line = !tier ? ENCOURAGEMENT : detail?.percent != null ? `${detail.percent}% of players picked this` : `${theme.noun}: ${tier.label} (${slot.points} points)`;
+  // a report card shows a miss as "No answer", so what was typed moves into the line that opens
+  const missLine = typed && isReportCard(theme) ? `You typed “${typed}”, which isn't on the list. ${ENCOURAGEMENT}` : ENCOURAGEMENT;
+  const line = !tier ? missLine : detail?.percent != null ? `${detail.percent}% of players picked this` : `${theme.noun}: ${tier.label} (${slot.points} points)`;
+  const extras = (
+    <>
+      {open && <p className="border-t-2 border-navy/15 px-3 py-2 text-sm font-semibold">{line}</p>}
+      {missed && report && (
+        <div className={isReportCard(theme) ? "px-4 pb-2" : "px-3 pb-3"}>
+          <ReportMissed {...report} link promptId={detail?.promptId} promptText={slot.prompt} />
+        </div>
+      )}
+      {children}
+    </>
+  );
+
+  if (isReportCard(theme)) {
+    const grade = tier ?? theme.missed;
+    return (
+      <li className="paper rc-panel relative overflow-hidden">
+        {slot.tier === "Legendary" && (
+          <span className="rc-ribbon" aria-hidden>
+            <span>{grade.label}</span>
+          </span>
+        )}
+        <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="flex w-full items-start gap-4 p-4 text-left">
+          <span className="min-w-0 flex-1 break-words">
+            <span className="flex items-start gap-2">
+              <span className="rc-num font-grade">
+                <span className="sr-only">Prompt </span>
+                {index + 1}
+              </span>
+              <span className="pt-0.5 text-sm leading-5 text-muted">{slot.prompt}</span>
+            </span>
+            <span className={`mt-2 block font-grade text-[1.5rem] font-extrabold leading-tight tracking-tight ${tier ? "" : "text-muted"}`}>{tier ? slot.answer : "No answer"}</span>
+          </span>
+          <span className="flex w-14 shrink-0 flex-col items-center gap-2 pt-1">
+            <GradeBadge style={grade} size={44} tilt={tiltOf(index)} seed={index} />
+            <span className="rounded-full border-2 border-navy px-2 font-grade text-xs font-extrabold leading-4 tabular-nums" style={{ background: grade.color, color: grade.letter }}>
+              +{slot.points}
+            </span>
+          </span>
+        </button>
+        {extras}
+      </li>
+    );
+  }
   return (
     <li className="paper result-card overflow-hidden !border-l-4" style={{ borderLeftColor: tier?.color ?? missColor ?? "#6b7486" }}>
       <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="flex w-full items-start gap-3 px-3 py-3 text-left">
@@ -77,18 +125,12 @@ export function ResultCard({
             {!missed ? <TierMark tier={slot.tier} size={44} /> : typed && !missColor ? <MissMark /> : <TierMark tier={null} size={44} />}
           </span>
           <span className="text-xs font-bold uppercase leading-tight tracking-wide">{tier ? (theme.badge === "grade" ? `${theme.noun} ${tier.label}` : tier.label) : missColor ? `${theme.noun} ${theme.missed.label}` : typed ? "No match" : "Out of air"}</span>
-          <span className="rounded-full border-2 border-navy px-2.5 text-sm font-bold tabular-nums text-navy" style={{ background: tier?.color ?? missColor ?? "#d5dbe4" }}>
+          <span className="rounded-full border-2 border-navy px-2.5 text-sm font-bold tabular-nums text-navy" style={{ background: tier?.color ?? missColor ?? "#d5dbe4", color: (tier ?? (missColor ? theme.missed : null))?.letter }}>
             +{slot.points}
           </span>
         </span>
       </button>
-      {open && <p className="border-t-2 border-navy/15 px-3 py-2 text-sm font-semibold">{line}</p>}
-      {missed && report && (
-        <div className="px-3 pb-3">
-          <ReportMissed {...report} link promptId={detail?.promptId} promptText={slot.prompt} />
-        </div>
-      )}
-      {children}
+      {extras}
     </li>
   );
 }

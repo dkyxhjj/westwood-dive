@@ -119,12 +119,12 @@ describe.each([
     for (let n = 0; n < 9; n++) await getStore().saveRun(run(n));
     await getStore().saveRun(run(20, { counted: false }));
     await getStore().saveRun(run(21, { finishedAt: undefined }));
-    expect(await runRank("r8")).toEqual({ betterThan: null });
+    expect(await runRank("r8")).toEqual({ betterThan: null, average: null });
     await getStore().saveRun(run(9));
-    expect(await runRank("r9")).toEqual({ betterThan: 100 });
-    expect(await runRank("r5")).toEqual({ betterThan: 55 });
-    expect(await runRank("r0")).toEqual({ betterThan: 0 });
-    expect(await runRank("r20")).toEqual({ betterThan: null });
+    expect(await runRank("r9")).toEqual({ betterThan: 100, average: 45 });
+    expect(await runRank("r5")).toEqual({ betterThan: 55, average: 45 });
+    expect(await runRank("r0")).toEqual({ betterThan: 0, average: 45 });
+    expect(await runRank("r20")).toEqual({ betterThan: null, average: null });
   });
 });
 

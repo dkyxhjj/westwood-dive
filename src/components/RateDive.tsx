@@ -1,9 +1,16 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useTierTheme } from "./theme/TierThemeProvider";
+import "./theme/reportCard.css";
+import { isReportCard } from "@/lib/tierThemes";
 
-/** "Rate today's dive": one tap saves. Nothing else on the page waits for it. */
+/**
+ * "Rate today's dive": one tap saves. Nothing else on the page waits for it. Report Card draws it
+ * in cream and folds it to one line once a comment is sent.
+ */
 export function RateDive({ runId, token }: { runId: string; token: string }) {
+  const rc = isReportCard(useTierTheme());
   const [rating, setRating] = useState<number | null>(null);
   const [closed, setClosed] = useState(false);
   const [comment, setComment] = useState("");
@@ -37,9 +44,15 @@ export function RateDive({ runId, token }: { runId: string; token: string }) {
   }
 
   if (closed) return null;
+  if (rc && sent)
+    return (
+      <p className="text-center font-semibold" role="status">
+        Thanks for the feedback!
+      </p>
+    );
   return (
-    <section className="paper result-card flex flex-col gap-3 p-4 text-center">
-      <h2 className="font-semibold">Rate today&apos;s dive</h2>
+    <section className={`paper flex flex-col gap-3 p-4 text-center ${rc ? "rc-panel w-full" : "result-card"}`}>
+      <h2 className={rc ? "font-grade text-lg font-extrabold" : "font-semibold"}>Rate today&apos;s dive</h2>
       <div className="grid grid-cols-5 gap-1 sm:grid-cols-10" role="group" aria-label="Rating, 1 to 10">
         {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => (
           <button
@@ -50,7 +63,7 @@ export function RateDive({ runId, token }: { runId: string; token: string }) {
               setRating(n);
               if (!(await save({ rating: n }))) setRating(before);
             }}
-            className={`h-10 rounded-md border-2 border-navy text-sm font-semibold tabular-nums ${rating === n ? "bg-gold" : "bg-white/70"}`}
+            className={rc ? "rc-key text-sm tabular-nums" : `h-10 rounded-md border-2 border-navy text-sm font-semibold tabular-nums ${rating === n ? "bg-gold" : "bg-white/70"}`}
           >
             {n}
           </button>
@@ -77,9 +90,9 @@ export function RateDive({ runId, token }: { runId: string; token: string }) {
                 setComment(e.target.value);
                 setSent(false);
               }}
-              className="field min-w-0 flex-1 px-3 py-1.5 text-sm"
+              className={`min-w-0 flex-1 px-3 py-1.5 text-sm ${rc ? "rc-field" : "field"}`}
             />
-            <button className="chunk bg-cream px-4 py-1.5 text-sm font-semibold text-fg" disabled={!comment.trim() || sent}>
+            <button className={rc ? "rc-button px-4 py-1.5 text-sm" : "chunk bg-cream px-4 py-1.5 text-sm font-semibold text-fg"} disabled={!comment.trim() || sent}>
               {sent ? "Sent" : "Send"}
             </button>
           </div>

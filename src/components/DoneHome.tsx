@@ -1,16 +1,18 @@
 "use client";
 
 import Link from "next/link";
-import { nextDiveTime } from "@/lib/time";
+import { nextDiveIn } from "@/lib/time";
 import { DiveTab, Icon, Wave, WAVE_PATH } from "./pool";
 import { useEffect, useState } from "react";
 import type { FinishSummary, Streak } from "@/store/game";
 import { FullDiveBadge } from "./FullDiveBadge";
 import { RankLine, useRank } from "./RankLine";
-import { shareOf } from "./ResultsSummary";
+import { RateDive } from "./RateDive";
+import { shareOf, useDetails, YourAnswers } from "./ResultsSummary";
 import { tierLine } from "./ScoreSquares";
 import { RESULTS } from "./theme/parts";
 import { useTierTheme } from "./theme/TierThemeProvider";
+import { isReportCard } from "@/lib/tierThemes";
 
 export interface PublicStats {
   total: number | null;
@@ -40,6 +42,17 @@ const goggles = (
   </Icon>
 );
 const wave = <Icon>{WAVE_PATH}</Icon>;
+
+/** "Next dive in 3h 12m", kept current to the minute. */
+function Countdown({ at }: { at: number }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    // often enough that the minute shown is never more than a few seconds stale
+    const timer = setInterval(() => setNow(Date.now()), 10_000);
+    return () => clearInterval(timer);
+  }, []);
+  return <>{nextDiveIn(at, now)}</>;
+}
 
 function Tile({ icon, label, value, under, className = "" }: { icon: React.ReactNode; label: string; value: string; under?: string; className?: string }) {
   return (
@@ -96,35 +109,67 @@ export function DoneView({
   onShare: () => void;
   onPractice: () => void;
 }) {
-  const { Head, Tally } = RESULTS[useTierTheme().results];
-  return (
-    <div className="pool -mt-4 -mb-6 flex flex-col items-center gap-3 text-center">
-      <div className="relative mt-3 w-full">
-        <DiveTab dive={played.puzzleNumber} />
-        <section className="paper pool-card relative w-full overflow-hidden px-3 pb-8 pt-5">
-          <Wave />
-          <div className="relative flex flex-col items-center gap-2">
-            <Head slots={played.slots} total={played.totalScore} max={played.maxScore} />
-            <Tally slots={played.slots} />
-            <FullDiveBadge slots={played.slots} />
-            <RankLine betterThan={betterThan} />
-            {mine?.average != null && <AverageBar score={played.totalScore} average={mine.average} max={played.maxScore} />}
-          </div>
-        </section>
-      </div>
-
+  const theme = useTierTheme();
+  const results = RESULTS[theme.results];
+  const { Head, Tally, Corner } = results;
+  const rc = isReportCard(theme);
+  // only a report card lists the answers here
+  const details = useDetails(played.runId, rc ? played.token : undefined);
+  const stats = (
+    <>
       <div className="flex w-full items-stretch gap-2">
         <Tile className="streak-tile" icon={flame} label="Streak" value={format(streak?.current ?? 0)} under={`best ${streak?.best ?? 0}`} />
         <Tile icon={goggles} label="Your dives" value={mine ? format(mine.dives) : "…"} />
-        {runs?.total != null && <Tile icon={wave} label="Dives played" value={format(runs.total)} under={`+${format(runs.dive ?? 0)} this dive`} />}
+        {runs?.total != null && <Tile icon={wave} label="Dives played" value={format(runs.total)} under={`${format(runs.dive ?? 0)} on this dive`} />}
       </div>
-
-      <p className="text-sm text-muted">{nextAt ? `Next dive: ${nextDiveTime(nextAt)}` : "Next dive coming soon"}</p>
-
+      <p className="text-sm text-muted" aria-live="off">
+        {nextAt ? <Countdown at={nextAt} /> : "Next dive coming soon"}
+      </p>
+    </>
+  );
+  const share = (
+    <>
       <button onClick={onShare} className="chunk w-full bg-gold px-6 py-3 text-lg font-medium text-navy">
         {copy === "copied" ? "Copied" : "Share result"}
       </button>
       {copy === "failed" && <p className="text-sm">Couldn&apos;t copy. Open See answers and copy the text there.</p>}
+    </>
+  );
+  return (
+    <div className={`pool -mt-4 -mb-6 flex flex-col items-center gap-3 text-center ${rc ? "rc-page" : ""}`}>
+      <div className={`relative w-full ${Corner ? "mt-8" : "mt-3"}`}>
+        <DiveTab dive={played.puzzleNumber} />
+        {Corner && <Corner total={played.totalScore} max={played.maxScore} />}
+        <section className={`paper pool-card relative w-full overflow-hidden ${results.bare ? results.card : "px-3 pb-8 pt-5"}`}>
+          {results.wave && <Wave />}
+          <div className="relative flex flex-col items-center gap-2">
+            <Head slots={played.slots} total={played.totalScore} max={played.maxScore} average={mine?.average ?? null} />
+            <Tally slots={played.slots} />
+            {!results.bare && (
+              <>
+                <FullDiveBadge slots={played.slots} />
+                <RankLine betterThan={betterThan} />
+                {mine?.average != null && <AverageBar score={played.totalScore} average={mine.average} max={played.maxScore} />}
+              </>
+            )}
+          </div>
+        </section>
+      </div>
+
+      {rc ? (
+        // report card, sharing, the stats, the answers, then the rating
+        <>
+          {share}
+          {stats}
+          <YourAnswers summary={played} details={details} />
+          {played.token && <RateDive key={`rate-${played.runId}`} runId={played.runId} token={played.token} />}
+        </>
+      ) : (
+        <>
+          {stats}
+          {share}
+        </>
+      )}
       <Link href={`/results/${played.puzzleNumber}`} className="chunk w-full bg-cream px-6 py-2.5 font-semibold text-navy">
         See answers
       </Link>
@@ -149,19 +194,32 @@ export function DoneHome({ played, streak, nextAt, onPractice }: { played: Finis
   const [copy, setCopy] = useState<"idle" | "copied" | "failed">("idle");
 
   const theme = useTierTheme();
-  const betterThan = useRank(played.runId, played.token);
+  const { betterThan } = useRank(played.runId, played.token);
 
   useEffect(() => {
     void getJson<MyStats>("/api/stats/me").then(setMine);
     void getJson<PublicStats>("/api/stats/public").then(setRuns);
   }, []);
 
+  /** The phone's share sheet where there is one, else the clipboard, as ShareButton does. */
   async function share() {
+    const text = shareOf(theme, played);
     try {
-      await navigator.clipboard.writeText(shareOf(theme, played));
+      if (navigator.share) {
+        await navigator.share({ text });
+        return;
+      }
+      await navigator.clipboard.writeText(text);
       setCopy("copied");
-    } catch {
-      setCopy("failed");
+    } catch (e) {
+      // closing the share sheet is a cancel, not a failure
+      if ((e as Error).name === "AbortError") return;
+      try {
+        await navigator.clipboard.writeText(text);
+        setCopy("copied");
+      } catch {
+        setCopy("failed");
+      }
     }
   }
 

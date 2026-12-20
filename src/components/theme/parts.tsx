@@ -3,10 +3,13 @@
 /** The components a preset picks by name (see tierThemes.ts). */
 import type { CSSProperties } from "react";
 import { GradeBadge } from "./GradeBadge";
+import { Mascot } from "./Mascot";
+import "./reportCard.css";
 import { useTierTheme } from "./TierThemeProvider";
 import { SquareRow, TierPills } from "../ScoreSquares";
 import { SCENES, TierDot } from "../tiers/DepthScene";
 import { TimedOutGraphic, TimedOutMark } from "../tiers/TimedOutGraphic";
+import { mascotMood, overallTier, tiltOf } from "@/lib/reportCard";
 import { styleOf, type TierTheme } from "@/lib/tierThemes";
 import type { TierName } from "@/lib/types";
 import type { FinishSummary } from "@/store/game";
@@ -102,9 +105,16 @@ export const BADGES: Record<TierTheme["badge"], Badge> = { gem, grade };
 
 interface Results {
   /** The top of the finished screen: the score, prompt by prompt. */
-  Head: (p: { slots: FinishSummary["slots"]; total: number; max: number }) => React.ReactNode;
+  Head: (p: { slots: FinishSummary["slots"]; total: number; max: number; average: number | null }) => React.ReactNode;
   /** How many of each tier, further down. */
   Tally: (p: { slots: FinishSummary["slots"] }) => React.ReactNode;
+  /** Something sitting on the card's top edge, opposite the dive tab. */
+  Corner?: (p: { total: number; max: number }) => React.ReactNode;
+  /** The card's own classes (padding included), and whether the wave runs along its foot. */
+  card: string;
+  wave: boolean;
+  /** Nothing under the score: no full-dive pill, rank line or average bar. */
+  bare: boolean;
 }
 
 const Score = ({ total, max }: { total: number; max: number }) => (
@@ -121,31 +131,63 @@ const squares: Results = {
     </>
   ),
   Tally: TierPills,
+  card: "px-3 pb-9 pt-5",
+  wave: true,
+  bare: false,
 };
 
+const vars = (v: Record<string, string | number>) => v as CSSProperties;
+
+/** The mascot on the card's top edge, in the overall grade's mood. */
+function CardMascot({ total, max }: { total: number; max: number }) {
+  const mood = mascotMood(overallTier(total, max));
+  return (
+    <div className="absolute -top-8 right-4 z-10" data-mood={mood}>
+      <Mascot key={mood} mood={mood} size={64} />
+    </div>
+  );
+}
+
 const reportCard: Results = {
-  Head: function ReportCard({ slots, total, max }) {
+  Head: function ReportCard({ slots, total, max, average }) {
     const theme = useTierTheme();
+    const overall = styleOf(theme, overallTier(total, max));
     return (
       <div className="w-full text-left">
-        <h2 className="border-b-2 border-navy pb-1 text-center text-2xl font-medium">Report card</h2>
-        <ol>
+        {/* room on the right for the mascot */}
+        <div className="flex items-center gap-2 pr-20">
+          <h2 className="font-grade text-[2rem] font-extrabold leading-none tracking-tight">Report card</h2>
+          <span className="rc-stamp" style={vars({ "--i": slots.length })}>
+            <GradeBadge style={overall} size={48} tilt={4} seed={slots.length + 2} name={`Overall grade ${overall.label}`} />
+          </span>
+        </div>
+        <ol className="mt-4">
           {slots.map((s, i) => (
-            <li key={i} className="flex items-center gap-2 border-b border-navy/20 py-1">
-              <span className="w-4 shrink-0 text-xs font-bold text-muted">{i + 1}</span>
-              <span className="min-w-0 flex-1 break-words text-sm leading-snug">{s.prompt}</span>
-              <GradeBadge style={styleOf(theme, s.tier)} size={34} />
+            <li key={i} className="rc-row flex min-h-10 items-center gap-2 py-1">
+              <span className="rc-num font-grade">{i + 1}</span>
+              <span className="min-w-0 flex-1 break-words text-sm leading-5">{s.prompt}</span>
+              <span className="rc-stamp" style={vars({ "--i": i })}>
+                <GradeBadge style={styleOf(theme, s.tier)} size={32} tilt={tiltOf(i)} seed={i} />
+              </span>
             </li>
           ))}
         </ol>
-        <div className="flex items-center justify-between border-t-2 border-navy pt-1">
-          <span className="font-display text-lg font-medium">Total score</span>
-          <Score total={total} max={max} />
+        <div className="mt-2 border-t-[3px] border-navy pt-2">
+          <p className="font-grade leading-none tabular-nums">
+            <span className="sr-only">Total score: </span>
+            <span className="text-[3.5rem] font-extrabold tracking-tight">{total}</span>
+            <span className="ml-1 text-lg font-bold text-muted">/{max}</span>
+          </p>
+          {average !== null && <p className="mt-1 text-sm">Avg tonight: {average}</p>}
         </div>
       </div>
     );
   },
   Tally: () => null,
+  Corner: CardMascot,
+  card: "rc-card px-4 pb-4 pt-6",
+  wave: false,
+  bare: true,
 };
 
 export const RESULTS: Record<TierTheme["results"], Results> = { squares, reportCard };

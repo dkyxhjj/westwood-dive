@@ -12,7 +12,7 @@ import { ReportMissed } from "./ReportMissed";
 import { ResultCard, type SlotDetail } from "./ResultCard";
 import { RESULTS } from "./theme/parts";
 import { useTierTheme } from "./theme/TierThemeProvider";
-import { shareFor } from "@/lib/tierThemes";
+import { isReportCard, shareFor } from "@/lib/tierThemes";
 import { ShareButton } from "./ShareButton";
 
 /**
@@ -23,7 +23,7 @@ export const shareOf = (theme: Parameters<typeof shareFor>[0], s: FinishSummary)
   shareFor(theme, { puzzle: s.puzzleNumber, total: s.totalScore, max: s.maxScore, tiers: s.slots.map((x) => x.tier), url: s.share.split("\n").at(-1) ?? "" });
 
 /** Typed misses and, once the reveal is open, pick shares. The page works without them. */
-function useDetails(runId: string, token?: string): SlotDetail[] {
+export function useDetails(runId: string, token?: string): SlotDetail[] {
   const [details, setDetails] = useState<{ runId: string; slots: SlotDetail[] } | null>(null);
   useEffect(() => {
     if (!token) return;
@@ -35,10 +35,29 @@ function useDetails(runId: string, token?: string): SlotDetail[] {
   return details?.runId === runId ? details.slots : [];
 }
 
+/** Each prompt's card, with the run's answer and its list. */
+export function YourAnswers({ summary, details }: { summary: FinishSummary; details: SlotDetail[] }) {
+  const rc = isReportCard(useTierTheme());
+  const report = { runId: summary.runId, date: summary.date, token: summary.token };
+  return (
+    <section className="flex w-full flex-col gap-3 text-left">
+      <h2 className={rc ? "font-grade text-2xl font-extrabold tracking-tight text-[#fff8e7]" : "text-2xl font-medium text-heading"}>Your answers</h2>
+      <ol className={`flex flex-col ${rc ? "gap-4" : "gap-3"}`}>
+        {summary.slots.map((s, i) => (
+          <ResultCard key={i} index={i} slot={s} detail={details[i]} report={report}>
+            <AllAnswers dive={summary.puzzleNumber} index={i} version={summary.version ?? 1} />
+          </ResultCard>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
 export function ResultsSummary({ summary, onReplay, revealOpen }: { summary: FinishSummary; onReplay?: () => void; revealOpen?: boolean }) {
   const theme = useTierTheme();
-  const { Head, Tally } = RESULTS[theme.results];
-  const betterThan = useRank(summary.runId, summary.token);
+  const results = RESULTS[theme.results];
+  const { Head, Tally, Corner } = results;
+  const rank = useRank(summary.runId, summary.token);
   const details = useDetails(summary.runId, summary.token);
   const rarest = summary.slots
     .flatMap((s) => s.rarestFound.map((r) => ({ ...r, prompt: s.prompt })))
@@ -47,21 +66,26 @@ export function ResultsSummary({ summary, onReplay, revealOpen }: { summary: Fin
   const report = { runId: summary.runId, date: summary.date, token: summary.token };
   return (
     <div className="pool -mt-4 flex flex-col gap-6">
-      <div className="relative mt-3 text-center">
+      <div className={`relative text-center ${Corner ? "mt-8" : "mt-3"}`}>
         <DiveTab dive={summary.puzzleNumber} />
-        <section className="paper pool-card relative overflow-hidden px-3 pb-9 pt-5">
-          <Wave />
+        {Corner && <Corner total={summary.totalScore} max={summary.maxScore} />}
+        <section className={`paper pool-card relative overflow-hidden ${results.card}`}>
+          {results.wave && <Wave />}
           <div className="relative flex flex-col items-center gap-3">
-            <Head slots={summary.slots} total={summary.totalScore} max={summary.maxScore} />
-            <div className="flex flex-wrap items-center justify-center gap-2 empty:hidden">
-              <FullDiveBadge slots={summary.slots} />
-              {betterThan !== null && (
-                <p className="flex items-center gap-1.5 rounded-full border-2 border-navy bg-white/70 px-3 py-0.5 text-sm font-semibold">
-                  <Icon size={16}>
-                    <path d="M4 20V12M12 20V4M20 20v-5" />
-                  </Icon>
-                  Better than {betterThan}% of players
-                </p>
+            <Head slots={summary.slots} total={summary.totalScore} max={summary.maxScore} average={rank.average} />
+            <div className="flex w-full flex-wrap items-center justify-center gap-2 empty:hidden">
+              {!results.bare && (
+                <>
+                  <FullDiveBadge slots={summary.slots} />
+                  {rank.betterThan !== null && (
+                    <p className="flex items-center gap-1.5 rounded-full border-2 border-navy bg-white/70 px-3 py-0.5 text-sm font-semibold">
+                      <Icon size={16}>
+                        <path d="M4 20V12M12 20V4M20 20v-5" />
+                      </Icon>
+                      Better than {rank.betterThan}% of players
+                    </p>
+                  )}
+                </>
               )}
             </div>
             <Tally slots={summary.slots} />
@@ -83,16 +107,7 @@ export function ResultsSummary({ summary, onReplay, revealOpen }: { summary: Fin
         )}
       </div>
 
-      <section className="flex flex-col gap-3">
-        <h2 className="text-2xl font-medium text-heading">Your answers</h2>
-        <ol className="flex flex-col gap-3">
-          {summary.slots.map((s, i) => (
-            <ResultCard key={i} index={i} slot={s} detail={details[i]} report={report}>
-              <AllAnswers dive={summary.puzzleNumber} index={i} version={summary.version ?? 1} />
-            </ResultCard>
-          ))}
-        </ol>
-      </section>
+      <YourAnswers summary={summary} details={details} />
 
       {rarest.length > 0 && (
         <section className="paper p-5">
