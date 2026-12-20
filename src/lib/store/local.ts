@@ -23,12 +23,13 @@ interface Data {
   ratings: Record<string, Rating>;
   scheduled: ScheduledDive | null;
   adminEpoch: number;
+  settings: Record<string, string>;
 }
 
 function empty(): Data {
   const prompts: Record<string, Prompt> = {};
   for (const p of SEED_PROMPTS) prompts[p.id] = stampRankTiers(structuredClone(p));
-  return { prompts, dailies: {}, runs: {}, played: {}, counts: {}, submissions: [], finals: {}, unmatched: {}, reports: {}, tallied: {}, totals: {}, marks: {}, ratings: {}, scheduled: null, adminEpoch: 0 };
+  return { prompts, dailies: {}, runs: {}, played: {}, counts: {}, submissions: [], finals: {}, unmatched: {}, reports: {}, tallied: {}, totals: {}, marks: {}, ratings: {}, scheduled: null, adminEpoch: 0, settings: {} };
 }
 
 /** Brings a prompt saved by an earlier version up to date. Hand-set tiers are kept. */
@@ -337,6 +338,14 @@ export class LocalStore implements Store {
   }
   async listRatings(puzzleNumber: number) {
     return Object.values(this.data.ratings).filter((r) => r.puzzleNumber === puzzleNumber);
+  }
+
+  async getSetting(key: string) {
+    return Object.hasOwn(this.data.settings, key) ? this.data.settings[key] : undefined;
+  }
+  async setSetting(key: string, value: string) {
+    this.data.settings[key] = value;
+    this.persist();
   }
 
   async getAdminEpoch() {

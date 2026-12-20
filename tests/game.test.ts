@@ -58,8 +58,8 @@ describe("dive flow", () => {
     expect(state.nextIndex).toBe(-1);
     const fin = await finishRun(start.runId, now);
     expect(fin.slots[6].tier).toBeNull();
-    expect(fin.share).toMatch(/^Bruin Dive #1 · \d+\/700( · 🏅 Full dive)?\n/);
-    expect([...fin.share.split("\n")[1]].length).toBe(7);
+    expect(fin.share).toMatch(/^📝 Bruin Dive #1 · Report card\n(.*\n){7}Total: \d+\/700( · 🏅 Full dive)?\n/);
+    expect(fin.share.split("\n").filter((l) => /^[1-7]\. /.test(l))).toHaveLength(7);
 
     // a second run on the same dive does not count
     const again = await startRun({ playerId: "p1", ip: "1.1.1.1", now: now + 1000 });

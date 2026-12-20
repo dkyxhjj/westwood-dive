@@ -14,6 +14,7 @@ import { Wave } from "./pool";
 import { ResultsSummary } from "./ResultsSummary";
 import { RevealPanel } from "./RevealPanel";
 import { TitleScreen } from "./TitleScreen";
+import { useTierTheme } from "./theme/TierThemeProvider";
 import { announce } from "./tiers/announce";
 import { NotAccepted } from "./tiers/NotAccepted";
 import { TierGraphic } from "./tiers/TierGraphic";
@@ -119,6 +120,7 @@ function DoneScreen(props: React.ComponentProps<typeof DoneHome>) {
 
 export function GameShell() {
   const g = useGame();
+  const theme = useTierTheme();
   const [today, setToday] = useState<Today | null>(null);
   const [streak, setStreak] = useState<Streak | null>(null);
   const [runs, setRuns] = useState<PublicStats | null>(null);
@@ -316,7 +318,7 @@ export function GameShell() {
           )}
         </div>
         <p className="sr-only" role="status">
-          {g.phase === "feedback" && fb ? announce(fb) : ""}
+          {g.phase === "feedback" && fb ? announce(fb, theme) : ""}
         </p>
 
         {g.phase === "feedback" && (

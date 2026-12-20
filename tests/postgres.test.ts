@@ -39,6 +39,14 @@ describe.each([
   ["memory", () => new LocalStore(null)],
   ["postgres", () => new PgStore(query)],
 ])("%s store", (_name, make) => {
+  it("saves a setting, and replaces it", async () => {
+    const store = make();
+    expect(await store.getSetting("tierTheme")).toBeUndefined();
+    await store.setSetting("tierTheme", "classic");
+    await store.setSetting("tierTheme", "report-card");
+    expect(await store.getSetting("tierTheme")).toBe("report-card");
+  });
+
   it("saves a run only while it is as it was read", async () => {
     const store = make();
     const open: Run = { ...run("cas"), slots: [{ promptId: "x", status: "open" }] };

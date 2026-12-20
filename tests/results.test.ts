@@ -2,6 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ResultsSummary } from "@/components/ResultsSummary";
+import { TierThemeProvider } from "@/components/theme/TierThemeProvider";
 import { finishRun, getRunPrompt, runDetails, startRun, submitAnswer } from "@/lib/game";
 import { publishNewDive } from "@/lib/schedule";
 import { getStore, resetStore } from "@/lib/store";
@@ -57,7 +58,7 @@ describe("results details", () => {
 describe("results page", () => {
   it("shows each prompt in full with its answer, miss or timeout", async () => {
     const { summary, first } = await play();
-    const html = renderToStaticMarkup(createElement(ResultsSummary, { summary })).replace(/<!-- -->/g, "").replace(/&#x27;/g, "'");
+    const html = renderToStaticMarkup(createElement(TierThemeProvider, { id: "classic", children: createElement(ResultsSummary, { summary }) })).replace(/<!-- -->/g, "").replace(/&#x27;/g, "'");
     for (const text of ["Your answers", "Dive #1", first, "Zorbleville", "line-through", "No match", "Out of air", "No answer", "+0", "Report a missed answer", "6 missed"]) expect(html).toContain(text);
     for (const s of summary.slots) expect(html).toContain(s.prompt.replace(/&/g, "&amp;"));
     expect(html).not.toContain("truncate");

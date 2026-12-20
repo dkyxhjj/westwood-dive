@@ -10,8 +10,17 @@ import { RateDive } from "./RateDive";
 import { useRank } from "./RankLine";
 import { ReportMissed } from "./ReportMissed";
 import { ResultCard, type SlotDetail } from "./ResultCard";
-import { SquareRow, TierPills } from "./ScoreSquares";
+import { RESULTS } from "./theme/parts";
+import { useTierTheme } from "./theme/TierThemeProvider";
+import { shareFor } from "@/lib/tierThemes";
 import { ShareButton } from "./ShareButton";
+
+/**
+ * The share text, made now rather than taken from the saved result, so it follows the preset.
+ * The address is the saved text's last line.
+ */
+export const shareOf = (theme: Parameters<typeof shareFor>[0], s: FinishSummary) =>
+  shareFor(theme, { puzzle: s.puzzleNumber, total: s.totalScore, max: s.maxScore, tiers: s.slots.map((x) => x.tier), url: s.share.split("\n").at(-1) ?? "" });
 
 /** Typed misses and, once the reveal is open, pick shares. The page works without them. */
 function useDetails(runId: string, token?: string): SlotDetail[] {
@@ -27,6 +36,8 @@ function useDetails(runId: string, token?: string): SlotDetail[] {
 }
 
 export function ResultsSummary({ summary, onReplay, revealOpen }: { summary: FinishSummary; onReplay?: () => void; revealOpen?: boolean }) {
+  const theme = useTierTheme();
+  const { Head, Tally } = RESULTS[theme.results];
   const betterThan = useRank(summary.runId, summary.token);
   const details = useDetails(summary.runId, summary.token);
   const rarest = summary.slots
@@ -41,10 +52,7 @@ export function ResultsSummary({ summary, onReplay, revealOpen }: { summary: Fin
         <section className="paper pool-card relative overflow-hidden px-3 pb-9 pt-5">
           <Wave />
           <div className="relative flex flex-col items-center gap-3">
-            <p className="font-display font-medium tabular-nums">
-              <span className="text-[3.5rem] leading-none">{summary.totalScore}</span> <span className="text-xl text-muted">/ {summary.maxScore}</span>
-            </p>
-            <SquareRow slots={summary.slots} />
+            <Head slots={summary.slots} total={summary.totalScore} max={summary.maxScore} />
             <div className="flex flex-wrap items-center justify-center gap-2 empty:hidden">
               <FullDiveBadge slots={summary.slots} />
               {betterThan !== null && (
@@ -56,7 +64,7 @@ export function ResultsSummary({ summary, onReplay, revealOpen }: { summary: Fin
                 </p>
               )}
             </div>
-            <TierPills slots={summary.slots} />
+            <Tally slots={summary.slots} />
             {!summary.counted && <p className="text-sm text-muted">Practice run: it didn&apos;t change this dive&apos;s counts.</p>}
           </div>
         </section>
@@ -66,7 +74,7 @@ export function ResultsSummary({ summary, onReplay, revealOpen }: { summary: Fin
 
       <div className="flex flex-col items-center gap-2">
         <div className="w-full">
-          <ShareButton text={summary.share} />
+          <ShareButton text={shareOf(theme, summary)} />
         </div>
         {revealOpen && (
           <a href="#reveal" className="text-sm text-link underline underline-offset-4">

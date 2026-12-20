@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GET as myStats } from "@/app/api/stats/me/route";
 import { GET as publicStats } from "@/app/api/stats/public/route";
 import { DoneView, tierLine, type MyStats, type PublicStats } from "@/components/DoneHome";
+import { TierThemeProvider } from "@/components/theme/TierThemeProvider";
 import { publishNewDive } from "@/lib/schedule";
 import { firstSeven } from "./helpers";
 import { getStore, resetStore } from "@/lib/store";
@@ -39,7 +40,7 @@ const played: FinishSummary = {
   slots: tiers.map((tier) => ({ prompt: "p", category: "c", answer: null, tier, points: 0, rarestFound: [] })),
 };
 const render = (mine: MyStats | null, runs: PublicStats | null) =>
-  renderToStaticMarkup(createElement(DoneView, { played, streak: { last: 4, current: 1, best: 3 }, mine, runs, copy: "idle", onShare: () => {}, onPractice: () => {} }))
+  renderToStaticMarkup(createElement(TierThemeProvider, { id: "classic", children: createElement(DoneView, { played, streak: { last: 4, current: 1, best: 3 }, mine, runs, copy: "idle", onShare: () => {}, onPractice: () => {} }) }))
     .replace(/<!-- -->/g, "")
     .replace(/&#x27;/g, "'");
 const me = async (): Promise<MyStats> => (await myStats()).json();

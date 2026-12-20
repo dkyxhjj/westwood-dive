@@ -3,6 +3,8 @@ import { Fredoka, Nunito } from "next/font/google";
 import Link from "next/link";
 import "./globals.css";
 import { BetaPill } from "@/components/BetaPill";
+import { TierThemeProvider } from "@/components/theme/TierThemeProvider";
+import { activeTheme } from "@/lib/activeTheme";
 import { GAME_NAME } from "@/lib/share";
 
 const fredoka = Fredoka({ subsets: ["latin"], variable: "--font-fredoka" });
@@ -22,7 +24,9 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#2774ae" };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  // every page is rendered per request, so a new preset shows without a redeploy
+  const theme = await activeTheme();
   return (
     <html lang="en" className={`${fredoka.variable} ${nunito.variable}`}>
       <body className="min-h-dvh">
@@ -43,7 +47,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               ?
             </Link>
           </header>
-          <main className="flex-1 pb-10 pt-5">{children}</main>
+          <main className="flex-1 pb-10 pt-5">
+            <TierThemeProvider id={theme.id}>{children}</TierThemeProvider>
+          </main>
           <footer className="sheet mb-4 px-5 py-4 text-center text-sm text-muted">
             A fan-made game. Not affiliated with, sponsored or endorsed by UCLA or the Regents of the University of California.
             <p className="mt-2">

@@ -30,6 +30,7 @@ export const SCHEMA = [
   `create table if not exists wd_ratings (id text primary key, dive int not null, data jsonb not null)`,
   `create table if not exists wd_ratehits (key text primary key, hits bigint[] not null, allowed boolean not null)`,
   `create table if not exists wd_meta (key text primary key, value bigint not null)`,
+  `create table if not exists wd_settings (key text primary key, value text not null)`,
   `create table if not exists wd_tallied (run_id text primary key)`,
   `create table if not exists wd_run_totals (key text primary key, count bigint not null)`,
   `create table if not exists wd_review_marks (id text primary key, data jsonb not null)`,
@@ -425,6 +426,14 @@ export class PgStore implements Store {
   }
   async listRatings(puzzleNumber: number) {
     return this.records<Rating>(`select data from wd_ratings where dive = $1`, [puzzleNumber]);
+  }
+
+  async getSetting(key: string) {
+    const [row] = await this.run(`select value from wd_settings where key = $1`, [key]);
+    return row?.value as string | undefined;
+  }
+  async setSetting(key: string, value: string) {
+    await this.run(`insert into wd_settings (key, value) values ($1, $2) on conflict (key) do update set value = excluded.value`, [key, value]);
   }
 
   async getAdminEpoch() {
