@@ -69,4 +69,4 @@ There is no lint script configured.
 - A dive stays live until the next is published by hand. One counted run per player per dive.
 - Points come from the answer's tier, never from how many players gave it.
 - Pool theme colours, border and shadow are variables in `src/app/theme.css`, used by player and admin screens; admin-only rules are in `src/app/admin/admin.css`.
-- Classic's tier colors avoid blue/gold (UCLA brand rule) — see the presets in `tierThemes.ts` and the footer disclaimer in `layout.tsx`. Report Card's A (#2774AE) and A+ (#FFD100) use UCLA blue and gold on purpose, at the owner's request.
+- Classic's tier colors avoid blue/gold (UCLA brand rule) — see the presets in `tierThemes.ts` and the footer disclaimer in `layout.tsx`. Report Card's A (#2774AE) uses UCLA blue on purpose, at the owner's request; A+ is pink (#FF5FAE) so it stands apart from C's yellow.

@@ -73,7 +73,7 @@ export const REPORT_CARD: TierTheme = {
   id: "report-card",
   name: "Report Card",
   tiers: {
-    Legendary: { label: "A+", color: "#ffd100", letter: NAVY, emoji: "🌟", sparkle: true },
+    Legendary: { label: "A+", color: "#ff5fae", letter: NAVY, emoji: "🌟", sparkle: true },
     Epic: { label: "A", color: "#2774ae", letter: WHITE, emoji: "🟦" },
     Rare: { label: "B", color: "#4caf6a", letter: WHITE, emoji: "🟩" },
     Uncommon: { label: "C", color: "#f2c94c", letter: NAVY, emoji: "🟨" },

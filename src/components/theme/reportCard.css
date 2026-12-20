@@ -50,7 +50,7 @@
 
 /* A+: a small dog-ear in its gold in the top-right corner, outlined navy along its edge */
 .rc-ribbon { position: absolute; top: 0; right: 0; width: 3rem; height: 3rem; background: var(--color-navy); clip-path: polygon(0 0, 100% 0, 100% 100%); }
-.rc-ribbon::before { content: ""; position: absolute; inset: 0 0 3px 3px; background: #ffd100; clip-path: polygon(0 0, 100% 0, 100% 100%); }
+.rc-ribbon::before { content: ""; position: absolute; inset: 0 0 3px 3px; background: #ff5fae; clip-path: polygon(0 0, 100% 0, 100% 100%); }
 .rc-ribbon span {
   position: absolute; top: 0.5rem; right: 0.25rem; rotate: 45deg;
   font-family: var(--font-grade); font-size: 0.75rem; font-weight: 800; line-height: 1; color: var(--color-navy);

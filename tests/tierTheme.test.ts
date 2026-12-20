@@ -74,7 +74,7 @@ describe("presets", () => {
       ["C", "#f2c94c", "#0f1f3a"],
       ["B", "#4caf6a", "#ffffff"],
       ["A", "#2774ae", "#ffffff"],
-      ["A+", "#ffd100", "#0f1f3a"],
+      ["A+", "#ff5fae", "#0f1f3a"],
     ]);
     expect(styles.filter((s) => s.sparkle).map((s) => s.label)).toEqual(["A+"]);
   });
