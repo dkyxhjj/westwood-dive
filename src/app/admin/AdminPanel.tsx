@@ -2,7 +2,9 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { AnswerDialog } from "./AnswerDialog";
-import { AnswerRow } from "./AnswerRow";
+import { AnswerList } from "./AnswerList";
+import { SearchBar } from "./SearchBar";
+import { promptMatches } from "@/lib/adminSearch";
 import { MatchTest } from "./MatchTest";
 import { ReviewTab } from "./ReviewTab";
 import { ScheduleTab } from "./ScheduleTab";
@@ -276,6 +278,7 @@ function Prompts({ onMsg }: { onMsg: (m: string) => void }) {
   const [open, setOpen] = useState<string | null>(null);
   const [adding, setAdding] = useState<AdminPrompt | null>(null);
   const [normalMin, setNormalMin] = useState<number>();
+  const [query, setQuery] = useState("");
   const load = useCallback(
     () =>
       call<{ normalMin: number; prompts: AdminPrompt[] }>("/api/admin/prompts").then((d) => {
@@ -296,11 +299,16 @@ function Prompts({ onMsg }: { onMsg: (m: string) => void }) {
     }
   }
   if (!prompts) return null;
+  const shown = new Set(prompts.filter((p) => promptMatches(p, query)).map((p) => p.id));
   return (
     <ul className="flex flex-col gap-2">
+      <li>
+        <SearchBar value={query} onChange={setQuery} label="Search prompts by text or category" shown={shown.size} total={prompts.length} noun="prompts" />
+      </li>
+      {shown.size === 0 && prompts.length > 0 && <li className="text-xs text-muted">No prompts match.</li>}
       <li className="text-xs text-muted">Sorted by how many dives each prompt has been in, fewest first, then A to Z.</li>
       {prompts.map((p) => (
-        <li key={p.id} className={card}>
+        <li key={p.id} className={card} hidden={!shown.has(p.id)}>
           <div className="flex items-start justify-between gap-2">
             <button className="flex-1 text-left" onClick={() => setOpen(open === p.id ? null : p.id)}>
               <p className="font-semibold">{p.text}</p>
@@ -362,11 +370,7 @@ function Prompts({ onMsg }: { onMsg: (m: string) => void }) {
               <button className={`${primary} self-start`} onClick={() => setAdding(p)}>
                 Add answer
               </button>
-              <ul className="flex max-h-96 flex-col gap-4 overflow-y-auto p-1 pr-2">
-                {p.answers.map((a) => (
-                  <AnswerRow key={a.id} promptId={p.id} answer={a} onChanged={load} />
-                ))}
-              </ul>
+              <AnswerList promptId={p.id} answers={p.answers} onChanged={load} />
             </div>
           )}
         </li>

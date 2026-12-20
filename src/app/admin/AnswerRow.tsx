@@ -6,7 +6,7 @@ import { TierSelect } from "./Tier";
 import type { Answer } from "@/lib/types";
 
 /** One answer in the Prompts tab: its tier, aliases, inline editing and deletion. */
-export function AnswerRow({ promptId, answer: a, onChanged }: { promptId: string; answer: Answer; onChanged: () => Promise<unknown> }) {
+export function AnswerRow({ promptId, answer: a, onChanged, hidden }: { promptId: string; answer: Answer; onChanged: () => Promise<unknown>; hidden?: boolean }) {
   const [alias, setAlias] = useState("");
   const [edit, setEdit] = useState<{ name: string; aliases: string; tier: string; keepOld: boolean } | null>(null);
   const [deleting, setDeleting] = useState<{ warning?: string } | null>(null);
@@ -41,7 +41,7 @@ export function AnswerRow({ promptId, answer: a, onChanged }: { promptId: string
 
   if (edit) {
     return (
-      <li className="paper shrink-0 px-3 py-2">
+      <li className="paper shrink-0 px-3 py-2" hidden={hidden}>
         <form
           className="flex flex-col gap-2"
           onSubmit={(e) => {
@@ -74,7 +74,7 @@ export function AnswerRow({ promptId, answer: a, onChanged }: { promptId: string
   }
 
   return (
-    <li className="paper shrink-0 px-3 py-2">
+    <li className="paper shrink-0 px-3 py-2" hidden={hidden}>
       <div className="flex items-center justify-between gap-2">
         <p>
           <span className="font-semibold">{a.canonical}</span>
