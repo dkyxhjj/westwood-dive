@@ -52,7 +52,11 @@ export async function rateLimit(bucket: string, limit: number, windowMs = 60_000
   if (!ok) throw new GameError("rate_limited", 429);
 }
 
+export async function hasAdminSession(): Promise<boolean> {
+  const cookie = (await cookies()).get(ADMIN_COOKIE)?.value;
+  return !!cookie && isAdminSession(cookie, await getStore().getAdminEpoch());
+}
+
 export async function requireAdmin() {
-  const jar = await cookies();
-  if (!isAdminSession(jar.get(ADMIN_COOKIE)?.value)) throw new GameError("unauthorized", 401);
+  if (!(await hasAdminSession())) throw new GameError("unauthorized", 401);
 }

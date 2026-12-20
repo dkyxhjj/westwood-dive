@@ -39,6 +39,55 @@ describe.each([
   ["memory", () => new LocalStore(null)],
   ["postgres", () => new PgStore(query)],
 ])("%s store", (_name, make) => {
+  it("saves a run only while it is as it was read", async () => {
+    const store = make();
+    const open: Run = { ...run("cas"), slots: [{ promptId: "x", status: "open" }] };
+    await store.saveRun(open);
+    const answered: Run = { ...open, slots: [{ promptId: "x", status: "answered" }] };
+    expect(await store.saveRunIf(answered, ["open"])).toBe(true);
+    expect(await store.saveRunIf({ ...open, totalScore: 9 }, ["open"])).toBe(false);
+    expect(await store.getRun("cas")).toMatchObject({ totalScore: 0, slots: [{ status: "answered" }] });
+    await store.saveRun({ ...open, quitAt: T0 });
+    expect(await store.saveRunIf(answered, ["open"])).toBe(false);
+  });
+
+  it("accepts one of several answers sent together, and a miss beside it can't reopen the prompt", async () => {
+    resetStore(make());
+    await publishNewDive(await firstSeven(), 1);
+    const { runId } = await startRun({ playerId: "racer-0000001", ip: "1.1.1.1" });
+    await Promise.all([getRunPrompt(runId, 0), getRunPrompt(runId, 0)]);
+    const promptId = (await getStore().getRun(runId))!.slots[0].promptId;
+    const answers = (await getStore().getPrompt(promptId))!.answers.slice(0, 5);
+    const sent = [...answers.map((a) => a.canonical), "qqzzxx nothing"];
+    const results = await Promise.allSettled(sent.map((text) => submitAnswer(runId, 0, text)));
+    const accepted = results.flatMap((r) => (r.status === "fulfilled" && "valid" in r.value && r.value.valid ? [r.value] : []));
+    expect(accepted).toHaveLength(1);
+    const after = (await getStore().getRun(runId))!;
+    expect(after.slots[0].status).toBe("answered");
+    expect(after.totalScore).toBe(after.slots[0].points);
+    expect((await getStore().getCounts(after.date, promptId)).total).toBe(1);
+    expect((await getStore().runSubmissions([runId])).filter((s) => s.answerId !== null)).toHaveLength(1);
+  });
+
+  it("limits any stretch of a window, not clock minutes, also for requests at once", async () => {
+    const store = make();
+    const hit = () => store.rateLimit("slide", 5, 60_000);
+    vi.setSystemTime(T0 + 59_000);
+    expect((await Promise.all(Array.from({ length: 8 }, hit))).filter(Boolean)).toHaveLength(5);
+    vi.setSystemTime(T0 + 61_000); // a new clock minute
+    expect(await hit()).toBe(false);
+    vi.setSystemTime(T0 + 119_001);
+    expect(await hit()).toBe(true);
+  });
+
+  it("counts admin session epochs up from 0", async () => {
+    const store = make();
+    expect(await store.getAdminEpoch()).toBe(0);
+    await store.bumpAdminEpoch();
+    await store.bumpAdminEpoch();
+    expect(await store.getAdminEpoch()).toBe(2);
+  });
+
   it("keeps every prompt field, including tiers, position and complete set", async () => {
     const store = make();
     const [seed] = await store.listPrompts();

@@ -10,6 +10,14 @@ import { TIERS } from "./scoring";
 import { getStore } from "./store";
 import { activeAnswers, type Answer, type Prompt } from "./types";
 
+export const MAX_NAME_LENGTH = 80;
+
+/** A text field as sent: anything else is refused, not saved as "null" or "[object Object]". */
+export function str(value: unknown): string {
+  if (typeof value !== "string") throw new GameError("bad_body");
+  return value;
+}
+
 export async function getPromptOr404(id: string): Promise<Prompt> {
   const p = await getStore().getPrompt(id);
   if (!p) throw new GameError("prompt_not_found", 404);
@@ -68,11 +76,11 @@ export interface NewAnswerInput {
 async function editWording(p: Prompt, input: NewAnswerInput): Promise<Prompt> {
   const next = { ...p };
   if (input.category !== undefined) {
-    next.category = String(input.category).trim();
+    next.category = str(input.category).trim();
     if (!next.category) throw new GameError("empty_category");
   }
   if (input.text === undefined) return next;
-  next.text = String(input.text).trim();
+  next.text = str(input.text).trim();
   if (next.text === p.text) return next;
   if (!next.text) throw new GameError("empty_prompt_text");
   const store = getStore();
@@ -92,14 +100,17 @@ async function editWording(p: Prompt, input: NewAnswerInput): Promise<Prompt> {
  */
 export async function withNewAnswer(p: Prompt, input: NewAnswerInput): Promise<{ prompt: Prompt; id: string }> {
   const edited = await editWording(p, input);
-  const added = addAnswer(edited, String(input.name ?? ""));
+  const name = input.name === undefined ? "" : str(input.name);
+  // players can't type more, so a longer name could never be matched
+  if (name.trim().length > MAX_NAME_LENGTH) throw new GameError("name_too_long");
+  const added = addAnswer(edited, name);
   let prompt = added.prompt;
   if (input.tier !== undefined && input.tier !== "") {
     const tier = TIERS.find((t) => t.name === input.tier)?.name;
     if (!tier) throw new GameError("bad_tier");
     prompt = { ...prompt, answers: prompt.answers.map((a) => (a.id === added.id ? { ...a, tier } : a)) };
   }
-  for (const alias of Array.isArray(input.aliases) ? input.aliases.map(String) : []) {
+  for (const alias of Array.isArray(input.aliases) ? input.aliases.map(str) : []) {
     if (alias.trim()) prompt = addAlias(prompt, added.id, alias).prompt;
   }
   // the whole list again: nothing may clash that didn't before
@@ -120,11 +131,11 @@ export interface EditAnswerInput extends NewAnswerInput {
 function editAnswer(p: Prompt, answerId: string, input: EditAnswerInput): Prompt {
   const old = activeAnswers(p).find((a) => a.id === answerId);
   if (!old) throw new GameError("answer_not_found", 404);
-  const name = input.name === undefined ? old.canonical : String(input.name).trim();
+  const name = input.name === undefined ? old.canonical : str(input.name).trim();
   if (normalize(name).length < 2) throw new GameError("answer_too_short");
-  if (name !== old.canonical && name.length > 80) throw new GameError("name_too_long");
+  if (name !== old.canonical && name.length > MAX_NAME_LENGTH) throw new GameError("name_too_long");
 
-  const texts = (Array.isArray(input.aliases) ? input.aliases.map(String) : old.aliases.map((x) => x.text)).map((t) => t.trim()).filter(Boolean);
+  const texts = (Array.isArray(input.aliases) ? input.aliases.map(str) : old.aliases.map((x) => x.text)).map((t) => t.trim()).filter(Boolean);
   if (name !== old.canonical && input.keepOld !== false) texts.push(old.canonical);
 
   // only what's new can be refused, so an old clash doesn't block an unrelated edit

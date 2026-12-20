@@ -1,7 +1,7 @@
 import { cookies } from "next/headers";
 import { MIN_ANSWERS_TO_APPROVE, MIN_COMPLETE_SET_ANSWERS, minAnswersFor } from "@/lib/approval";
 import { currentDive, GameError, goLive } from "@/lib/game";
-import { handle, json, rateLimit, requireAdmin } from "@/lib/http";
+import { handle, hasAdminSession, json, rateLimit, requireAdmin } from "@/lib/http";
 import { checkPrompt, parseGuesses } from "@/lib/promptCheck";
 import { parseImport, slug } from "@/lib/importAnswers";
 import { addAlias, deleteAnswer, getPromptOr404, withEditedAnswer, withNewAnswer, type EditAnswerInput, type NewAnswerInput } from "@/lib/content";
@@ -127,10 +127,12 @@ async function POSTx(req: Request, ctx: Ctx) {
     const { password } = await body<{ password?: string }>(req);
     if (!adminConfigured()) throw new GameError("admin_not_configured", 503);
     if (!password || !checkAdminPassword(password)) throw new GameError("wrong_password", 401);
-    (await cookies()).set(ADMIN_COOKIE, makeAdminSession(), { httpOnly: true, sameSite: "strict", secure: process.env.NODE_ENV === "production", path: "/", maxAge: 7 * 86400 });
+    (await cookies()).set(ADMIN_COOKIE, makeAdminSession(await store.getAdminEpoch()), { httpOnly: true, sameSite: "strict", secure: process.env.NODE_ENV === "production", path: "/", maxAge: 7 * 86400 });
     return json({ ok: true });
   }
   if (path[0] === "logout") {
+    // ends every admin session, copies of this cookie included; only a signed-in admin can
+    if (await hasAdminSession()) await store.bumpAdminEpoch();
     (await cookies()).delete(ADMIN_COOKIE);
     return json({ ok: true });
   }
@@ -173,8 +175,8 @@ async function POSTx(req: Request, ctx: Ctx) {
   // POST /api/admin/prompts/{id}/aliases  { answerId, alias }
   if (path[0] === "prompts" && path[2] === "aliases") {
     const p = await getPromptOr404(path[1]);
-    const b = await body<{ answerId?: string; alias?: string }>(req);
-    if (!b.answerId || !b.alias) throw new GameError("bad_body");
+    const b = await body<{ answerId?: unknown; alias?: unknown }>(req);
+    if (typeof b.answerId !== "string" || typeof b.alias !== "string" || !b.answerId || !b.alias) throw new GameError("bad_body");
     const { prompt, already } = addAlias(p, b.answerId, b.alias);
     if (already) throw new GameError(`alias_adds_nothing:${already}`, 409);
     await store.savePrompt(prompt);
@@ -315,7 +317,8 @@ async function PUTx(req: Request, ctx: Ctx) {
   }
   // PUT /api/admin/schedule { promptIds, number, replace? }  publishes dive `number`, or with
   // replace puts a new version up on it, which must be the current one
-  if (path[0] === "schedule") {
+  // that exact path only: publishing can't be undone, so a mistyped one must not do it
+  if (path[0] === "schedule" && path.length === 1) {
     const b = await body<{ promptIds?: unknown; number?: unknown; replace?: unknown }>(req);
     if (typeof b.number !== "number") throw new GameError("bad_body");
     const daily = b.replace === true ? await replaceCurrentDive(b.promptIds, b.number) : await publishNewDive(b.promptIds, b.number);

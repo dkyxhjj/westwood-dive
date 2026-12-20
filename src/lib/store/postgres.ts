@@ -2,7 +2,7 @@ import { SEED_PROMPTS } from "@/content/prompts";
 import { IDLE_MS, type SlotOutcome } from "../runState";
 import { stampRankTiers } from "../scoring";
 import { GRACE_MS } from "../time";
-import type { Daily, FinalCounts, Prompt, Rating, ScheduledDive, Report, ReportStatus, ReviewMark, Run, Submission, TierName, UnmatchedInput } from "../types";
+import type { Daily, FinalCounts, Prompt, Rating, ScheduledDive, Report, ReportStatus, PromptSlot, ReviewMark, Run, Submission, TierName, UnmatchedInput } from "../types";
 import { applyPatch, MAJORS, type PromptPatch } from "@/content/patches";
 import { applyTiers, RETIER } from "@/content/retier";
 import { upgrade } from "./local";
@@ -28,7 +28,8 @@ export const SCHEMA = [
   `create table if not exists wd_reports (id text primary key, run_id text not null, prompt_id text not null, data jsonb not null, unique (run_id, prompt_id))`,
   `create table if not exists wd_scheduled (id text primary key, data jsonb not null)`,
   `create table if not exists wd_ratings (id text primary key, dive int not null, data jsonb not null)`,
-  `create table if not exists wd_ratelimit (key text not null, window_start bigint not null, count int not null, primary key (key, window_start))`,
+  `create table if not exists wd_ratehits (key text primary key, hits bigint[] not null, allowed boolean not null)`,
+  `create table if not exists wd_meta (key text primary key, value bigint not null)`,
   `create table if not exists wd_tallied (run_id text primary key)`,
   `create table if not exists wd_run_totals (key text primary key, count bigint not null)`,
   `create table if not exists wd_review_marks (id text primary key, data jsonb not null)`,
@@ -194,6 +195,14 @@ export class PgStore implements Store {
   }
   async saveRun(r: Run) {
     await this.run(`insert into wd_runs (id, date, data) values ($1, $2, $3::jsonb) on conflict (id) do update set data = excluded.data`, [r.id, r.date, JSON.stringify(r)]);
+  }
+  async saveRunIf(r: Run, was: PromptSlot["status"][]) {
+    // a second update of the row waits for the first, then checks what that one saved
+    const rows = await this.run(
+      `update wd_runs set data = $2::jsonb where id = $1 and data->>'quitAt' is null and jsonb_path_query_array(data, '$.slots[*].status') = $3::jsonb returning id`,
+      [r.id, JSON.stringify(r), JSON.stringify(was)],
+    );
+    return rows.length === 1;
   }
   async listRuns(date: string) {
     return this.records<Run>(`select data from wd_runs where date = $1`, [date]);
@@ -418,15 +427,28 @@ export class PgStore implements Store {
     return this.records<Rating>(`select data from wd_ratings where dive = $1`, [puzzleNumber]);
   }
 
-  /** Fixed windows, counted in the database so every instance sees the same total. */
+  async getAdminEpoch() {
+    const [row] = await this.run(`select value from wd_meta where key = 'admin-epoch'`);
+    return Number(row?.value ?? 0);
+  }
+  async bumpAdminEpoch() {
+    await this.run(`insert into wd_meta (key, value) values ('admin-epoch', 1) on conflict (key) do update set value = wd_meta.value + 1`);
+  }
+
+  /**
+   * A sliding window, kept in the database so every instance sees the same total: one row per key
+   * with the times of its allowed requests. One statement, so requests at once can't both get the
+   * last place. Refused requests aren't added.
+   */
   async rateLimit(key: string, limit: number, windowMs: number) {
-    const start = Math.floor(Date.now() / windowMs) * windowMs;
-    await this.run(`delete from wd_ratelimit where key = $1 and window_start < $2`, [key, start]);
     const [row] = await this.run(
-      `insert into wd_ratelimit (key, window_start, count) values ($1, $2, 1)
-       on conflict (key, window_start) do update set count = wd_ratelimit.count + 1 returning count`,
-      [key, start],
+      `insert into wd_ratehits (key, hits, allowed) values ($1, array[$2::bigint], true)
+       on conflict (key) do update set (hits, allowed) = (
+         select case when cardinality(kept) < $4::int then kept || $2::bigint else kept end, cardinality(kept) < $4::int
+         from (select array(select h from unnest(wd_ratehits.hits) as h where h > $2::bigint - $3::bigint) as kept) as recent)
+       returning allowed`,
+      [key, Date.now(), windowMs, limit],
     );
-    return Number(row.count) <= limit;
+    return !!row.allowed;
   }
 }

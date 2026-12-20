@@ -4,7 +4,7 @@ import { SEED_PROMPTS } from "@/content/prompts";
 import { afterMiss, isActive, isDone, reached, slotOutcome } from "../runState";
 import { stampRankTiers } from "../scoring";
 import { playerTag } from "../security";
-import type { ScheduledDive, Answer, Daily, FinalCounts, Prompt, Rating, Report, ReportStatus, ReviewMark, Run, Submission, UnmatchedInput } from "../types";
+import type { ScheduledDive, Answer, Daily, FinalCounts, Prompt, Rating, Report, ReportStatus, PromptSlot, ReviewMark, Run, Submission, UnmatchedInput } from "../types";
 import type { RunGroup, RunPage, SlotGroup, Store } from "./types";
 
 interface Data {
@@ -22,12 +22,13 @@ interface Data {
   marks: Record<string, ReviewMark>;
   ratings: Record<string, Rating>;
   scheduled: ScheduledDive | null;
+  adminEpoch: number;
 }
 
 function empty(): Data {
   const prompts: Record<string, Prompt> = {};
   for (const p of SEED_PROMPTS) prompts[p.id] = stampRankTiers(structuredClone(p));
-  return { prompts, dailies: {}, runs: {}, played: {}, counts: {}, submissions: [], finals: {}, unmatched: {}, reports: {}, tallied: {}, totals: {}, marks: {}, ratings: {}, scheduled: null };
+  return { prompts, dailies: {}, runs: {}, played: {}, counts: {}, submissions: [], finals: {}, unmatched: {}, reports: {}, tallied: {}, totals: {}, marks: {}, ratings: {}, scheduled: null, adminEpoch: 0 };
 }
 
 /** Brings a prompt saved by an earlier version up to date. Hand-set tiers are kept. */
@@ -90,7 +91,7 @@ export class LocalStore implements Store {
     return Object.values(this.data.prompts);
   }
   async getPrompt(id: string) {
-    return this.data.prompts[id];
+    return Object.hasOwn(this.data.prompts, id) ? this.data.prompts[id] : undefined;
   }
   async savePrompt(p: Prompt) {
     this.data.prompts[p.id] = stampRankTiers(p);
@@ -156,12 +157,21 @@ export class LocalStore implements Store {
     return Object.fromEntries(keys.map((k) => [k, this.data.totals[k] ?? 0]));
   }
 
+  // Copies in and out, as a database gives: otherwise two requests would change one shared object.
   async getRun(id: string) {
-    return this.data.runs[id];
+    return Object.hasOwn(this.data.runs, id) ? structuredClone(this.data.runs[id]) : undefined;
   }
   async saveRun(r: Run) {
-    this.data.runs[r.id] = r;
+    this.data.runs[r.id] = structuredClone(r);
     this.persist();
+  }
+  async saveRunIf(r: Run, was: PromptSlot["status"][]) {
+    // nothing is awaited between the check and the change
+    const stored = this.data.runs[r.id];
+    if (!stored || stored.quitAt !== undefined || stored.slots.length !== was.length || stored.slots.some((s, i) => s.status !== was[i])) return false;
+    this.data.runs[r.id] = structuredClone(r);
+    this.persist();
+    return true;
   }
   async touchRun(id: string, at: number) {
     const run = this.data.runs[id];
@@ -327,6 +337,14 @@ export class LocalStore implements Store {
   }
   async listRatings(puzzleNumber: number) {
     return Object.values(this.data.ratings).filter((r) => r.puzzleNumber === puzzleNumber);
+  }
+
+  async getAdminEpoch() {
+    return this.data.adminEpoch;
+  }
+  async bumpAdminEpoch() {
+    this.data.adminEpoch += 1;
+    this.persist();
   }
 
   async rateLimit(key: string, limit: number, windowMs: number) {

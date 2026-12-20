@@ -1,5 +1,5 @@
 /** Player reports of answers that should have been accepted. */
-import { addAlias, getPromptOr404, withNewAnswer, type NewAnswerInput } from "./content";
+import { addAlias, getPromptOr404, str, withNewAnswer, type NewAnswerInput } from "./content";
 import { GameError, loadRun } from "./game";
 import { normalize } from "./normalize";
 import { TIERS } from "./scoring";
@@ -162,7 +162,7 @@ export async function resolveReport({ id, action, answerId, keepTyped, ...input 
     accepted = [text];
   } else if (action === "new-answer") {
     if (!TIERS.some((t) => t.name === input.tier)) throw new GameError("bad_tier");
-    const name = String(input.name ?? "").trim() || report.suggested;
+    const name = str(input.name ?? "").trim() || report.suggested;
     if (name.length > MAX_ANSWER_LENGTH) throw new GameError("name_too_long");
     const added = await withNewAnswer(prompt, { ...input, name });
     prompt = added.prompt;

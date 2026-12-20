@@ -34,6 +34,9 @@ function expireIfLate(slot: PromptSlot, now: number): boolean {
 
 export { GameError };
 
+/** What `saveRunIf` compares against: take it before changing any prompt. */
+const statuses = (run: Run) => run.slots.map((s) => s.status);
+
 /** A run is finished as soon as its last prompt is scored. Call before saving. */
 function settle(run: Run, now: number): boolean {
   if (run.finishedAt || !isDone(run)) return false;
@@ -146,7 +149,10 @@ function slotResult(slot: PromptSlot) {
 /** The Quit button. Does nothing to a run that has already played every prompt. */
 export async function quitRun(runId: string, now = Date.now()) {
   const run = await loadRun(runId);
-  if (!run.finishedAt && run.quitAt === undefined && !isDone(run)) await getStore().saveRun({ ...run, quitAt: now, lastSeenAt: now });
+  if (!run.finishedAt && run.quitAt === undefined && !isDone(run)) {
+    // an answer saved in between: read the run again rather than undo it
+    if (!(await getStore().saveRunIf({ ...run, quitAt: now, lastSeenAt: now }, statuses(run)))) return quitRun(runId, now);
+  }
   return { ok: true };
 }
 
@@ -191,9 +197,10 @@ export async function runDetails(runId: string, now = Date.now()) {
  * Releases prompt i (only once every earlier prompt is done) and starts its server clock. The clock
  * starts when the player asks, so time spent on the last result screen isn't taken from it.
  */
-export async function getRunPrompt(runId: string, index: number, now = Date.now()) {
+export async function getRunPrompt(runId: string, index: number, now = Date.now()): Promise<RunPrompt> {
   const store = getStore();
   const run = await liveRun(runId, now);
+  const was = statuses(run);
   if (!Number.isInteger(index) || index < 0 || index >= run.slots.length) throw new GameError("bad_index");
   // only the last result card can still be asked for once the run is over
   if (run.finishedAt && index !== run.slots.length - 1) throw new GameError("run_finished", 409);
@@ -212,7 +219,7 @@ export async function getRunPrompt(runId: string, index: number, now = Date.now(
     slot.status = "open";
     changed = true;
   }
-  if (settle(run, now) || changed) await store.saveRun(run);
+  if ((settle(run, now) || changed) && !(await store.saveRunIf(run, was))) return getRunPrompt(runId, index, now);
   const prompt = await promptOrThrow(slot.promptId);
   return {
     index,
@@ -227,34 +234,49 @@ export async function getRunPrompt(runId: string, index: number, now = Date.now(
   };
 }
 
+export interface RunPrompt {
+  index: number;
+  promptCount: number;
+  text: string;
+  category: string;
+  startedAt: number;
+  deadline: number;
+  serverNow: number;
+  status: PromptSlot["status"];
+  result: ReturnType<typeof slotResult>;
+}
+
 export type AnswerResponse =
   | { valid: true; answer: string; tier: TierName; points: number; matchedBy: "exact" | "fuzzy"; done: true }
   | { valid: false; reason: string; done: boolean }
   /** An alias or typo match: nothing is scored. The player fills one in and submits its real name. */
   | { status: "suggest"; valid: false; done: false; options: { id: string; answer: string }[] };
 
+type OpenSlot =
+  | { refused: AnswerResponse }
+  | { refused?: undefined; run: Run; slot: PromptSlot; was: PromptSlot["status"][]; prompt: Prompt };
+
 /** A run's prompt that can take an answer now, or the reason it can't. */
-async function openSlot(runId: string, index: number, now: number) {
+async function openSlot(runId: string, index: number, now: number): Promise<OpenSlot> {
   const run = await liveRun(runId, now);
   if (run.finishedAt) throw new GameError("run_finished", 409);
   const slot = run.slots[index];
   if (!slot) throw new GameError("bad_index");
   if (slot.status === "pending") throw new GameError("prompt_not_started", 409);
   if (slot.status !== "open") throw new GameError("already_done", 409);
+  const was = statuses(run);
   if (expireIfLate(slot, now)) {
     settle(run, now);
-    await getStore().saveRun(run);
-    return { refused: { valid: false, reason: "time_up", done: true } as const };
+    if (!(await getStore().saveRunIf(run, was))) return openSlot(runId, index, now);
+    return { refused: { valid: false, reason: "time_up", done: true } };
   }
-  return { run, slot, prompt: await promptOrThrow(slot.promptId) };
+  return { run, slot, was, prompt: await promptOrThrow(slot.promptId) };
 }
 
 /** Locks an answer into its prompt and scores it. */
-async function accept(run: Run, slot: PromptSlot, prompt: Prompt, answerId: string, matchedBy: "exact" | "fuzzy", typed: string, now: number): Promise<AnswerResponse> {
+async function accept(run: Run, slot: PromptSlot, was: PromptSlot["status"][], prompt: Prompt, answerId: string, matchedBy: "exact" | "fuzzy", typed: string, now: number): Promise<AnswerResponse> {
   const store = getStore();
   const canonical = prompt.answers.find((a) => a.id === answerId)!.canonical;
-  // Counts feed the reveal stats only; they don't affect points.
-  if (run.counted) await store.incrementCount(editionKey(run.date, run.version), prompt.id, answerId);
   const s = scoreAnswer(prompt, answerId);
 
   Object.assign(slot, {
@@ -268,7 +290,10 @@ async function accept(run: Run, slot: PromptSlot, prompt: Prompt, answerId: stri
   run.usedKeys.push(reuseKey(canonical));
   run.totalScore += s.points;
   settle(run, now);
-  await store.saveRun(run);
+  // Of several requests sent together only one gets to save; only that one is counted.
+  if (!(await store.saveRunIf(run, was))) throw new GameError("already_done", 409);
+  // Counts feed the reveal stats only; they don't affect points.
+  if (run.counted) await store.incrementCount(editionKey(run.date, run.version), prompt.id, answerId);
   await store.addSubmission({
     id: newId(), runId: run.id, date: run.date, promptId: prompt.id, rawText: typed, answerId,
     matchedBy, tier: s.tier, points: s.points, counted: run.counted, submittedAt: now,
@@ -280,7 +305,7 @@ export async function submitAnswer(runId: string, index: number, rawText: string
   const store = getStore();
   const open = await openSlot(runId, index, now);
   if (open.refused) return open.refused;
-  const { run, slot, prompt } = open;
+  const { run, slot, was, prompt } = open;
 
   const text = String(rawText ?? "").slice(0, 80);
   const m = getMatcher(prompt).match(text);
@@ -290,7 +315,7 @@ export async function submitAnswer(runId: string, index: number, rawText: string
     if (run.usedKeys.includes(reuseKey(m.canonical))) {
       return { valid: false, reason: "already_used", done: false };
     }
-    return accept(run, slot, prompt, m.answerId, "exact", text, now);
+    return accept(run, slot, was, prompt, m.answerId, "exact", text, now);
   }
 
   const canonical = getMatcher(prompt).canonicalById;
@@ -300,9 +325,10 @@ export async function submitAnswer(runId: string, index: number, rawText: string
 
   // Offered or not, what was typed is turned down: only the answer's own name is ever scored.
   if (m.ok || m.reason !== "too_short") {
-    if (!options.length) await store.logUnmatched(run.date, prompt.id, m.normalized, text);
     slot.rejected = text;
-    await store.saveRun(run);
+    // saved only while the prompt is still open, so this can't undo an answer accepted meanwhile
+    if (!(await store.saveRunIf(run, was))) throw new GameError("already_done", 409);
+    if (!options.length) await store.logUnmatched(run.date, prompt.id, m.normalized, text);
   }
   await store.addSubmission({
     id: newId(), runId, date: run.date, promptId: prompt.id, rawText: text, answerId: null,
@@ -324,12 +350,25 @@ async function rarestFound(date: string, prompt: Prompt, limit = 3) {
     .map(([id, c]) => ({ answer: byId.get(id) ?? id, percent: total ? Math.round((c / total) * 1000) / 10 : 0 }));
 }
 
-export async function runState(runId: string, now = Date.now()) {
+export interface RunState {
+  runId: string;
+  date: string;
+  puzzleNumber: number;
+  counted: boolean;
+  finished: boolean;
+  totalScore: number;
+  maxScore: number;
+  nextIndex: number;
+  slots: { status: PromptSlot["status"]; result: ReturnType<typeof slotResult> }[];
+}
+
+export async function runState(runId: string, now = Date.now()): Promise<RunState> {
   const store = getStore();
   const run = await liveRun(runId, now);
+  const was = statuses(run);
   let changed = false;
   for (const s of run.slots) changed = expireIfLate(s, now) || changed;
-  if (settle(run, now) || changed) await store.saveRun(run);
+  if ((settle(run, now) || changed) && !(await store.saveRunIf(run, was))) return runState(runId, now);
   const next = run.slots.findIndex((s) => s.status === "pending" || s.status === "open");
   return {
     runId: run.id,
@@ -346,12 +385,16 @@ export async function runState(runId: string, now = Date.now()) {
 
 export async function finishRun(runId: string, now = Date.now()) {
   const store = getStore();
-  const run = await liveRun(runId, now);
+  let run = await liveRun(runId, now);
   // The last prompt counts as timed out right at its deadline: the client asks only once it has no
   // answer on the way, so there's no need to sit out the grace period.
-  run.slots.forEach((s, i) => expireIfLate(s, i === run.slots.length - 1 ? now + GRACE_MS + 1 : now));
-  if (run.slots.some((s) => s.status === "pending" || s.status === "open")) throw new GameError("run_not_complete", 409);
-  if (settle(run, now)) await store.saveRun(run);
+  for (;;) {
+    const was = statuses(run);
+    run.slots.forEach((s, i) => expireIfLate(s, i === run.slots.length - 1 ? now + GRACE_MS + 1 : now));
+    if (run.slots.some((s) => s.status === "pending" || s.status === "open")) throw new GameError("run_not_complete", 409);
+    if (!settle(run, now) || (await store.saveRunIf(run, was))) break;
+    run = await liveRun(runId, now); // an answer got in first
+  }
   const prompts = await Promise.all(run.slots.map((s) => promptOrThrow(s.promptId)));
   const slots = await Promise.all(
     run.slots.map(async (s, i) => ({
