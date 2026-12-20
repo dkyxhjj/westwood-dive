@@ -5,7 +5,6 @@ import { tierByName } from "@/lib/scoring";
 import type { TierName } from "@/lib/types";
 import { BADGES } from "../theme/parts";
 import { useTierTheme } from "../theme/TierThemeProvider";
-import { TimedOutGraphic, TimedOutMark } from "./TimedOutGraphic";
 import "./tiers.css";
 
 /**
@@ -15,7 +14,7 @@ import "./tiers.css";
 export function TierGraphic({ timeout, tier, answer = "", points = 0 }: { timeout?: boolean; tier?: TierName; answer?: string; points?: number }) {
   const [skip, setSkip] = useState(false);
   const name = timeout || !tier ? null : tierByName(tier).name;
-  const { Reveal } = BADGES[useTierTheme().badge];
+  const { Reveal, Out } = BADGES[useTierTheme().badge];
 
   useEffect(() => {
     const tap = () => setSkip(true);
@@ -36,11 +35,11 @@ export function TierGraphic({ timeout, tier, answer = "", points = 0 }: { timeou
     if (name === "Legendary" && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) navigator.vibrate?.(60);
   }, [name]);
 
-  return <div className={`tg-motion h-full w-full ${skip ? "tg-skip" : ""}`}>{name ? <Reveal tier={name} answer={answer} points={points} /> : <TimedOutGraphic />}</div>;
+  return <div className={`tg-motion h-full w-full ${skip ? "tg-skip" : ""}`}>{name ? <Reveal tier={name} answer={answer} points={points} /> : <Out />}</div>;
 }
 
 /** Small version for the results list. */
 export function TierMark({ tier, size }: { tier: TierName | null | undefined; size?: number }) {
-  const { Mark } = BADGES[useTierTheme().badge];
-  return tier ? <Mark tier={tierByName(tier).name} size={size} /> : <TimedOutMark size={size} />;
+  const { Mark, MissMark } = BADGES[useTierTheme().badge];
+  return tier ? <Mark tier={tierByName(tier).name} size={size} /> : <MissMark size={size} />;
 }

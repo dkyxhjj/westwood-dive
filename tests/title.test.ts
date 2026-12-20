@@ -39,6 +39,6 @@ describe("a dive", () => {
       const html = renderToStaticMarkup(createElement(TierThemeProvider, { id: "classic", children: createElement(TierGraphic, { tier: t.name, answer: "Northwestern", points: t.points }) }));
       for (const text of ["Northwestern", `>${t.name}</p>`, `--tg-to:${t.points}`]) expect(html).toContain(text);
     }
-    expect(renderToStaticMarkup(createElement(TierGraphic, { timeout: true }))).toContain("Out of air");
+    expect(renderToStaticMarkup(createElement(TierThemeProvider, { id: "classic", children: createElement(TierGraphic, { timeout: true }) }))).toContain("Out of air");
   });
 });

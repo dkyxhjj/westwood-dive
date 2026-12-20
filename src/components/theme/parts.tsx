@@ -6,6 +6,7 @@ import { GradeBadge } from "./GradeBadge";
 import { useTierTheme } from "./TierThemeProvider";
 import { SquareRow, TierPills } from "../ScoreSquares";
 import { SCENES, TierDot } from "../tiers/DepthScene";
+import { TimedOutGraphic, TimedOutMark } from "../tiers/TimedOutGraphic";
 import { styleOf, type TierTheme } from "@/lib/tierThemes";
 import type { TierName } from "@/lib/types";
 import type { FinishSummary } from "@/store/game";
@@ -17,6 +18,10 @@ interface Badge {
   Chip: (p: { tier: TierName; size: "sm" | "lg" }) => React.ReactNode;
   /** The end-of-prompt card with the answer and its points. */
   Reveal: (p: { tier: TierName; answer: string; points: number }) => React.ReactNode;
+  /** The small icon for a prompt with no accepted answer. */
+  MissMark: (p: { size?: number }) => React.ReactNode;
+  /** The end-of-prompt card when time ran out. */
+  Out: () => React.ReactNode;
 }
 
 /** Counts up from zero; hidden from screen readers, which get announce() instead. */
@@ -25,6 +30,8 @@ const answerClass = (answer: string) => `tg-answer ${answer.length > 28 ? "tg-an
 
 const gem: Badge = {
   Mark: TierDot,
+  MissMark: TimedOutMark,
+  Out: TimedOutGraphic,
   Chip: function GemChip({ tier, size }) {
     const style = styleOf(useTierTheme(), tier);
     const cls = size === "lg" ? "px-4 py-1.5 text-lg" : "px-2.5 py-0.5 text-xs";
@@ -56,6 +63,21 @@ const gem: Badge = {
 };
 
 const grade: Badge = {
+  MissMark: function MissGrade({ size = 32 }) {
+    return <GradeBadge style={useTierTheme().missed} size={size} />;
+  },
+  /** The same test paper, with a failing grade. */
+  Out: function FailedPaper() {
+    return (
+      <div className="tg tg-paper justify-center">
+        <p className="tg-answer">Time's up</p>
+        <span className="tg-stamp">
+          <GradeBadge style={useTierTheme().missed} size={112} />
+        </span>
+        <p aria-hidden>0 points</p>
+      </div>
+    );
+  },
   Mark: function GradeMark({ tier, size = 32 }) {
     return <GradeBadge style={styleOf(useTierTheme(), tier)} size={size} />;
   },
