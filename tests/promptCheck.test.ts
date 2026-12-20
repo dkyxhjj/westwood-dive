@@ -1,7 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { POST, PUT } from "@/app/api/admin/[...path]/route";
+import { GET, POST, PUT } from "@/app/api/admin/[...path]/route";
 import { errorMessage } from "@/lib/errorMessages";
-import { checkPrompt, formatGuesses, parseGuesses } from "@/lib/promptCheck";
+import { compileMatcher } from "@/lib/matcher";
+import { checkPrompt, formatGuesses, parseGuesses, previewGuess } from "@/lib/promptCheck";
+import { finishRun, getRunPrompt, startRun, submitAnswer } from "@/lib/game";
+import { publishNewDive, replaceCurrentDive } from "@/lib/schedule";
+import { firstSeven } from "./helpers";
 import { getStore, resetStore } from "@/lib/store";
 import type { Answer, Prompt } from "@/lib/types";
 
@@ -58,6 +62,103 @@ describe("matching check", () => {
     const r = checkPrompt(prompt([answer("a", "Computer Science", "CS"), answer("b", "Civil Engineering", "CE"), answer("c", "Labor and Workplace Studies")]), []);
     expect(r.warnings.map((w) => w.kind).sort()).toEqual(["no_alias", "short_alias"]);
     expect(r.failed).toBe(0);
+  });
+});
+
+describe("generated inputs", () => {
+  const tried = (answers: Answer[], extra: Partial<Prompt> = {}) => {
+    const r = checkPrompt(prompt(answers, extra), []);
+    return { r, inputs: [...r.passedTests, ...r.problems].map((t) => t.input) };
+  };
+
+  it("lists every passed test", () => {
+    const { r } = tried([answer("a", "Kerckhoff", "KH")]);
+    expect(r.passedTests).toHaveLength(r.passed);
+    expect(r.passedTests).toContainEqual({ input: "Kerckhoff", expected: "Kerckhoff" });
+    expect(r.passedTests).toContainEqual({ input: "asdf", expected: null });
+  });
+
+  it("tries one-letter typos in names of 5 to 8 letters, only where the game would forgive them", () => {
+    const { r, inputs } = tried([answer("a", "Royce")]);
+    // a replaced letter and a trailing "s" keep 5 letters or more; a dropped one leaves 4
+    expect(inputs).toEqual(expect.arrayContaining(["Roxce", "Royces"]));
+    expect(inputs).not.toContain("Roce");
+    expect(r.problems).toEqual([]);
+  });
+
+  it("tries no typos for short names and codes", () => {
+    const { inputs } = tried([{ id: "a", canonical: "Haul", aliases: [{ text: "HAULLL", kind: "abbr" }], prior: 1 }]);
+    for (const typo of ["Hauls", "HAULLLs", "HAUxLL"]) expect(inputs).not.toContain(typo);
+  });
+
+  it("puts a typo in the first word as well as the longest", () => {
+    const { inputs } = tried([answer("a", "Sunset Recreation")]);
+    expect(inputs).toEqual(expect.arrayContaining(["Sunxet Recreation", "Sunset Recretion"]));
+  });
+
+  it("drops a space and adds one", () => {
+    const { r, inputs } = tried([answer("a", "Bruin Walk")]);
+    expect(inputs).toEqual(expect.arrayContaining(["BruinWalk", "Br uin Walk"]));
+    expect(r.problems).toEqual([]);
+  });
+
+  it("leaves off a trailing filler word, unless another answer starts the same way", () => {
+    expect(tried([answer("a", "Haines Hall")], { fillers: ["hall"] }).inputs).toContain("Haines");
+    expect(tried([answer("a", "Haines Hall")]).inputs).not.toContain("Haines");
+    const two = tried([answer("a", "Bruin Plaza"), answer("b", "Bruin Walk")], { fillers: ["plaza"] });
+    expect(two.inputs).not.toContain("Bruin");
+  });
+});
+
+describe("trying a guess", () => {
+  const p = prompt([answer("a", "Powell Library", "Night Powell"), answer("b", "Chino"), answer("c", "China")]);
+  const preview = (input: string) => previewGuess(p, compileMatcher(p), input);
+
+  it("says which name matched, and how", () => {
+    expect(preview("powell library")).toMatchObject({ answer: "Powell Library", result: "exact", alias: null, scores: true });
+    expect(preview("night powell")).toMatchObject({ answer: "Powell Library", result: "exact", alias: "Night Powell", scores: false });
+    expect(preview("powell librry")).toMatchObject({ answer: "Powell Library", result: "typo", distance: 1, alias: null, scores: false });
+    expect(preview("nigt powell")).toMatchObject({ result: "typo", alias: "Night Powell" });
+  });
+
+  it("says why nothing matched", () => {
+    expect(preview("x")).toMatchObject({ result: "too_short", answer: null });
+    expect(preview("zebra")).toMatchObject({ result: "no_match", close: [] });
+    expect(preview("chinx")).toMatchObject({ result: "ambiguous", close: ["China", "Chino"] });
+  });
+});
+
+describe("real misses", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    resetStore();
+  });
+
+  it("groups what counted runs had turned down, across dives and versions", async () => {
+    vi.stubEnv("ADMIN_PASSWORD", "test-password");
+    resetStore();
+    const miss = async (playerId: string, text: string) => {
+      const { runId } = await startRun({ playerId, ip: "1.1.1.1" });
+      await getRunPrompt(runId, 0);
+      await submitAnswer(runId, 0, text);
+      return runId;
+    };
+    const ids = await firstSeven();
+    await publishNewDive(ids);
+    const first = await miss("player-000001", "Zzyzx Spot");
+    // finished, so replacing the dive leaves it counted
+    const run = (await getStore().getRun(first))!;
+    for (const slot of run.slots) slot.status = "timeout";
+    await getStore().saveRun(run);
+    await finishRun(first);
+    await miss("player-000001", "practice only"); // a second run isn't counted
+    await replaceCurrentDive(ids);
+    await miss("player-000002", "zzyzx-spot");
+    await publishNewDive(ids);
+    await miss("player-000003", "another thing");
+
+    const res = await GET(new Request("http://test"), { params: Promise.resolve({ path: ["prompts", ids[0], "misses"] }) });
+    expect(await res.json()).toEqual({ total: 2, misses: [{ example: "Zzyzx Spot", count: 2 }, { example: "another thing", count: 1 }] });
   });
 });
 
