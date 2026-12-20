@@ -1,5 +1,6 @@
 import { currentDive } from "@/lib/game";
 import { handle, json } from "@/lib/http";
+import { getStore } from "@/lib/store";
 
 export const dynamic = "force-dynamic";
 
@@ -16,6 +17,8 @@ export async function GET() {
       version: dive?.version ?? 1,
       puzzleNumber: dive?.puzzleNumber ?? null,
       previous: dive && dive.puzzleNumber > 1 ? dive.puzzleNumber - 1 : null,
+      // only the time: nothing else about a scheduled dive is public
+      nextAt: (await getStore().getScheduled())?.at ?? null,
     });
   });
 }

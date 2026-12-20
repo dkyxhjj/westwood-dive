@@ -1,8 +1,8 @@
 import { GameError } from "./errors";
-import { currentDive, finalizeDive } from "./game";
+import { currentDive, finalizeDive, goLive, syncLastUsed } from "./game";
 import { getStore } from "./store";
-import { pacificDate } from "./time";
-import type { Daily, Prompt } from "./types";
+import { fromPacific } from "./time";
+import type { Daily, Prompt, ScheduledDive } from "./types";
 
 export const PROMPTS_PER_DIVE = 7;
 
@@ -26,16 +26,6 @@ export function byUse(uses: Map<string, number>) {
     (uses.get(a.id) ?? 0) - (uses.get(b.id) ?? 0) ||
     a.text.localeCompare(b.text, "en", { sensitivity: "base", numeric: true }) ||
     (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
-}
-
-async function syncLastUsed() {
-  const store = getStore();
-  const dailies = await store.listDailies();
-  for (const p of await store.listPrompts()) {
-    const last = dailies.filter((d) => d.promptIds.includes(p.id)).at(-1);
-    const on = last && pacificDate(last.publishedAt);
-    if (p.lastUsedOn !== on) await store.savePrompt({ ...p, lastUsedOn: on });
-  }
 }
 
 async function checkPrompts(promptIds: unknown): Promise<string[]> {
@@ -63,7 +53,9 @@ export async function playerCount(daily: Daily): Promise<number> {
  * can't publish a different one.
  */
 export async function publishNewDive(promptIds: unknown, expected?: unknown, now = Date.now()): Promise<Daily> {
-  const previous = await currentDive();
+  const previous = await currentDive(now);
+  // it holds the next number, so it has to be published or cancelled first
+  if (await getStore().getScheduled()) throw new GameError("already_scheduled", 409);
   const puzzleNumber = (previous?.puzzleNumber ?? 0) + 1;
   if (expected !== undefined && expected !== puzzleNumber) throw new GameError("dive_changed", 409);
   const daily: Daily = { date: `dive-${puzzleNumber}`, puzzleNumber, promptIds: await checkPrompts(promptIds), publishedAt: now };
@@ -79,7 +71,7 @@ export async function publishNewDive(promptIds: unknown, expected?: unknown, now
  */
 export async function replaceCurrentDive(promptIds: unknown, expected?: unknown, now = Date.now()): Promise<Daily> {
   const store = getStore();
-  const daily = await currentDive();
+  const daily = await currentDive(now);
   if (!daily) throw new GameError("not_published", 404);
   if (expected !== undefined && expected !== daily.puzzleNumber) throw new GameError("dive_changed", 409);
   const next: Daily = { ...daily, promptIds: await checkPrompts(promptIds), version: (daily.version ?? 1) + 1, publishedAt: now };
@@ -89,4 +81,37 @@ export async function replaceCurrentDive(promptIds: unknown, expected?: unknown,
     if (!run.finishedAt && run.counted) await store.saveRun({ ...run, counted: false });
   }
   return next;
+}
+
+/** A Pacific "YYYY-MM-DDTHH:MM" that is still to come, as UTC ms. */
+function futureTime(local: unknown, now: number): number {
+  const at = typeof local === "string" ? fromPacific(local) : null;
+  if (at === null) throw new GameError("bad_time");
+  if (at <= now) throw new GameError("time_in_past");
+  return at;
+}
+
+/** Sets the next dive to go live at a time. `expected` is the number the admin was shown. */
+export async function scheduleDive(promptIds: unknown, local: unknown, expected?: unknown, now = Date.now()): Promise<ScheduledDive> {
+  const puzzleNumber = ((await currentDive(now))?.puzzleNumber ?? 0) + 1;
+  if (expected !== undefined && expected !== puzzleNumber) throw new GameError("dive_changed", 409);
+  const scheduled = { puzzleNumber, at: futureTime(local, now), promptIds: await checkPrompts(promptIds) };
+  if (!(await getStore().addScheduled(scheduled))) throw new GameError("already_scheduled", 409);
+  return scheduled;
+}
+
+export async function rescheduleDive(local: unknown, now = Date.now()) {
+  await goLive(now); // one that is already due can't be moved
+  if (!(await getStore().setScheduledTime(futureTime(local, now)))) throw new GameError("not_scheduled", 409);
+}
+
+export async function cancelScheduledDive(now = Date.now()) {
+  await goLive(now);
+  if (!(await getStore().removeScheduled())) throw new GameError("not_scheduled", 409);
+}
+
+export async function publishScheduledNow(now = Date.now()): Promise<Daily> {
+  const daily = (await goLive(now)) ?? (await goLive(now, true));
+  if (!daily) throw new GameError("not_scheduled", 409);
+  return daily;
 }

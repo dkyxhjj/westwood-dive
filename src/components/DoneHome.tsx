@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { nextDiveTime } from "@/lib/time";
 import { DiveTab, Icon, Wave, WAVE_PATH } from "./pool";
 import { useEffect, useState } from "react";
 import type { FinishSummary, Streak } from "@/store/game";
@@ -77,6 +78,7 @@ export function DoneView({
   mine,
   runs,
   betterThan = null,
+  nextAt,
   copy,
   onShare,
   onPractice,
@@ -86,6 +88,7 @@ export function DoneView({
   mine: MyStats | null;
   runs: PublicStats | null;
   betterThan?: number | null;
+  nextAt?: number | null;
   copy: "idle" | "copied" | "failed";
   onShare: () => void;
   onPractice: () => void;
@@ -115,7 +118,7 @@ export function DoneView({
         {runs?.total != null && <Tile icon={wave} label="Dives played" value={format(runs.total)} under={`+${format(runs.dive ?? 0)} this dive`} />}
       </div>
 
-      <p className="text-sm text-muted">Next dive coming soon</p>
+      <p className="text-sm text-muted">{nextAt ? `Next dive: ${nextDiveTime(nextAt)}` : "Next dive coming soon"}</p>
 
       <button onClick={onShare} className="chunk w-full bg-gold px-6 py-3 text-lg font-medium text-navy">
         {copy === "copied" ? "Copied" : "Share result"}
@@ -139,7 +142,7 @@ const getJson = <T,>(url: string) =>
     .then((r) => (r.ok ? (r.json() as Promise<T>) : null))
     .catch(() => null);
 
-export function DoneHome({ played, streak, onPractice }: { played: FinishSummary; streak: Streak | null; onPractice: () => void }) {
+export function DoneHome({ played, streak, nextAt, onPractice }: { played: FinishSummary; streak: Streak | null; nextAt?: number | null; onPractice: () => void }) {
   const [mine, setMine] = useState<MyStats | null>(null);
   const [runs, setRuns] = useState<PublicStats | null>(null);
   const [copy, setCopy] = useState<"idle" | "copied" | "failed">("idle");
@@ -160,5 +163,5 @@ export function DoneHome({ played, streak, onPractice }: { played: FinishSummary
     }
   }
 
-  return <DoneView played={played} streak={streak} mine={mine} runs={runs} betterThan={betterThan} copy={copy} onShare={share} onPractice={onPractice} />;
+  return <DoneView nextAt={nextAt} played={played} streak={streak} mine={mine} runs={runs} betterThan={betterThan} copy={copy} onShare={share} onPractice={onPractice} />;
 }

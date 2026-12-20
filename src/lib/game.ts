@@ -5,8 +5,8 @@ import { GameError } from "./errors";
 import { hashIp, newId, runToken } from "./security";
 import { shareText } from "./share";
 import { getStore } from "./store";
-import { ANSWER_MS, GRACE_MS, PREVIEW_MS } from "./time";
-import { activeAnswers, editionKey, type Prompt, type PromptSlot, type Run, type TierName } from "./types";
+import { ANSWER_MS, GRACE_MS, PREVIEW_MS, pacificDate } from "./time";
+import { activeAnswers, editionKey, type Daily, type Prompt, type PromptSlot, type Run, type TierName } from "./types";
 
 const MAX_POINTS = TIERS[0].points;
 
@@ -34,15 +34,48 @@ function expireIfLate(slot: PromptSlot, now: number): boolean {
 
 export { GameError };
 
-/** The most recently published dive, live until another is published. Nothing about time changes it. */
-export async function currentDive() {
-  return (await getStore().listDailies()).at(-1);
+/** Records on each prompt when it was last in a dive. */
+export async function syncLastUsed() {
+  const store = getStore();
+  const dailies = await store.listDailies();
+  for (const p of await store.listPrompts()) {
+    const last = dailies.filter((d) => d.promptIds.includes(p.id)).at(-1);
+    const on = last && pacificDate(last.publishedAt);
+    if (p.lastUsedOn !== on) await store.savePrompt({ ...p, lastUsedOn: on });
+  }
+}
+
+/**
+ * Publishes the scheduled dive if its time has come (or `force`). There is no timer: requests
+ * that look at the dives call this first. Without a scheduled dive, nothing ever publishes.
+ */
+export async function goLive(now = Date.now(), force = false): Promise<Daily | undefined> {
+  const store = getStore();
+  const scheduled = await store.getScheduled();
+  if (!scheduled || (!force && scheduled.at > now)) return undefined;
+  const daily = await store.publishScheduled(now, force);
+  if (!daily) return undefined; // another request got there
+  await syncLastUsed();
+  const previous = (await store.listDailies()).filter((d) => d.puzzleNumber < daily.puzzleNumber).at(-1);
+  if (previous) await finalizeDive(previous.date, now, true);
+  return daily;
+}
+
+/** Every published dive by number, with any that has come due among them. */
+export async function publishedDives(now = Date.now()) {
+  await goLive(now);
+  return getStore().listDailies();
+}
+
+/** The most recently published dive, live until another is published. */
+export async function currentDive(now = Date.now()) {
+  return (await publishedDives(now)).at(-1);
 }
 
 export async function startRun(opts: { playerId: string; ip: string; now?: number }) {
   const now = opts.now ?? Date.now();
   const store = getStore();
-  const daily = await currentDive();
+  const daily = await currentDive(now);
   if (!daily || daily.promptIds.length === 0) throw new GameError("no_dive", 404);
   const date = daily.date;
   const version = daily.version ?? 1;
@@ -129,7 +162,7 @@ export async function runDetails(runId: string, now = Date.now()) {
   const store = getStore();
   const run = await loadRun(runId);
   if (!run.finishedAt) throw new GameError("run_not_finished", 409);
-  const dailies = await store.listDailies();
+  const dailies = await publishedDives(now);
   const daily = dailies.find((d) => d.date === run.date);
   // the same rule as getReveal, and only for the version that was revealed
   const open = !!daily && daily !== dailies.at(-1) && (daily.version ?? 1) === (run.version ?? 1);
@@ -336,7 +369,7 @@ export async function finalizeDive(id: string, now = Date.now(), refresh = false
  */
 export async function getReveal(ref: string, now = Date.now()) {
   const store = getStore();
-  const dailies = await store.listDailies();
+  const dailies = await publishedDives(now);
   const daily = dailies.find((d) => d.date === ref || String(d.puzzleNumber) === ref);
   if (!daily) throw new GameError("no_such_dive", 404);
   if (daily === dailies.at(-1)) throw new GameError("not_available_yet", 403);

@@ -4,7 +4,7 @@ import { SEED_PROMPTS } from "@/content/prompts";
 import { afterMiss, isActive, isDone, reached, slotOutcome } from "../runState";
 import { stampRankTiers } from "../scoring";
 import { playerTag } from "../security";
-import type { Answer, Daily, FinalCounts, Prompt, Report, ReportStatus, ReviewMark, Run, Submission, UnmatchedInput } from "../types";
+import type { ScheduledDive, Answer, Daily, FinalCounts, Prompt, Rating, Report, ReportStatus, ReviewMark, Run, Submission, UnmatchedInput } from "../types";
 import type { RunGroup, RunPage, SlotGroup, Store } from "./types";
 
 interface Data {
@@ -20,12 +20,14 @@ interface Data {
   tallied: Record<string, true>;
   totals: Record<string, number>;
   marks: Record<string, ReviewMark>;
+  ratings: Record<string, Rating>;
+  scheduled: ScheduledDive | null;
 }
 
 function empty(): Data {
   const prompts: Record<string, Prompt> = {};
   for (const p of SEED_PROMPTS) prompts[p.id] = stampRankTiers(structuredClone(p));
-  return { prompts, dailies: {}, runs: {}, played: {}, counts: {}, submissions: [], finals: {}, unmatched: {}, reports: {}, tallied: {}, totals: {}, marks: {} };
+  return { prompts, dailies: {}, runs: {}, played: {}, counts: {}, submissions: [], finals: {}, unmatched: {}, reports: {}, tallied: {}, totals: {}, marks: {}, ratings: {}, scheduled: null };
 }
 
 /** Brings a prompt saved by an earlier version up to date. Hand-set tiers are kept. */
@@ -104,6 +106,38 @@ export class LocalStore implements Store {
   }
   async listDailies() {
     return Object.values(this.data.dailies).sort((a, b) => a.puzzleNumber - b.puzzleNumber);
+  }
+
+  async getScheduled() {
+    return this.data.scheduled ?? undefined;
+  }
+  async addScheduled(s: ScheduledDive) {
+    if (this.data.scheduled) return false;
+    this.data.scheduled = s;
+    this.persist();
+    return true;
+  }
+  async setScheduledTime(at: number) {
+    if (!this.data.scheduled) return false;
+    this.data.scheduled = { ...this.data.scheduled, at };
+    this.persist();
+    return true;
+  }
+  async removeScheduled() {
+    const had = !!this.data.scheduled;
+    this.data.scheduled = null;
+    this.persist();
+    return had;
+  }
+  async publishScheduled(now: number, force: boolean) {
+    // nothing is awaited between the check and the change
+    const s = this.data.scheduled;
+    if (!s || (!force && s.at > now)) return undefined;
+    this.data.scheduled = null;
+    const daily: Daily = { date: `dive-${s.puzzleNumber}`, puzzleNumber: s.puzzleNumber, promptIds: s.promptIds, publishedAt: force ? now : s.at };
+    this.data.dailies[daily.date] = daily;
+    this.persist();
+    return daily;
   }
 
   async listRuns(date: string) {
@@ -282,6 +316,17 @@ export class LocalStore implements Store {
   async setReportStatus(ids: string[], status: ReportStatus) {
     for (const id of ids) if (this.data.reports[id]) this.data.reports[id].status = status;
     this.persist();
+  }
+
+  async saveRating(r: Rating) {
+    this.data.ratings[r.id] = { ...this.data.ratings[r.id], ...r };
+    this.persist();
+  }
+  async getRating(id: string) {
+    return this.data.ratings[id];
+  }
+  async listRatings(puzzleNumber: number) {
+    return Object.values(this.data.ratings).filter((r) => r.puzzleNumber === puzzleNumber);
   }
 
   async rateLimit(key: string, limit: number, windowMs: number) {

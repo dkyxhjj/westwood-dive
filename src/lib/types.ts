@@ -49,6 +49,25 @@ export interface Guess {
   answerId: string | null;
 }
 
+export interface Rating {
+  /** `${puzzleNumber}:${playerHash}`: one per player per dive. */
+  id: string;
+  puzzleNumber: number;
+  playerHash: string;
+  /** 1 to 10. */
+  rating: number;
+  comment?: string;
+  at: number;
+}
+
+/** The next dive, waiting for its time. There is at most one. */
+export interface ScheduledDive {
+  puzzleNumber: number;
+  promptIds: string[];
+  /** When it goes live, ms UTC. */
+  at: number;
+}
+
 export type TierName = "Legendary" | "Epic" | "Rare" | "Uncommon" | "Common";
 
 export interface PromptSlot {

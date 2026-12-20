@@ -23,6 +23,8 @@ interface Today {
   version: number;
   puzzleNumber: number | null;
   previous: number | null;
+  /** When the next dive is scheduled for, ms UTC. */
+  nextAt: number | null;
 }
 
 const ERRORS: Record<string, string> = {
@@ -184,7 +186,7 @@ export function GameShell() {
 
   if (g.phase === "done" && g.summary) {
     // a counted run lands on the finished screen; a practice run shows what it scored
-    if (g.summary.counted) return <DoneHome played={g.summary} streak={shown} onPractice={() => g.start()} />;
+    if (g.summary.counted) return <DoneHome nextAt={today?.nextAt} played={g.summary} streak={shown} onPractice={() => g.start()} />;
     return <ResultsSummary summary={g.summary} onReplay={() => g.start()} />;
   }
 
@@ -277,15 +279,16 @@ export function GameShell() {
     );
   }
 
-  if (today && !today.published) return <NoDive />;
+  if (today && !today.published) return <NoDive nextAt={today.nextAt} />;
 
-  if (played) return <DoneHome played={played} streak={shown} onPractice={() => g.start()} />;
+  if (played) return <DoneHome nextAt={today?.nextAt} played={played} streak={shown} onPractice={() => g.start()} />;
 
   // Home
   return (
     <div className="pool -mt-4 flex flex-col gap-6">
       <TitleScreen
         dive={today?.puzzleNumber ?? null}
+        nextAt={today?.nextAt}
         streak={shown?.current ?? 0}
         played={runs?.total ?? null}
         loading={g.phase === "loading"}

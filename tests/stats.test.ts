@@ -146,7 +146,7 @@ describe.each([
 
     const csv = await get("stats/export?counted=1");
     const lines = csv.text.trim().split("\r\n");
-    expect(lines[0]).toBe("dive,player id,prompt,typed,matched answer,tier,points");
+    expect(lines[0]).toBe("dive,player id,prompt,typed,matched answer,tier,points,rating,comment");
     expect(lines.length).toBe(1 + 7 + 7 + 1);
     expect(csv.text).toContain(`"'=Zzz, Qqq"`);
 

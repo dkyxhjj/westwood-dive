@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import type { FinishSummary } from "@/store/game";
 import { FullDiveBadge } from "./FullDiveBadge";
 import { DiveTab, Icon, Wave } from "./pool";
+import { RateDive } from "./RateDive";
 import { useRank } from "./RankLine";
 import { ReportMissed } from "./ReportMissed";
 import { ResultCard, type SlotDetail } from "./ResultCard";
@@ -59,6 +60,8 @@ export function ResultsSummary({ summary, onReplay, revealOpen }: { summary: Fin
           </div>
         </section>
       </div>
+
+      {!revealOpen && summary.token && <RateDive key={summary.runId} runId={summary.runId} token={summary.token} />}
 
       <div className="flex flex-col items-center gap-2">
         <div className="w-full">

@@ -82,6 +82,14 @@ export function errorMessage({ error = "", count, min }: ErrorBody): string {
   }
   if (code === "wrong_dive_size") return `Pick ${count} different prompts.`;
   if (code === "alias_belongs_to") return `That alias already belongs to "${detail}".`;
+  if (code === "bad_time") return "Pick a date and time that exists on a Pacific clock.";
+  if (code === "time_in_past") return "That time has already passed. Pick a later one.";
+  if (code === "already_scheduled") return "A dive is already scheduled. Cancel it or publish it first.";
+  if (code === "not_scheduled") return "Nothing is scheduled any more. It may have just gone live; reload.";
+  if (code === "in_scheduled_dive") return "This prompt is in the scheduled dive. Cancel that first.";
+  if (code === "bad_rating") return "A rating is a whole number from 1 to 10.";
+  if (code === "comment_too_long") return "A comment can be 200 characters at most.";
+  if (code === "rating_closed") return "Ratings for that dive closed when the next one was published.";
   if (code === "bad_guess_lines") return `Couldn't read line ${detail}. Use "input => expected answer" or "input => none", with an answer on this prompt.`;
   if (code === "alias_adds_nothing") return `That already matches ${detail}.`;
   if (code === "already_matches") return `That already matches the answer "${detail}".`;

@@ -2,7 +2,7 @@ import { SEED_PROMPTS } from "@/content/prompts";
 import { IDLE_MS, type SlotOutcome } from "../runState";
 import { stampRankTiers } from "../scoring";
 import { GRACE_MS } from "../time";
-import type { Daily, FinalCounts, Prompt, Report, ReportStatus, ReviewMark, Run, Submission, TierName, UnmatchedInput } from "../types";
+import type { Daily, FinalCounts, Prompt, Rating, ScheduledDive, Report, ReportStatus, ReviewMark, Run, Submission, TierName, UnmatchedInput } from "../types";
 import { applyPatch, MAJORS, type PromptPatch } from "@/content/patches";
 import { applyTiers, RETIER } from "@/content/retier";
 import { upgrade } from "./local";
@@ -26,6 +26,8 @@ export const SCHEMA = [
   `create table if not exists wd_finals (date text not null, prompt_id text not null, data jsonb not null, primary key (date, prompt_id))`,
   `create table if not exists wd_unmatched (id text primary key, date text not null, prompt_id text not null, normalized text not null, example text not null, count int not null, resolved boolean not null default false)`,
   `create table if not exists wd_reports (id text primary key, run_id text not null, prompt_id text not null, data jsonb not null, unique (run_id, prompt_id))`,
+  `create table if not exists wd_scheduled (id text primary key, data jsonb not null)`,
+  `create table if not exists wd_ratings (id text primary key, dive int not null, data jsonb not null)`,
   `create table if not exists wd_ratelimit (key text not null, window_start bigint not null, count int not null, primary key (key, window_start))`,
   `create table if not exists wd_tallied (run_id text primary key)`,
   `create table if not exists wd_run_totals (key text primary key, count bigint not null)`,
@@ -146,6 +148,34 @@ export class PgStore implements Store {
   }
   async listDailies() {
     return this.records<Daily>(`select data from wd_dailies order by (data->>'puzzleNumber')::int`);
+  }
+
+  async getScheduled() {
+    return (await this.records<ScheduledDive>(`select data from wd_scheduled where id = 'next'`))[0];
+  }
+  async addScheduled(s: ScheduledDive) {
+    return (await this.run(`insert into wd_scheduled (id, data) values ('next', $1::jsonb) on conflict do nothing returning id`, [JSON.stringify(s)])).length === 1;
+  }
+  async setScheduledTime(at: number) {
+    return (await this.run(`update wd_scheduled set data = jsonb_set(data, '{at}', to_jsonb($1::bigint)) where id = 'next' returning id`, [at])).length === 1;
+  }
+  async removeScheduled() {
+    return (await this.run(`delete from wd_scheduled where id = 'next' returning id`)).length === 1;
+  }
+  async publishScheduled(now: number, force: boolean) {
+    // one statement is one transaction: a second request waits on the row, then finds it gone
+    return (
+      await this.records<Daily>(
+        `with due as (delete from wd_scheduled where id = 'next' and ($2::boolean or (data->>'at')::bigint <= $1::bigint) returning data)
+         insert into wd_dailies (date, data)
+         select 'dive-' || (data->>'puzzleNumber'), jsonb_build_object(
+           'date', 'dive-' || (data->>'puzzleNumber'), 'puzzleNumber', (data->>'puzzleNumber')::int, 'promptIds', data->'promptIds',
+           'publishedAt', case when $2::boolean then $1::bigint else (data->>'at')::bigint end)
+         from due
+         on conflict (date) do nothing returning data`,
+        [now, force],
+      )
+    )[0];
   }
 
   async countRun(runId: string, date: string) {
@@ -375,6 +405,17 @@ export class PgStore implements Store {
   }
   async setReportStatus(ids: string[], status: ReportStatus) {
     for (const id of ids) await this.run(`update wd_reports set data = jsonb_set(data, '{status}', to_jsonb($2::text)) where id = $1`, [id, status]);
+  }
+
+  async saveRating(r: Rating) {
+    // merged in the database, so a tap and a comment sent together can't undo each other
+    await this.run(`insert into wd_ratings (id, dive, data) values ($1, $2, $3::jsonb) on conflict (id) do update set data = wd_ratings.data || excluded.data`, [r.id, r.puzzleNumber, JSON.stringify(r)]);
+  }
+  async getRating(id: string) {
+    return (await this.records<Rating>(`select data from wd_ratings where id = $1`, [id]))[0];
+  }
+  async listRatings(puzzleNumber: number) {
+    return this.records<Rating>(`select data from wd_ratings where dive = $1`, [puzzleNumber]);
   }
 
   /** Fixed windows, counted in the database so every instance sees the same total. */

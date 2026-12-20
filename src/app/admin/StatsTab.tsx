@@ -1,6 +1,7 @@
 "use client";
 
 import { Fragment, useCallback, useEffect, useState } from "react";
+import { pacificTime } from "@/lib/time";
 import { ReviewActions } from "./ReviewActions";
 import { btn, call, card } from "./shared";
 import type { diveRunPage, diveSummary, playerHistory, promptPicks, runDetail } from "@/lib/stats";
@@ -15,7 +16,6 @@ type OnMsg = (m: string) => void;
 
 const api = "/api/admin/stats";
 const STATUS = { finished: "Finished", quit: "Quit", abandoned: "Abandoned", in_progress: "Playing" };
-const when = (ms: number) => new Date(ms).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 const num = (n: number | null) => (n === null ? "–" : n.toLocaleString("en-US"));
 
 /** Loads `url` again whenever it changes; `reload` fetches it once more. */
@@ -110,6 +110,25 @@ function SummaryView({ data, onMsg }: { data: Summary; onMsg: OnMsg }) {
           {data.version > 1 && ` This dive was replaced: these numbers are for version ${data.version}.`}
         </p>
       </div>
+      <section className={`${card} flex flex-col gap-2`}>
+        <h2 className="font-semibold">Ratings</h2>
+        <p className="text-sm">
+          {data.ratings.count === 0 ? "No ratings yet." : `Average ${data.ratings.average} from ${num(data.ratings.count)} ${data.ratings.count === 1 ? "rating" : "ratings"}.`}
+        </p>
+        <Bars rows={data.ratings.spread.map((count, i) => ({ label: String(i + 1), count }))} />
+        {data.ratings.comments.length > 0 && (
+          <ul aria-label="Comments" className="flex max-h-72 flex-col gap-2 overflow-y-auto break-words text-sm">
+            {data.ratings.comments.map((c) => (
+              <li key={c.player} className="border-t border-navy/15 pt-2">
+                <span className="block text-xs text-muted">
+                  {c.rating}/10 · <span className="font-mono">{c.player}</span> · {pacificTime(c.at)}
+                </span>
+                {c.comment}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
       <section className={`${card} flex flex-col gap-2`}>
         <h2 className="font-semibold">Drop-off</h2>
         <Bars rows={data.dropOff.map((count, i) => ({ label: `Prompt ${i + 1}`, count }))} />
@@ -258,7 +277,7 @@ function Runs({ dive, onMsg }: { dive: number; onMsg: OnMsg }) {
                         </button>
                       </td>
                       <td className="pr-2">
-                        <button aria-expanded={open === r.id}>{when(r.startedAt)}</button>
+                        <button aria-expanded={open === r.id}>{pacificTime(r.startedAt)}</button>
                       </td>
                       <Cells r={r} old={r.version !== data.currentVersion} />
                     </tr>
@@ -355,7 +374,7 @@ function PlayerView({ runId, onClose, onMsg }: { runId: string; onClose: () => v
             {data.runs.map((r) => (
               <tr key={r.id} className="border-t border-navy/15">
                 <td className="py-1 pr-2">Dive #{r.dive}</td>
-                <td className="pr-2">{when(r.startedAt)}</td>
+                <td className="pr-2">{pacificTime(r.startedAt)}</td>
                 <Cells r={r} />
               </tr>
             ))}

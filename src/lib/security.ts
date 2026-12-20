@@ -26,6 +26,11 @@ export function hashIp(ip: string): string {
   return sign(`ip:${ip}`).slice(0, 16);
 }
 
+/** How a rating names its player: a hash, and its start is the player's tag. */
+export function ratingKey(playerId: string): string {
+  return crypto.createHash("md5").update(playerId).digest("hex");
+}
+
 /**
  * The short name admins see for a player, never the cookie itself. MD5 so Postgres can compute it
  * too; a player id is 128 random bits, so it can't be worked back.

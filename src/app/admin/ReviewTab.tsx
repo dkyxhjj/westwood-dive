@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { pacificTime } from "@/lib/time";
 import { ReviewActions } from "./ReviewActions";
 import { btn, call, card } from "./shared";
 import type { reviewQueue, ReviewView } from "@/lib/review";
@@ -21,7 +22,6 @@ const EMPTY: Record<ReviewView, string> = {
   dismissed: "Nothing dismissed.",
 };
 
-const when = (ms: number) => new Date(ms).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 
 export function ReviewTab({ onMsg }: { onMsg: (m: string) => void }) {
   const [view, setView] = useState<ReviewView>("open");
@@ -151,7 +151,7 @@ export function ReviewTab({ onMsg }: { onMsg: (m: string) => void }) {
               <div className="min-w-0 flex-1">
                 <p className="break-words font-semibold">&ldquo;{u.example}&rdquo;</p>
                 <p className="text-xs text-muted">
-                  {u.players} {u.players === 1 ? "player" : "players"} · last typed {when(u.lastAt)}
+                  {u.players} {u.players === 1 ? "player" : "players"} · last typed {pacificTime(u.lastAt)}
                   {view === "archived" ? ` · ${u.puzzleNumber ? `Dive #${u.puzzleNumber}` : u.date}` : ""}
                   {u.reason ? ` · ${u.reason}` : ""}
                 </p>

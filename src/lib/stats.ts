@@ -3,7 +3,7 @@ import { GameError } from "./errors";
 import { getMatcher } from "./matcher";
 import { reached, runStatus, slotOutcome, afterMiss } from "./runState";
 import { scoreAnswer, TIERS, TIMEOUT_EMOJI, tierByName } from "./scoring";
-import { playerTag } from "./security";
+import { playerTag, ratingKey } from "./security";
 import { getStore } from "./store";
 import { liveStreak, nextStreak, type Streak } from "./streak";
 import { activeAnswers, type Daily, type Run, type Submission } from "./types";
@@ -84,7 +84,20 @@ export async function diveSummary(number: string | null, now = Date.now()) {
     }),
   );
 
+  const ratings = await store.listRatings(daily.puzzleNumber);
+  const rated = {
+    count: ratings.length,
+    average: average(ratings.reduce((t, r) => t + r.rating, 0), ratings.length),
+    /** How many gave 1, 2 … 10. */
+    spread: Array.from({ length: 10 }, (_, i) => ratings.filter((r) => r.rating === i + 1).length),
+    comments: ratings
+      .filter((r) => r.comment)
+      .sort((a, b) => b.at - a.at)
+      .map((r) => ({ player: r.playerHash.slice(0, 6), rating: r.rating, comment: r.comment!, at: r.at })),
+  };
+
   return {
+    ratings: rated,
     dives,
     dive: daily.puzzleNumber,
     version,
@@ -275,7 +288,9 @@ export async function exportRuns(filter: RunFilter, now = Date.now()) {
   const store = getStore();
   const { daily } = await diveFor(filter.dive);
   async function* lines() {
-    yield "dive,player id,prompt,typed,matched answer,tier,points\r\n";
+    yield "dive,player id,prompt,typed,matched answer,tier,points,rating,comment\r\n";
+    // on one line per player only, so a column of ratings averages correctly
+    const ratings = new Map((await store.listRatings(daily.puzzleNumber)).map((r) => [r.playerHash, r]));
     const texts = new Map<string, string>();
     // a run started mid-export shifts the pages, so one can come round twice
     const written = new Set<string>();
@@ -290,7 +305,10 @@ export async function exportRuns(filter: RunFilter, now = Date.now()) {
         await promptTexts(run.slots.map((s) => s.promptId), texts);
         for (const a of answerRows(run, submissions.get(run.id) ?? [], now)) {
           if (a.outcome === "unreached" && !a.typed) continue;
-          chunk += [run.puzzleNumber, playerTag(run.playerId), texts.get(a.promptId)!, a.typed, a.matched ?? "", a.tier ?? "", a.points].map(cell).join(",") + "\r\n";
+          const key = ratingKey(run.playerId);
+          const r = ratings.get(key);
+          ratings.delete(key);
+          chunk += [run.puzzleNumber, playerTag(run.playerId), texts.get(a.promptId)!, a.typed, a.matched ?? "", a.tier ?? "", a.points, r?.rating ?? "", r?.comment ?? ""].map(cell).join(",") + "\r\n";
         }
       }
       if (chunk) yield chunk;

@@ -1,13 +1,13 @@
 import { cookies } from "next/headers";
 import { MIN_ANSWERS_TO_APPROVE, MIN_COMPLETE_SET_ANSWERS, minAnswersFor } from "@/lib/approval";
-import { currentDive, GameError } from "@/lib/game";
+import { currentDive, GameError, goLive } from "@/lib/game";
 import { handle, json, rateLimit, requireAdmin } from "@/lib/http";
 import { checkPrompt, parseGuesses } from "@/lib/promptCheck";
 import { parseImport, slug } from "@/lib/importAnswers";
 import { addAlias, deleteAnswer, getPromptOr404, withEditedAnswer, withNewAnswer, type EditAnswerInput, type NewAnswerInput } from "@/lib/content";
 import { compileMatcher } from "@/lib/matcher";
 import { normalize } from "@/lib/normalize";
-import { byUse, playerCount, PROMPTS_PER_DIVE, publishNewDive, replaceCurrentDive, useCounts } from "@/lib/schedule";
+import { byUse, playerCount, PROMPTS_PER_DIVE, cancelScheduledDive, publishNewDive, publishScheduledNow, replaceCurrentDive, rescheduleDive, scheduleDive, useCounts } from "@/lib/schedule";
 import { TIERS } from "@/lib/scoring";
 import { ADMIN_COOKIE, adminConfigured, checkAdminPassword, makeAdminSession } from "@/lib/security";
 import { dismissEverywhere, dismissInputs, dismissOneOffs, restoreInputs, reviewItem, reviewQueue, undoDismissal } from "@/lib/review";
@@ -43,6 +43,7 @@ function csv({ filename, lines }: Awaited<ReturnType<typeof exportRuns>>): Respo
 async function GETx(req: Request, ctx: Ctx) {
   const [section, view] = (await ctx.params).path;
   await requireAdmin();
+  await goLive();
   const store = getStore();
 
   if (section === "prompts") {
@@ -106,6 +107,7 @@ async function GETx(req: Request, ctx: Ctx) {
       }));
     return json({
       published,
+      scheduled: (await store.getScheduled()) ?? null,
       approved,
       names: Object.fromEntries(prompts.map((p) => [p.id, p.text])),
       perDive: PROMPTS_PER_DIVE,
@@ -145,6 +147,15 @@ async function POSTx(req: Request, ctx: Ctx) {
     for (const [position, id] of (ids as string[]).entries()) await store.savePrompt({ ...prompts.get(id)!, position });
     return json({ ok: true });
   }
+
+  // POST /api/admin/schedule/next { promptIds, number, at }  at: Pacific "YYYY-MM-DDTHH:MM"
+  if (path[0] === "schedule" && path[1] === "next") {
+    const b = await body<{ promptIds?: unknown; number?: unknown; at?: unknown }>(req);
+    if (typeof b.number !== "number") throw new GameError("bad_body");
+    return json({ ok: true, scheduled: await scheduleDive(b.promptIds, b.at, b.number) });
+  }
+  // POST /api/admin/schedule/publish  puts the scheduled dive up now
+  if (path[0] === "schedule" && path[1] === "publish") return json({ ok: true, daily: await publishScheduledNow() });
 
   // POST /api/admin/check { promptIds }  tries each prompt's matcher; changes nothing
   if (path[0] === "check") {
@@ -242,6 +253,11 @@ async function PATCHx(req: Request, ctx: Ctx) {
   const path = (await ctx.params).path;
   await requireAdmin();
   const store = getStore();
+  // PATCH /api/admin/schedule/next { at }
+  if (path[0] === "schedule" && path[1] === "next") {
+    await rescheduleDive((await body<{ at?: unknown }>(req)).at);
+    return json({ ok: true });
+  }
   // PATCH /api/admin/prompts/{id}/answers/{answerId} EditAnswerInput  ({ tier: null } clears it)
   if (path[0] === "prompts" && path[2] === "answers" && path.length === 4) {
     const p = await getPromptOr404(path[1]);
@@ -260,6 +276,7 @@ async function PATCHx(req: Request, ctx: Ctx) {
     if (next.status === "approved" && (b.status === "approved" || b.completeSet === false) && activeAnswers(p).length < min) {
       throw new GameError("too_few_answers", 400, { count: activeAnswers(p).length, min });
     }
+    if (next.status !== "approved" && (await store.getScheduled())?.promptIds.includes(p.id)) throw new GameError("in_scheduled_dive", 409);
     if (b.asOf && !isDateString(b.asOf)) throw new GameError("bad_date");
     let text: string | undefined;
     if (b.text !== undefined) {
@@ -310,6 +327,11 @@ async function PUTx(req: Request, ctx: Ctx) {
 async function DELETEx(req: Request, ctx: Ctx) {
   const path = (await ctx.params).path;
   await requireAdmin();
+  // DELETE /api/admin/schedule/next
+  if (path[0] === "schedule" && path[1] === "next") {
+    await cancelScheduledDive();
+    return json({ ok: true });
+  }
   // DELETE /api/admin/prompts/{id}/answers/{answerId}?confirmed=1
   if (path[0] === "prompts" && path[2] === "answers" && path.length === 4) {
     const confirmed = new URL(req.url).searchParams.get("confirmed") === "1";

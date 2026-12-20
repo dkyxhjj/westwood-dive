@@ -1,5 +1,5 @@
 import type { SlotOutcome } from "../runState";
-import type { Daily, FinalCounts, Prompt, Report, ReportStatus, ReviewMark, Run, Submission, TierName, UnmatchedInput } from "../types";
+import type { ScheduledDive, Daily, FinalCounts, Prompt, Rating, Report, ReportStatus, ReviewMark, Run, Submission, TierName, UnmatchedInput } from "../types";
 
 export interface RejectedInput {
   date: string;
@@ -59,6 +59,19 @@ export interface Store {
   saveDaily(d: Daily): Promise<void>;
   /** Every published dive, by number. */
   listDailies(): Promise<Daily[]>;
+
+  // The one scheduled dive
+  getScheduled(): Promise<ScheduledDive | undefined>;
+  /** Returns false, saving nothing, if one is already scheduled. */
+  addScheduled(s: ScheduledDive): Promise<boolean>;
+  /** Returns false if nothing is scheduled. */
+  setScheduledTime(at: number): Promise<boolean>;
+  removeScheduled(): Promise<boolean>;
+  /**
+   * In one step, so it can only happen once: takes the scheduled dive if it's due (or `force`) and
+   * saves it as published. Returns it only to the caller that did so.
+   */
+  publishScheduled(now: number, force: boolean): Promise<Daily | undefined>;
 
   // Runs
   getRun(id: string): Promise<Run | undefined>;
@@ -126,6 +139,12 @@ export interface Store {
   addReport(r: Report): Promise<boolean>;
   listReports(): Promise<Report[]>;
   setReportStatus(ids: string[], status: ReportStatus): Promise<void>;
+
+  // Player ratings
+  /** Adds, or updates the one with the same id: a field left out keeps its saved value. */
+  saveRating(r: Rating): Promise<void>;
+  getRating(id: string): Promise<Rating | undefined>;
+  listRatings(puzzleNumber: number): Promise<Rating[]>;
 
   // Rate limiting: returns true if allowed
   rateLimit(key: string, limit: number, windowMs: number): Promise<boolean>;

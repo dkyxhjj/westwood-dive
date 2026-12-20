@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { nextDiveTime } from "@/lib/time";
 import { TIERS } from "@/lib/scoring";
 import { DiveTab, Icon, Wave, WAVE_PATH } from "./pool";
 
@@ -49,6 +50,7 @@ function TierLadder() {
 /** The page before a dive. All it shows comes in as props. */
 export function TitleScreen({
   dive,
+  nextAt,
   streak,
   played,
   loading,
@@ -57,6 +59,7 @@ export function TitleScreen({
 }: {
   /** Null while the current dive is still being fetched. */
   dive: number | null;
+  nextAt?: number | null;
   /** The live streak, 0 without one. */
   streak: number;
   /** Dives played by everyone; null when hidden. */
@@ -89,6 +92,7 @@ export function TitleScreen({
       <button onClick={onStart} disabled={disabled} className="chunk w-full bg-gold px-6 py-4 text-xl font-medium text-navy disabled:opacity-50">
         {loading ? "Diving…" : "Start the dive"}
       </button>
+      {nextAt ? <p className="text-sm text-muted">Next dive: {nextDiveTime(nextAt)}</p> : null}
       <div className="flex flex-wrap justify-center gap-2 text-[0.8125rem] font-bold text-[#0f1f3a]">
         <p className="rounded-full border-2 border-[#0f1f3a] bg-[#ff8a5b] px-3 py-1">🔥 {streak > 0 ? `${streak}-dive streak` : "Finish to keep your streak"}</p>
         {played != null && (
