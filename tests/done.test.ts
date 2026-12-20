@@ -67,6 +67,24 @@ describe("the finished screen", () => {
     expect(render({ dives: 1, average: null }, null, "report-card")).not.toContain("Avg tonight");
   });
 
+  it("orders a report card's page: card, share, stats, answers, rating, links", () => {
+    const html = renderToStaticMarkup(
+      createElement(TierThemeProvider, {
+        id: "report-card",
+        children: createElement(DoneView, { played: { ...played, token: "t" }, streak: null, mine: { dives: 1, average: 300 }, runs: null, copy: "idle", onShare: () => {}, onPractice: () => {} }),
+      }),
+    ).replace(/<!-- -->/g, "");
+    const order = ["Report card", "Share result", "Streak", "Next dive", "Your answers", "Rate today", "See answers", "Practice run", "How to play"].map((t) => html.indexOf(t));
+    expect(order).not.toContain(-1);
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+  });
+
+  it("leaves Classic's page as it was, with no answers or rating", () => {
+    const html = render({ dives: 1, average: 300 }, null);
+    expect(html).not.toMatch(/Your answers|Rate today/);
+    expect(html.indexOf("Streak")).toBeLessThan(html.indexOf("Share result"));
+  });
+
   it("words the tiers", () => {
     expect(tierLine(played.slots)).toBe("1 Epic · 2 Rare · 3 Uncommon · 1 missed");
   });

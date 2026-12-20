@@ -7,10 +7,12 @@ import { useEffect, useState } from "react";
 import type { FinishSummary, Streak } from "@/store/game";
 import { FullDiveBadge } from "./FullDiveBadge";
 import { RankLine, useRank } from "./RankLine";
-import { shareOf } from "./ResultsSummary";
+import { RateDive } from "./RateDive";
+import { shareOf, useDetails, YourAnswers } from "./ResultsSummary";
 import { tierLine } from "./ScoreSquares";
 import { RESULTS } from "./theme/parts";
 import { useTierTheme } from "./theme/TierThemeProvider";
+import { isReportCard } from "@/lib/tierThemes";
 
 export interface PublicStats {
   total: number | null;
@@ -96,8 +98,30 @@ export function DoneView({
   onShare: () => void;
   onPractice: () => void;
 }) {
-  const results = RESULTS[useTierTheme().results];
+  const theme = useTierTheme();
+  const results = RESULTS[theme.results];
   const { Head, Tally, Corner } = results;
+  const rc = isReportCard(theme);
+  // only a report card lists the answers here
+  const details = useDetails(played.runId, rc ? played.token : undefined);
+  const stats = (
+    <>
+      <div className="flex w-full items-stretch gap-2">
+        <Tile className="streak-tile" icon={flame} label="Streak" value={format(streak?.current ?? 0)} under={`best ${streak?.best ?? 0}`} />
+        <Tile icon={goggles} label="Your dives" value={mine ? format(mine.dives) : "…"} />
+        {runs?.total != null && <Tile icon={wave} label="Dives played" value={format(runs.total)} under={`+${format(runs.dive ?? 0)} this dive`} />}
+      </div>
+      <p className="text-sm text-muted">{nextAt ? `Next dive: ${nextDiveTime(nextAt)}` : "Next dive coming soon"}</p>
+    </>
+  );
+  const share = (
+    <>
+      <button onClick={onShare} className="chunk w-full bg-gold px-6 py-3 text-lg font-medium text-navy">
+        {copy === "copied" ? "Copied" : "Share result"}
+      </button>
+      {copy === "failed" && <p className="text-sm">Couldn&apos;t copy. Open See answers and copy the text there.</p>}
+    </>
+  );
   return (
     <div className="pool -mt-4 -mb-6 flex flex-col items-center gap-3 text-center">
       <div className={`relative w-full ${Corner ? "mt-8" : "mt-3"}`}>
@@ -119,18 +143,20 @@ export function DoneView({
         </section>
       </div>
 
-      <div className="flex w-full items-stretch gap-2">
-        <Tile className="streak-tile" icon={flame} label="Streak" value={format(streak?.current ?? 0)} under={`best ${streak?.best ?? 0}`} />
-        <Tile icon={goggles} label="Your dives" value={mine ? format(mine.dives) : "…"} />
-        {runs?.total != null && <Tile icon={wave} label="Dives played" value={format(runs.total)} under={`+${format(runs.dive ?? 0)} this dive`} />}
-      </div>
-
-      <p className="text-sm text-muted">{nextAt ? `Next dive: ${nextDiveTime(nextAt)}` : "Next dive coming soon"}</p>
-
-      <button onClick={onShare} className="chunk w-full bg-gold px-6 py-3 text-lg font-medium text-navy">
-        {copy === "copied" ? "Copied" : "Share result"}
-      </button>
-      {copy === "failed" && <p className="text-sm">Couldn&apos;t copy. Open See answers and copy the text there.</p>}
+      {rc ? (
+        // report card, sharing, the stats, the answers, then the rating
+        <>
+          {share}
+          {stats}
+          <YourAnswers summary={played} details={details} />
+          {played.token && <RateDive key={`rate-${played.runId}`} runId={played.runId} token={played.token} />}
+        </>
+      ) : (
+        <>
+          {stats}
+          {share}
+        </>
+      )}
       <Link href={`/results/${played.puzzleNumber}`} className="chunk w-full bg-cream px-6 py-2.5 font-semibold text-navy">
         See answers
       </Link>

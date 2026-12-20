@@ -89,6 +89,9 @@ export const REPORT_CARD: TierTheme = {
 };
 
 export const TIER_THEMES: TierTheme[] = [REPORT_CARD, CLASSIC];
+
+/** The cream Report Card look, which the finished page's other parts follow too. */
+export const isReportCard = (theme: TierTheme) => theme.results === "reportCard";
 export const DEFAULT_THEME = REPORT_CARD;
 
 /** The preset with this id; the default for none, or one that no longer exists. */

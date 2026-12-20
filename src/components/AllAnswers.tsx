@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import { TierChip } from "./TierChip";
+import { useTierTheme } from "./theme/TierThemeProvider";
+import { isReportCard } from "@/lib/tierThemes";
 
 interface List {
   version: number;
@@ -67,6 +69,7 @@ export function AllAnswers({ dive, index, version }: { dive: number; index: numb
   const [open, setOpen] = useState(false);
   const [list, setList] = useState<List | null>(null);
   const [error, setError] = useState("");
+  const rc = isReportCard(useTierTheme());
 
   async function toggle() {
     setOpen(!open);
@@ -81,10 +84,19 @@ export function AllAnswers({ dive, index, version }: { dive: number; index: numb
   }
 
   return (
-    <div className="px-3 pb-3">
-      <button type="button" onClick={toggle} aria-expanded={open} className="text-sm font-semibold text-link underline underline-offset-4">
-        {open ? "Hide all answers" : "See all answers"}
-      </button>
+    <div className={rc ? "px-4 pb-4" : "px-3 pb-3"}>
+      {rc ? (
+        <button type="button" onClick={toggle} aria-expanded={open} className="inline-flex items-center gap-1 text-sm font-bold text-navy">
+          {open ? "Hide all answers" : "See all answers"}
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" className={open ? "rotate-90" : ""} aria-hidden>
+            <path d="M5 12h14M13 6l6 6-6 6" />
+          </svg>
+        </button>
+      ) : (
+        <button type="button" onClick={toggle} aria-expanded={open} className="text-sm font-semibold text-link underline underline-offset-4">
+          {open ? "Hide all answers" : "See all answers"}
+        </button>
+      )}
       {open && (
         <div className="mt-2">
           {error ? <p className="text-sm">{error}</p> : list ? <AnswerRows list={list} /> : <p className="text-sm text-muted">Loading…</p>}

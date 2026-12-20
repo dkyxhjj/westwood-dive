@@ -3,6 +3,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GET, PUT } from "@/app/api/admin/[...path]/route";
 import { ResultsSummary } from "@/components/ResultsSummary";
+import { AllAnswers } from "@/components/AllAnswers";
+import { ResultCard } from "@/components/ResultCard";
 import { TierChip } from "@/components/TierChip";
 import { TierThemeProvider } from "@/components/theme/TierThemeProvider";
 import { TierGraphic, TierMark } from "@/components/tiers/TierGraphic";
@@ -121,6 +123,30 @@ describe("presets", () => {
     expect(classic).toContain("Prompt 1: Epic");
     expect(classic).not.toContain("Report card");
     expect(classic).not.toMatch(/rc-card|mascot|Overall grade/);
+  });
+});
+
+describe("a report card's answer cards", () => {
+  const slot = (tier: "Legendary" | "Common" | null, answer: string | null) => ({ prompt: "A street in Westwood", category: "c", answer, tier, points: tier === "Legendary" ? 100 : tier ? 10 : 0, rarestFound: [] });
+  const card = (theme: string, s: ReturnType<typeof slot>) => html(theme, createElement(ResultCard, { index: 0, slot: s, children: createElement(AllAnswers, { dive: 1, index: 0 }) }));
+
+  it("shows the answer, the grade badge and a navy points pill, without the grade spelled out", () => {
+    const out = card("report-card", slot("Common", "Gayley"));
+    for (const text of ["rc-num", "A street in Westwood", ">Gayley<", 'aria-label="Grade D"', "+10", "bg-navy", "See all answers"]) expect(out, text).toContain(text);
+    expect(out).not.toMatch(/Grade D<|GRADE|rc-ribbon|underline/);
+  });
+
+  it("ribbons an A+, and marks a miss F with No answer", () => {
+    expect(card("report-card", slot("Legendary", "Kelps"))).toContain("rc-ribbon");
+    const miss = card("report-card", slot(null, null));
+    expect(miss).toContain('aria-label="Grade F"');
+    expect(miss).toContain("No answer");
+  });
+
+  it("leaves Classic's card alone", () => {
+    const out = card("classic", slot("Common", "Gayley"));
+    expect(out).toContain("result-card");
+    expect(out).not.toMatch(/rc-panel|rc-num/);
   });
 });
 
