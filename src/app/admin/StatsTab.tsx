@@ -343,7 +343,7 @@ function RunDetail({ id, onMsg }: { id: string; onMsg: OnMsg }) {
           <span className="block font-semibold">{a.prompt}</span>
           {a.outcome === "answered" ? (
             <span className="block">
-              Typed &ldquo;{a.typed}&rdquo; → {a.matched} · {a.tier} · {a.points} points
+              {a.turnedDown.length > 0 ? <>First typed &ldquo;{a.turnedDown[0]}&rdquo;, submitted</> : "Typed"} &ldquo;{a.typed}&rdquo; → {a.matched} · {a.tier} · {a.points} points
             </span>
           ) : (
             <span className="block">
@@ -351,7 +351,7 @@ function RunDetail({ id, onMsg }: { id: string; onMsg: OnMsg }) {
               {a.typed && a.outcome !== "unreached" ? ", timed out" : ""} · 0 points
             </span>
           )}
-          {a.turnedDown.length > (a.outcome === "answered" ? 0 : 1) && <span className="block text-muted">Turned down: {a.turnedDown.join(", ")}</span>}
+          {a.turnedDown.length > 1 && <span className="block text-muted">Turned down: {a.turnedDown.join(", ")}</span>}
         </li>
       ))}
     </ol>

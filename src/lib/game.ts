@@ -1,4 +1,4 @@
-import { getMatcher, reuseKey } from "./matcher";
+import { getMatcher, MAX_SUGGESTIONS, reuseKey } from "./matcher";
 import { isDone } from "./runState";
 import { scoreAnswer, TIERS } from "./scoring";
 import { GameError } from "./errors";
@@ -219,62 +219,87 @@ export async function getRunPrompt(runId: string, index: number, now = Date.now(
 
 export type AnswerResponse =
   | { valid: true; answer: string; tier: TierName; points: number; matchedBy: "exact" | "fuzzy"; done: true }
-  | { valid: false; reason: string; done: boolean };
+  | { valid: false; reason: string; done: boolean }
+  /** An alias or typo match: nothing is scored. The player fills one in and submits its real name. */
+  | { status: "suggest"; valid: false; done: false; options: { id: string; answer: string }[] };
 
-export async function submitAnswer(runId: string, index: number, rawText: string, now = Date.now()): Promise<AnswerResponse> {
-  const store = getStore();
+/** A run's prompt that can take an answer now, or the reason it can't. */
+async function openSlot(runId: string, index: number, now: number) {
   const run = await liveRun(runId, now);
   if (run.finishedAt) throw new GameError("run_finished", 409);
   const slot = run.slots[index];
   if (!slot) throw new GameError("bad_index");
   if (slot.status === "pending") throw new GameError("prompt_not_started", 409);
   if (slot.status !== "open") throw new GameError("already_done", 409);
-  if (now < slot.previewEndsAt! - 250) return { valid: false, reason: "too_early", done: false };
+  if (now < slot.previewEndsAt! - 250) return { refused: { valid: false, reason: "too_early", done: false } as const };
   if (expireIfLate(slot, now)) {
-    await store.saveRun(run);
-      return { valid: false, reason: "time_up", done: true };
+    await getStore().saveRun(run);
+    return { refused: { valid: false, reason: "time_up", done: true } as const };
   }
+  return { run, slot, prompt: await promptOrThrow(slot.promptId) };
+}
 
-  const text = String(rawText ?? "").slice(0, 80);
-  const prompt = await promptOrThrow(slot.promptId);
-  const m = getMatcher(prompt).match(text);
-
-  if (!m.ok) {
-    if (m.reason !== "too_short") {
-      await store.logUnmatched(run.date, prompt.id, m.normalized, text);
-      slot.rejected = text;
-      await store.saveRun(run);
-    }
-    await store.addSubmission({
-      id: newId(), runId, date: run.date, promptId: prompt.id, rawText: text, answerId: null,
-      matchedBy: null, tier: null, points: 0, counted: run.counted, submittedAt: now,
-    });
-    return { valid: false, reason: m.reason, done: false };
-  }
-
-  const key = reuseKey(m.canonical);
-  if (run.usedKeys.includes(key)) return { valid: false, reason: "already_used", done: false };
-
+/** Locks an answer into its prompt and scores it. */
+async function accept(run: Run, slot: PromptSlot, prompt: Prompt, answerId: string, matchedBy: "exact" | "fuzzy", typed: string, now: number): Promise<AnswerResponse> {
+  const store = getStore();
+  const canonical = prompt.answers.find((a) => a.id === answerId)!.canonical;
   // Counts feed the reveal stats only; they don't affect points.
-  if (run.counted) await store.incrementCount(editionKey(run.date, run.version), prompt.id, m.answerId);
-  const s = scoreAnswer(prompt, m.answerId);
+  if (run.counted) await store.incrementCount(editionKey(run.date, run.version), prompt.id, answerId);
+  const s = scoreAnswer(prompt, answerId);
 
   Object.assign(slot, {
     status: "answered",
-    answerId: m.answerId,
-    answerText: m.canonical,
-    matchedBy: m.matchedBy,
+    answerId,
+    answerText: canonical,
+    matchedBy,
     tier: s.tier,
     points: s.points,
   } satisfies Partial<PromptSlot>);
-  run.usedKeys.push(key);
+  run.usedKeys.push(reuseKey(canonical));
   run.totalScore += s.points;
   await store.saveRun(run);
   await store.addSubmission({
-    id: newId(), runId, date: run.date, promptId: prompt.id, rawText: text, answerId: m.answerId,
-    matchedBy: m.matchedBy, tier: s.tier, points: s.points, counted: run.counted, submittedAt: now,
+    id: newId(), runId: run.id, date: run.date, promptId: prompt.id, rawText: typed, answerId,
+    matchedBy, tier: s.tier, points: s.points, counted: run.counted, submittedAt: now,
   });
-  return { valid: true, answer: m.canonical, tier: s.tier, points: s.points, matchedBy: m.matchedBy, done: true };
+  return { valid: true, answer: canonical, tier: s.tier, points: s.points, matchedBy, done: true };
+}
+
+export async function submitAnswer(runId: string, index: number, rawText: string, now = Date.now()): Promise<AnswerResponse> {
+  const store = getStore();
+  const open = await openSlot(runId, index, now);
+  if (open.refused) return open.refused;
+  const { run, slot, prompt } = open;
+
+  const text = String(rawText ?? "").slice(0, 80);
+  const m = getMatcher(prompt).match(text);
+
+  const alias = m.ok && !!m.alias;
+  if (m.ok && m.matchedBy === "exact" && !alias) {
+    if (run.usedKeys.includes(reuseKey(m.canonical))) {
+      return { valid: false, reason: "already_used", done: false };
+    }
+    return accept(run, slot, prompt, m.answerId, "exact", text, now);
+  }
+
+  const canonical = getMatcher(prompt).canonicalById;
+  const near = m.ok && alias ? [m.answerId] : (m.close ?? []);
+  const options = near.filter((id) => !run.usedKeys.includes(reuseKey(canonical.get(id)!))).slice(0, MAX_SUGGESTIONS);
+  if (near.length && !options.length) return { valid: false, reason: "already_used", done: false };
+
+  // Offered or not, what was typed is turned down: only the answer's own name is ever scored.
+  if (m.ok || m.reason !== "too_short") {
+    if (!options.length) await store.logUnmatched(run.date, prompt.id, m.normalized, text);
+    slot.rejected = text;
+    await store.saveRun(run);
+  }
+  await store.addSubmission({
+    id: newId(), runId, date: run.date, promptId: prompt.id, rawText: text, answerId: null,
+    matchedBy: null, tier: null, points: 0, counted: run.counted, submittedAt: now,
+  });
+  if (options.length) return { status: "suggest", valid: false, done: false, options: options.map((id) => ({ id, answer: canonical.get(id)! })) };
+  // every match left has an offer, so this is a miss
+  return { valid: false, reason: m.ok ? "no_match" : m.reason, done: false };
 }
 
 /** Rarest answers counted players have found on this dive (smallest live counts first). */
@@ -390,4 +415,42 @@ export async function getReveal(ref: string, now = Date.now()) {
     }),
   );
   return { date, puzzleNumber: daily.puzzleNumber, version: daily.version ?? 1, prompts };
+}
+
+const BEST_ANSWERS = 5;
+const BEST_SCORES = 10;
+
+/**
+ * The best-answers page: one closed dive (by number; default the newest closed one) and the list
+ * of closed dives. The current dive is never included, and a prompt it reuses keeps its answers back.
+ */
+export async function bestOfDive(ref: string | null, now = Date.now()) {
+  const store = getStore();
+  const dailies = await publishedDives(now);
+  const current = dailies.at(-1);
+  const closed = dailies.slice(0, -1);
+  const dives = closed.map((d) => d.puzzleNumber).reverse();
+  const daily = ref ? dailies.find((d) => String(d.puzzleNumber) === ref) : closed.at(-1);
+  if (ref && !daily) throw new GameError("no_such_dive", 404);
+  if (ref && daily === current) throw new GameError("not_available_yet", 403);
+  if (!daily) return { dives, dive: null };
+
+  const version = daily.version ?? 1;
+  await finalizeDive(daily.date, now);
+  const prompts = await Promise.all(
+    daily.promptIds.map(async (id) => {
+      const p = await promptOrThrow(id);
+      const about = { text: p.text, category: p.category };
+      if (current!.promptIds.includes(id)) return { ...about, live: true, answers: [] };
+      const final = await store.getFinal(editionKey(daily.date, version), id);
+      const answers = Object.entries(final?.counts ?? {})
+        .filter(([, players]) => players > 0)
+        .map(([aid, players]) => ({ answer: p.answers.find((a) => a.id === aid)?.canonical ?? aid, ...scoreAnswer(p, aid), players }))
+        .sort((a, b) => a.players - b.players || b.points - a.points || a.answer.localeCompare(b.answer))
+        .slice(0, BEST_ANSWERS)
+        .map(({ answer, tier, points, players }) => ({ answer, tier, points, players }));
+      return { ...about, live: false, answers };
+    }),
+  );
+  return { dives, dive: { number: daily.puzzleNumber, prompts, scores: await store.topScores(daily.date, version, BEST_SCORES) } };
 }

@@ -100,6 +100,9 @@ export function ResultsSummary({ summary, onReplay, revealOpen }: { summary: Fin
         <Link href={`/results/${summary.puzzleNumber}`} className="underline underline-offset-4">
           Results page
         </Link>
+        <Link href="/best" className="underline underline-offset-4">
+          Best answers
+        </Link>
         {onReplay && (
           <button onClick={onReplay} className="chunk bg-cream px-4 py-1.5 font-semibold text-fg">
             Practice run (doesn&apos;t count)

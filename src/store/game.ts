@@ -58,6 +58,17 @@ export interface FinishSummary {
   }[];
 }
 
+/** A "did you mean" offer for something typed with a typo. */
+export interface Suggestion {
+  text: string;
+  /** Closest first. */
+  options: { id: string; answer: string }[];
+}
+
+type AnswerReply =
+  | { status: "suggest"; options: Suggestion["options"] }
+  | { status?: undefined; valid: boolean; reason?: string; answer?: string; tier?: TierName; points?: number; done: boolean };
+
 const GRACE_MS = 1_500;
 const FEEDBACK_MS = 2_000;
 
@@ -102,12 +113,14 @@ interface GameState {
   /** The last answer the list turned down, for the struck-through graphic. */
   rejected: string | null;
   submitting: boolean;
+  suggestion: Suggestion | null;
   serverNow: () => number;
   start: () => Promise<void>;
   resume: (date: string, version: number) => Promise<boolean>;
   loadPrompt: (i: number) => Promise<void>;
   beginAnswering: () => void;
   submit: (text: string) => Promise<void>;
+  dismissSuggestion: () => void;
   timeUp: () => void;
   advance: () => Promise<void>;
   reset: () => void;
@@ -127,7 +140,6 @@ async function api<T>(url: string, run: RunInfo | null, init?: RequestInit): Pro
 
 const INVALID_TEXT: Record<string, string> = {
   no_match: "Not on the list. Try another.",
-  ambiguous: "Could be more than one answer. Be more specific.",
   already_used: "You already used that one this run.",
   too_short: "Too short.",
   too_early: "Hold on, the timer hasn't started.",
@@ -146,10 +158,11 @@ export const useGame = create<GameState>((set, get) => ({
   shake: 0,
   rejected: null,
   submitting: false,
+  suggestion: null,
 
   serverNow: () => Date.now() + get().clockOffset,
 
-  reset: () => set({ phase: "idle", run: null, prompt: null, feedback: null, results: [], summary: null, error: null, invalidMsg: null }),
+  reset: () => set({ phase: "idle", run: null, prompt: null, feedback: null, results: [], summary: null, error: null, invalidMsg: null, suggestion: null }),
 
   quit: async () => {
     const { run } = get();
@@ -208,7 +221,7 @@ export const useGame = create<GameState>((set, get) => ({
   loadPrompt: async (i) => {
     const { run } = get();
     if (!run) return;
-    set({ phase: "loading", invalidMsg: null, rejected: null, feedback: null });
+    set({ phase: "loading", invalidMsg: null, rejected: null, feedback: null, suggestion: null });
     try {
       const t0 = Date.now();
       const p = await api<PromptInfo & { serverNow: number; status: string; result: (Feedback & { status: string }) | null }>(`/api/run/${run.runId}/prompt/${i}`, run);
@@ -238,41 +251,44 @@ export const useGame = create<GameState>((set, get) => ({
 
   submit: async (text) => {
     const { run, prompt, phase, submitting } = get();
-    if (!run || !prompt || phase !== "answering" || submitting) return;
-    if (!text.trim()) return;
+    const typed = text.trim();
+    if (!run || !prompt || phase !== "answering" || submitting || !typed) return;
     set({ submitting: true });
+    const here = () => get().run?.runId === run.runId && get().prompt?.index === prompt.index;
     try {
-      const r = await api<{ valid: boolean; reason?: string; answer?: string; tier?: TierName; points?: number; done: boolean }>(
-        `/api/run/${run.runId}/answer`,
-        run,
-        { method: "POST", body: JSON.stringify({ index: prompt.index, text }) },
-      );
-      if (get().run?.runId !== run.runId) return;
-      if (r.valid) {
+      const r = await api<AnswerReply>(`/api/run/${run.runId}/answer`, run, { method: "POST", body: JSON.stringify({ index: prompt.index, text }) });
+      // quit, or out of time, while it was on its way
+      if (!here() || get().phase !== "answering") return;
+      if (r.status === "suggest") {
+        set({ suggestion: { text: typed, options: r.options }, invalidMsg: null, rejected: null });
+      } else if (r.valid) {
         const fb: Feedback = { valid: true, answer: r.answer, tier: r.tier, points: r.points };
-        set((s) => ({ phase: "feedback", feedback: fb, results: [...s.results, fb], invalidMsg: null, rejected: null }));
+        set((s) => ({ phase: "feedback", feedback: fb, results: [...s.results, fb], invalidMsg: null, rejected: null, suggestion: null }));
         setTimeout(() => get().run?.runId === run.runId && get().advance(), FEEDBACK_MS);
       } else if (r.reason === "time_up") {
         get().timeUp();
       } else {
-        set((s) => ({ shake: s.shake + 1, invalidMsg: INVALID_TEXT[r.reason ?? ""] ?? "Not accepted.", rejected: r.reason === "too_early" ? null : text.trim() }));
+        set((s) => ({ shake: s.shake + 1, invalidMsg: INVALID_TEXT[r.reason ?? ""] ?? "Not accepted.", rejected: r.reason === "too_early" ? null : typed, suggestion: null }));
       }
     } catch (e) {
       if (replaced(e, run)) {
         set({ phase: "error", error: "dive_replaced" });
         return;
       }
+      if (!here()) return;
       set((s) => ({ shake: s.shake + 1, rejected: null, invalidMsg: (e as Error).message === "rate_limited" ? "Slow down a little." : "Network hiccup, try again." }));
     } finally {
       set({ submitting: false });
     }
   },
 
+  dismissSuggestion: () => set({ suggestion: null }),
+
   timeUp: () => {
     const { phase, prompt, run } = get();
     if (phase !== "answering" || !prompt) return;
     const fb: Feedback = { valid: false, timeout: true, points: 0 };
-    set((s) => ({ phase: "feedback", feedback: fb, results: [...s.results, fb], invalidMsg: null, rejected: null }));
+    set((s) => ({ phase: "feedback", feedback: fb, results: [...s.results, fb], invalidMsg: null, rejected: null, suggestion: null }));
     // The server only releases the next prompt once this one's deadline + grace has passed.
     const wait = Math.max(FEEDBACK_MS, prompt.deadline + GRACE_MS + 300 - get().serverNow());
     setTimeout(() => get().run?.runId === run?.runId && get().advance(), wait);

@@ -16,7 +16,7 @@ export default function HowToPlay() {
         <li>Finish the dive to keep your streak. Answer all 7 and you get a Full dive badge (no extra points).</li>
         <li>Each answer has a rarity tier, set by hand. The rarer the tier, the more points it&apos;s worth.</li>
       </ol>
-      <p className="text-fg">Nicknames count: BPlate, YRL, Pauley, CS and friends. Small typos are forgiven on longer names; made-up words aren&apos;t.</p>
+      <p className="text-fg">Nicknames count: BPlate, YRL, Pauley, CS and friends. For a nickname, or a small typo on a longer name, you&apos;ll be asked what you meant. Pick a suggestion to fill it in, then press Enter. Made-up words aren&apos;t accepted.</p>
       <table className="paper w-full border-separate border-spacing-0 overflow-hidden text-sm [&_td]:border-t [&_td]:border-tint/15">
         <thead className="label text-left text-muted">
           <tr>

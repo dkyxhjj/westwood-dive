@@ -102,9 +102,14 @@ export function TitleScreen({
           </p>
         )}
       </div>
-      <Link href="/how-to-play" className="text-sm text-link underline underline-offset-4">
-        How to play
-      </Link>
+      <div className="flex flex-wrap justify-center gap-5 text-sm text-link">
+        <Link href="/best" className="underline underline-offset-4">
+          Best answers
+        </Link>
+        <Link href="/how-to-play" className="underline underline-offset-4">
+          How to play
+        </Link>
+      </div>
     </div>
   );
 }

@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { liveStreak, readStreak, resultKey, useGame, type FinishSummary, type Streak } from "@/store/game";
+import { flushSync } from "react-dom";
+import { liveStreak, readStreak, resultKey, useGame, type FinishSummary, type Streak, type Suggestion } from "@/store/game";
 import { categoryLabel } from "@/lib/categoryLabel";
 import { CountdownRing, useMsLeft } from "./CountdownRing";
 import { DepthGauge } from "./DepthGauge";
@@ -52,6 +53,8 @@ function AnswerInput({ inputRef, value, onChange, open, preview, previewEndsAt, 
         autoFocus
         value={value}
         onChange={(e) => onChange(e.target.value)}
+        // a held-down Enter must not run on into the suggestion, then submit it
+        onKeyDown={(e) => e.key === "Enter" && e.repeat && e.preventDefault()}
         readOnly={!open}
         placeholder={open ? "Type your answer" : preview ? `Starts in ${secs}…` : ""}
         autoComplete="off"
@@ -75,6 +78,31 @@ function AnswerInput({ inputRef, value, onChange, open, preview, previewEndsAt, 
           <path d="M4 12h15M13 5l7 7-7 7" />
         </svg>
       </button>
+    </div>
+  );
+}
+
+/** The offer for a nickname or typo. Picking one only fills the box; nothing counts until it's submitted. */
+function DidYouMean({ suggestion, onPick, onEdit }: { suggestion: Suggestion; onPick: (answer: string) => void; onEdit: () => void }) {
+  const { options } = suggestion;
+  const one = options.length === 1;
+  // a press must not take focus from the input, or the phone keyboard closes
+  const keep = (e: React.MouseEvent) => e.preventDefault();
+  return (
+    <div className="paper flex flex-col items-center gap-2 px-3 py-3 text-center" role="group" aria-label="Did you mean">
+      <p className="font-semibold" role="status">
+        {one ? `Did you mean ${options[0].answer}?` : "Did you mean one of these?"}
+      </p>
+      <div className="flex flex-wrap justify-center gap-2">
+        {options.map((o, i) => (
+          <button key={o.id} type="button" onMouseDown={keep} onClick={() => onPick(o.answer)} className={`chunk px-4 py-2 text-sm ${i === 0 ? "bg-gold" : "bg-cream"} text-navy`}>
+            {one ? "Yes" : o.answer}
+          </button>
+        ))}
+        <button type="button" onMouseDown={keep} onClick={onEdit} className="chunk bg-cream px-4 py-2 text-sm text-navy">
+          No, edit
+        </button>
+      </div>
     </div>
   );
 }
@@ -163,7 +191,29 @@ export function GameShell() {
   function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (g.phase !== "answering") return;
-    void g.submit(text);
+    // while a suggestion is up, Enter fills it in; submitting is the next press
+    if (g.suggestion) fill(g.suggestion.options[0].answer);
+    else void g.submit(text);
+  }
+
+  /** Puts an offered name in the box, ready to submit, with the cursor after it. */
+  function fill(answer: string) {
+    flushSync(() => setText(answer));
+    g.dismissSuggestion();
+    const input = inputRef.current;
+    input?.focus();
+    input?.setSelectionRange(answer.length, answer.length);
+  }
+
+  function editSuggestion() {
+    g.dismissSuggestion();
+    inputRef.current?.focus();
+  }
+
+  /** A changed input is a new answer, so an offer made for the old one goes. */
+  function type(value: string) {
+    setText(value);
+    if (g.suggestion) g.dismissSuggestion();
   }
 
   const inRun = g.run && ["loading", "preview", "answering", "feedback"].includes(g.phase);
@@ -259,15 +309,16 @@ export function GameShell() {
             <AnswerInput
               inputRef={inputRef}
               value={text}
-              onChange={setText}
+              onChange={type}
               open={g.phase === "answering"}
               preview={g.phase === "preview"}
               previewEndsAt={p?.previewEndsAt ?? 0}
               serverNow={g.serverNow}
             />
           </form>
-          <p className="text-center text-sm text-muted">Enter to submit · typos are OK</p>
+          <p className="text-center text-sm text-muted">Pick a suggestion to fill it in, then press Enter.</p>
           <div className="flex min-h-18 flex-col gap-1">
+            {g.phase === "answering" && g.suggestion && <DidYouMean suggestion={g.suggestion} onPick={fill} onEdit={editSuggestion} />}
             <p className="text-center text-sm font-bold text-error" aria-live="polite">
               {g.invalidMsg}
             </p>

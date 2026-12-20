@@ -157,7 +157,7 @@ export async function promptPicks(number: string | null, promptId: string | null
   const rejected = [...inputs]
     .map(([normalized, { example, runs }]) => {
       const m = matcher.match(example);
-      return { id: `${daily.date}:${prompt.id}:${normalized}`, example, count: runs.size, matchesNow: m.ok ? m.canonical : null };
+      return { id: `${daily.date}:${prompt.id}:${normalized}`, example, count: runs.size, matchesNow: m.ok && m.matchedBy === "exact" ? m.canonical : null };
     })
     .sort((a, b) => b.count - a.count || a.example.localeCompare(b.example));
 

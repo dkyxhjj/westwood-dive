@@ -10,8 +10,8 @@ import { activeAnswers, type Prompt } from "./types";
  */
 
 export type MatchResult =
-  | { ok: true; answerId: string; canonical: string; matchedBy: "exact" | "fuzzy"; normalized: string; distance: number }
-  | { ok: false; reason: "too_short" | "no_match" | "ambiguous"; normalized: string };
+  | { ok: true; answerId: string; canonical: string; matchedBy: "exact" | "fuzzy"; normalized: string; distance: number; close?: string[]; alias?: boolean }
+  | { ok: false; reason: "too_short" | "no_match" | "ambiguous"; normalized: string; close?: string[] };
 
 export interface CompiledMatcher {
   promptId: string;
@@ -23,6 +23,9 @@ export interface CompiledMatcher {
   warnings: string[];
   match(input: string): MatchResult;
 }
+
+/** How many "did you mean" choices a typo can get. */
+export const MAX_SUGGESTIONS = 3;
 
 /** Shortest alias that may take part in fuzzy matching. 4 chars or fewer is exact-only. */
 const MIN_FUZZY_LEN = 5;
@@ -49,12 +52,14 @@ export function compileMatcher(prompt: Prompt): CompiledMatcher {
   const fillers = [...GLOBAL_FILLERS, ...prompt.fillers];
   const fillerSet = new Set(fillers.flatMap((f) => tokens(f)));
   const exact = new Map<string, string>();
+  /** The keys that are an answer's own name, as opposed to one of its aliases. */
+  const own = new Set<string>();
   const canonicalById = new Map<string, string>();
   const warnings: string[] = [];
   const fuzzyKeys = new Map<string, KeyInfo>();
 
   // Pass 1: full normalized keys for every name (canonical + aliases).
-  const names: { answerId: string; text: string; words: string[]; abbr: boolean }[] = [];
+  const names: { answerId: string; text: string; words: string[]; abbr: boolean; canonical: boolean }[] = [];
   for (const a of activeAnswers(prompt)) {
     canonicalById.set(a.id, a.canonical);
     for (const n of [{ text: a.canonical, kind: "canonical" as const }, ...a.aliases]) {
@@ -62,13 +67,15 @@ export function compileMatcher(prompt: Prompt): CompiledMatcher {
       const key = words.join("");
       if (!key) continue;
       const abbr = n.kind === "abbr" || key.length < MIN_FUZZY_LEN;
-      names.push({ answerId: a.id, text: n.text, words, abbr });
+      const canonical = n.kind === "canonical";
+      names.push({ answerId: a.id, text: n.text, words, abbr, canonical });
       const existing = exact.get(key);
       if (existing && existing !== a.id) {
         warnings.push(`"${n.text}" (${key}) is listed under both ${existing} and ${a.id}; kept ${existing}`);
         continue;
       }
       exact.set(key, a.id);
+      if (canonical) own.add(key);
       if (!abbr) fuzzyKeys.set(key, { key, words, answerId: a.id });
     }
   }
@@ -76,23 +83,25 @@ export function compileMatcher(prompt: Prompt): CompiledMatcher {
   // Pass 2: filler-stripped keys, only when they stay unambiguous: no two answers strip to the
   // same key, and the stripped words aren't the start of another answer's name ("Bruin" from
   // "Bruin Plaza" would also be the start of "Bruin Walk", so the filler word is kept).
-  const stripped = new Map<string, { ids: Set<string>; words: string[] }>();
+  const stripped = new Map<string, { ids: Set<string>; words: string[]; canonical: boolean }>();
   for (const n of names) {
     if (n.abbr) continue;
     const words = n.words.filter((w) => !fillerSet.has(w));
     const s = words.join("");
     if (!s || words.length === n.words.length) continue;
-    const e = stripped.get(s) ?? { ids: new Set<string>(), words };
+    const e = stripped.get(s) ?? { ids: new Set<string>(), words, canonical: false };
     e.ids.add(n.answerId);
+    e.canonical ||= n.canonical;
     stripped.set(s, e);
   }
-  for (const [s, { ids, words }] of stripped) {
+  for (const [s, { ids, words, canonical }] of stripped) {
     if (ids.size > 1) continue;
     const id = [...ids][0];
     const existing = exact.get(s);
     if (existing && existing !== id) continue;
     if (names.some((n) => n.answerId !== id && startsWithWords(n.words, words))) continue;
     exact.set(s, id);
+    if (canonical) own.add(s);
     if (s.length >= MIN_FUZZY_LEN && !fuzzyKeys.has(s)) fuzzyKeys.set(s, { key: s, words, answerId: id });
   }
 
@@ -105,10 +114,12 @@ export function compileMatcher(prompt: Prompt): CompiledMatcher {
     const bareWords = words.filter((w) => !fillerSet.has(w));
     const bare = bareWords.join("");
 
-    for (const k of [full, bare]) {
-      if (!k) continue;
-      const id = exact.get(k);
-      if (id) return { ok: true, answerId: id, canonical: canonicalById.get(id)!, matchedBy: "exact", normalized: full, distance: 0 };
+    const hits = [full, bare].filter((k) => k && exact.has(k));
+    if (hits.length) {
+      // the answer's own name, where either form is it
+      const named = hits.find((k) => own.has(k));
+      const id = exact.get(named ?? hits[0])!;
+      return { ok: true, answerId: id, canonical: canonicalById.get(id)!, matchedBy: "exact", normalized: full, distance: 0, alias: !named };
     }
 
     // Fuzzy: best distance per answer, within the edit limit for the input's length.
@@ -129,11 +140,13 @@ export function compileMatcher(prompt: Prompt): CompiledMatcher {
       }
     }
     if (best.size === 0) return { ok: false, reason: "no_match", normalized: full };
-    const ranked = [...best].sort((a, b) => a[1] - b[1]);
+    const ranked = [...best].sort((a, b) => a[1] - b[1] || canonicalById.get(a[0])!.localeCompare(canonicalById.get(b[0])!));
+    // every answer within reach, closest first, for the player to choose from
+    const close = ranked.map(([id]) => id);
     // Accept a single candidate, or a clear winner. Two equally close answers: reject.
-    if (ranked.length > 1 && ranked[0][1] === ranked[1][1]) return { ok: false, reason: "ambiguous", normalized: full };
+    if (ranked.length > 1 && ranked[0][1] === ranked[1][1]) return { ok: false, reason: "ambiguous", normalized: full, close };
     const [id, d] = ranked[0];
-    return { ok: true, answerId: id, canonical: canonicalById.get(id)!, matchedBy: "fuzzy", normalized: full, distance: d };
+    return { ok: true, answerId: id, canonical: canonicalById.get(id)!, matchedBy: "fuzzy", normalized: full, distance: d, close };
   }
 
   return { promptId: prompt.id, exact, fuzzy, canonicalById, fillers, warnings, match };

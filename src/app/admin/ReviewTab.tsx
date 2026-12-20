@@ -156,6 +156,9 @@ export function ReviewTab({ onMsg }: { onMsg: (m: string) => void }) {
                   {u.reason ? ` · ${u.reason}` : ""}
                 </p>
                 <p className="mb-2 text-xs text-muted">{u.promptText}</p>
+                {u.submitted.length > 0 && (
+                  <p className="mb-2 break-words text-xs">Then submitted: {u.submitted.map((s) => `${s.text}${s.players > 1 ? ` ×${s.players}` : ""}`).join(", ")}</p>
+                )}
                 <div className="flex flex-wrap gap-2">
                   {view === "archived" && (
                     <button className={btn} disabled={busy} onClick={() => post({ action: "restore", ids: [u.id] })}>

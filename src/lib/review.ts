@@ -25,6 +25,8 @@ interface Item {
   /** The spelling most players used. */
   example: string;
   players: number;
+  /** The runs that typed it. */
+  runIds: string[];
   lastAt: number;
   /** Why it's in Filtered. */
   reason?: string;
@@ -36,6 +38,12 @@ export interface Dismissal {
   example: string;
   /** Null when it was dismissed on every prompt. */
   promptText: string | null;
+}
+
+/** Counted the moment it's typed: a typo match only gets a "did you mean". */
+function takes(prompt: Prompt, text: string): boolean {
+  const m = getMatcher(prompt).match(text);
+  return m.ok && m.matchedBy === "exact";
 }
 
 function junkReason(normalized: string, example: string, mostInARun: number): string | undefined {
@@ -64,7 +72,7 @@ async function queue() {
   // handled before there were marks
   for (const u of await store.listUnmatched()) {
     const prompt = prompts.get(u.promptId);
-    if (u.resolved && !(prompt && getMatcher(prompt).match(u.example).ok)) dismiss(`${u.promptId}:${u.normalized}`, u.promptId, u.example);
+    if (u.resolved && !(prompt && takes(prompt, u.example))) dismiss(`${u.promptId}:${u.normalized}`, u.promptId, u.example);
   }
 
   const groups = new Map<string, { date: string; promptId: string; normalized: string; lastAt: number; spellings: Map<string, Set<string>>; runs: Map<string, number> }>();
@@ -85,7 +93,7 @@ async function queue() {
     const prompt: Prompt | undefined = prompts.get(g.promptId);
     const example = [...g.spellings].sort((a, b) => b[1].size - a[1].size || a[0].localeCompare(b[0]))[0][0];
     // added since it was typed: the game would take it now
-    if (prompt && getMatcher(prompt).match(example).ok) continue;
+    if (prompt && takes(prompt, example)) continue;
     const reason = junkReason(g.normalized, example, Math.max(...g.runs.values()));
     const view: ReviewView =
       dismissed.has(`${g.promptId}:${g.normalized}`) || dismissed.has(`*:${g.normalized}`)
@@ -105,6 +113,7 @@ async function queue() {
       normalized: g.normalized,
       example,
       players: new Set([...g.spellings.values()].flatMap((s) => [...s])).size,
+      runIds: [...g.runs.keys()],
       lastAt: g.lastAt,
       ...(view === "filtered" ? { reason } : {}),
       view,
@@ -145,13 +154,22 @@ export async function reviewQueue({ dive, view, all }: ReviewQuery) {
       .sort((a, b) => a.canonical.localeCompare(b.canonical));
   }
 
+  // what those players got accepted on the same prompt afterwards
+  const accepted = (await getStore().runSubmissions([...new Set(shown.flatMap((i) => i.runIds))])).filter((s) => s.answerId !== null);
+  const withSubmitted = shown.map(({ runIds, ...item }) => {
+    const runs = new Set(runIds);
+    const texts = new Map<string, number>();
+    for (const s of accepted) if (s.promptId === item.promptId && runs.has(s.runId)) texts.set(s.rawText, (texts.get(s.rawText) ?? 0) + 1);
+    return { ...item, submitted: [...texts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([text, n]) => ({ text, players: n })) };
+  });
+
   return {
     dive: daily?.puzzleNumber ?? null,
     dives: dailies.map((d) => ({ number: d.puzzleNumber, open: items.filter((i) => i.date === d.date && i.view === "open").length })).reverse(),
     view: shownView,
     counts: { open: open.length, filtered: here.filter((i) => i.view === "filtered").length, archived: archived.length, dismissed: dismissed.length },
     hidden,
-    items: shown,
+    items: withSubmitted,
     dismissed: shownView === "dismissed" ? dismissed : [],
     answers,
   };

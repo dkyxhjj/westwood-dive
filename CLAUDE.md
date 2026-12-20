@@ -30,6 +30,8 @@ There is no lint script configured.
 
 **Answer matching** (`src/lib/matcher.ts`, `normalize.ts`, `damerau.ts`) is a pipeline: normalize → strip per-prompt filler words (only if unambiguous) → exact match against a compiled alias map → fuzzy match via length-scaled Damerau-Levenshtein (0 edits ≤4 chars, 1 edit 5–8, 2 edits 9+). Guardrails: inputs <2 chars rejected, no prefix matching, short/abbreviation aliases (<5 chars) are exact-only, and ties between two equally-close fuzzy candidates are rejected rather than guessed. `compileMatcher` is cached per prompt keyed by a content signature (`getMatcher`), so admin edits to a prompt invalidate the cache automatically. `tests/matcher-cases.csv` + `matcher.test.ts` is the regression set for this — add new typo/non-match cases there rather than inline in the test file.
 
+**Did you mean**: only the answer's own name (an `exact` match without `alias`) is ever scored. An alias, fuzzy or tied match returns `status: "suggest"`; picking one only fills the input, and submitting it is an ordinary answer. What was typed is saved as a turned-down submission either way (Review lists what was submitted afterwards). So every answer's canonical name must match itself exactly (`content.test.ts` checks), and anything asking "is this on the list?" must require `matchedBy === "exact"` (aliases included).
+
 **Matching check** (`src/lib/promptCheck.ts`): generated inputs, other prompts' answers as decoys and the admin's saved guesses, run through the matcher. Used by `npm run check:prompts` (`checkCli.ts`, read-only), the Prompts tab and the draft dive. Problems fail; warnings don't.
 
 **Scoring** (`src/lib/scoring.ts`): an answer's points come only from its tier (`TIERS`). `Answer.tier` (admin or import) always wins; otherwise `Answer.rankTier`, stamped once by `stampRankTiers` from the prior's rank in the prompt (15/25/30/20/10%), applies. Equal-prior prompts get none and score as `DEFAULT_TIER`. Live counts feed the reveal stats only.
@@ -39,6 +41,8 @@ There is no lint script configured.
 **Scheduled dive** (`goLive` in `game.ts`): at most one, holding the next number. No cron: `publishedDives`/`currentDive` and every admin load publish it once its time passes, through `Store.publishScheduled`, one atomic step. While it waits, hand publishing a different dive is refused and its prompts can't be unapproved. Admin enters and reads times in Pacific (`time.ts`); storage is UTC.
 
 **Reveal**: `publishNewDive` calls `finalizeDive`, which freezes the previous dive's counts into `FinalCounts` (never changes priors). `getReveal` takes a dive number or id and refuses the current dive.
+
+**Best answers** (`/best`, `bestOfDive` in `game.ts`): closed dives only, never the current one; answers of a prompt the current dive reuses are withheld.
 
 **Done screen**: `DoneHome.tsx` shows home once the current dive is finished, from `/api/stats/public` (global counts only, CDN-cached 30s, nulls when hidden) and `/api/stats/me` (your total, this dive's average from 5 counted runs).
 

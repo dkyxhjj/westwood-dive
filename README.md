@@ -55,7 +55,8 @@ npm run build && npm start      # production build
 - **No daily reset:** the newest dive stays live until the next one is published. Nothing about the time of day creates, ends or swaps a dive.
 - **Publishing:** by hand, from seven blank slots. "Publish as new dive" makes the next number current, closes the previous one and reveals its answers. "Replace current dive" keeps the number and bumps the version, so everyone can play it again. One counted run per player per dive; a streak is consecutive dives whose counted run was finished.
 - **Points:** come from the answer's tier only, so they don't depend on who else has played.
-- **Tie rule for fuzzy matches:** accept a single candidate, or a clear winner by edit distance; reject when two answers are equally close (PRD: "If two answers are equally close, reject").
+- **Aliases and typos ask first:** only an answer's own name is scored. A listed alias or a fuzzy match gets a "Did you mean" list of up to 3 answers, closest first (ties by name). Picking one fills the input; the player then submits it, with the timer still running. This replaces the PRD's rule of rejecting two equally close answers.
+- **Best answers** (`/best`, `bestOfDive`): closed dives only. Per prompt, the 5 answers fewest players got; plus the top 10 scores, anonymous. A prompt the live dive reuses keeps its answers hidden.
 - **Extra matcher guards:** an input that only adds or drops whole words isn't treated as a typo ("Michigan Tech" doesn't match "Michigan"); a filler-stripped key that is the start of another answer's name isn't added ("Bruin" alone doesn't mean Bruin Plaza). ALL-CAPS codes (COM SCI, STATS) are exact-match only.
 - **Counted run:** claimed when a player presses Start; later runs that day are practice and don't touch counts.
 - **Tier colours / squares:** Legendary 🟪, Epic 🟥, Rare 🟧, Uncommon 🟩, Common 🟦, timeout ⬛.

@@ -172,6 +172,13 @@ export class LocalStore implements Store {
     const runs = this.version(date, version).filter((r) => r.counted && r.finishedAt);
     return { count: runs.length, lower: runs.filter((r) => r.totalScore < score).length };
   }
+  async topScores(date: string, version: number, limit: number) {
+    return this.version(date, version)
+      .filter((r) => r.counted && r.finishedAt)
+      .map((r) => r.totalScore)
+      .sort((a, b) => b - a)
+      .slice(0, limit);
+  }
   async countPlayerRuns(playerId: string) {
     return Object.values(this.data.runs).filter((r) => r.playerId === playerId && r.counted && r.finishedAt).length;
   }

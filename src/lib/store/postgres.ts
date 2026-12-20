@@ -209,6 +209,15 @@ export class PgStore implements Store {
     );
     return { count: Number(row.n), lower: Number(row.lower) };
   }
+  async topScores(date: string, version: number, limit: number) {
+    const rows = await this.run(
+      `select (data->>'totalScore')::int as score from wd_runs
+       where ${OF_VERSION} and data->>'counted' = 'true' and data->>'finishedAt' is not null
+       order by score desc limit $3`,
+      [date, version, limit],
+    );
+    return rows.map((r) => Number(r.score));
+  }
   async countPlayerRuns(playerId: string) {
     const [row] = await this.run(`select count(*)::int as n from wd_runs where data->>'playerId' = $1 and data->>'counted' = 'true' and data->>'finishedAt' is not null`, [playerId]);
     return Number(row.n);
