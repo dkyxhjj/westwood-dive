@@ -149,7 +149,7 @@ export function DoneHome({ played, streak, nextAt, onPractice }: { played: Finis
   const [copy, setCopy] = useState<"idle" | "copied" | "failed">("idle");
 
   const theme = useTierTheme();
-  const betterThan = useRank(played.runId, played.token);
+  const { betterThan } = useRank(played.runId, played.token);
 
   useEffect(() => {
     void getJson<MyStats>("/api/stats/me").then(setMine);

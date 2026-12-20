@@ -57,14 +57,15 @@ describe("presets", () => {
   });
 
   it("grades a miss F in red, and no tier is ever F", () => {
-    expect(REPORT_CARD.missed).toMatchObject({ label: "F", color: "#ff5a4d", emoji: "🟥" });
+    expect(REPORT_CARD.missed).toMatchObject({ label: "F", color: "#ef3b2d", emoji: "🟥" });
     expect(TIERS.map((t) => REPORT_CARD.tiers[t.name].label)).not.toContain("F");
     expect(CLASSIC.missed.label).toBe("Missed");
   });
 
-  it("runs red, orange, yellow, light green, green, gold up the grades", () => {
-    const colors = [REPORT_CARD.missed, ...[...TIERS].reverse().map((t) => REPORT_CARD.tiers[t.name])].map((s) => s.color);
-    expect(colors).toEqual(["#ff5a4d", "#ffab4a", "#ffe45c", "#a6e07a", "#3fc15f", "#ffc21a"]);
+  it("runs red, orange, yellow, green, teal, gold up the grades, white letters but on yellow", () => {
+    const styles = [REPORT_CARD.missed, ...[...TIERS].reverse().map((t) => REPORT_CARD.tiers[t.name])];
+    expect(styles.map((s) => s.color)).toEqual(["#ef3b2d", "#ff8a1f", "#ffd23f", "#3dbb4f", "#14b3a0", "#ffc21a"]);
+    expect(styles.map((s) => s.letter)).toEqual(["#ffffff", "#ffffff", "#0f1f3a", "#ffffff", "#ffffff", "#ffffff"]);
     expect(REPORT_CARD.tiers.Legendary.sparkle).toBe(true);
   });
 
@@ -104,9 +105,15 @@ describe("presets", () => {
     for (const text of ["Report card", "prompt 0", "Grade A", "Grade F", "Total score"]) expect(card).toContain(text);
     expect(html("report-card", createElement(ResultsSummary, { summary: { ...summary, slots: [{ ...slots[1] }] } }))).not.toContain("Out of air");
     expect(card.indexOf("Total score")).toBeGreaterThan(card.indexOf("prompt 1"));
+    // 85 of 200 averages 42.5% a prompt: closest to C, an "ok" mascot
+    expect(card).toContain("Overall grade C");
+    expect(card).toContain('data-mood="ok"');
+    expect(card).toContain('src="/mascot/ok.png"');
+    expect(card).toContain("rc-bar");
     const classic = html("classic", createElement(ResultsSummary, { summary }));
     expect(classic).toContain("Prompt 1: Epic");
     expect(classic).not.toContain("Report card");
+    expect(classic).not.toMatch(/rc-bar|mascot|Overall grade/);
   });
 });
 

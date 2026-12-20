@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { AllAnswers } from "./AllAnswers";
 import type { FinishSummary } from "@/store/game";
 import { FullDiveBadge } from "./FullDiveBadge";
-import { DiveTab, Icon, Wave } from "./pool";
+import { DiveTab, Wave } from "./pool";
 import { RateDive } from "./RateDive";
 import { useRank } from "./RankLine";
 import { ReportMissed } from "./ReportMissed";
@@ -37,8 +37,8 @@ function useDetails(runId: string, token?: string): SlotDetail[] {
 
 export function ResultsSummary({ summary, onReplay, revealOpen }: { summary: FinishSummary; onReplay?: () => void; revealOpen?: boolean }) {
   const theme = useTierTheme();
-  const { Head, Tally } = RESULTS[theme.results];
-  const betterThan = useRank(summary.runId, summary.token);
+  const { Head, Tally, Rank, Corner } = RESULTS[theme.results];
+  const rank = useRank(summary.runId, summary.token);
   const details = useDetails(summary.runId, summary.token);
   const rarest = summary.slots
     .flatMap((s) => s.rarestFound.map((r) => ({ ...r, prompt: s.prompt })))
@@ -47,22 +47,16 @@ export function ResultsSummary({ summary, onReplay, revealOpen }: { summary: Fin
   const report = { runId: summary.runId, date: summary.date, token: summary.token };
   return (
     <div className="pool -mt-4 flex flex-col gap-6">
-      <div className="relative mt-3 text-center">
+      <div className={`relative text-center ${Corner ? "mt-10" : "mt-3"}`}>
         <DiveTab dive={summary.puzzleNumber} />
+        {Corner && <Corner total={summary.totalScore} max={summary.maxScore} />}
         <section className="paper pool-card relative overflow-hidden px-3 pb-9 pt-5">
           <Wave />
           <div className="relative flex flex-col items-center gap-3">
             <Head slots={summary.slots} total={summary.totalScore} max={summary.maxScore} />
-            <div className="flex flex-wrap items-center justify-center gap-2 empty:hidden">
+            <div className="flex w-full flex-wrap items-center justify-center gap-2 empty:hidden">
               <FullDiveBadge slots={summary.slots} />
-              {betterThan !== null && (
-                <p className="flex items-center gap-1.5 rounded-full border-2 border-navy bg-white/70 px-3 py-0.5 text-sm font-semibold">
-                  <Icon size={16}>
-                    <path d="M4 20V12M12 20V4M20 20v-5" />
-                  </Icon>
-                  Better than {betterThan}% of players
-                </p>
-              )}
+              <Rank total={summary.totalScore} max={summary.maxScore} rank={rank} />
             </div>
             <Tally slots={summary.slots} />
             {!summary.counted && <p className="text-sm text-muted">Practice run: it didn&apos;t change this dive&apos;s counts.</p>}

@@ -13,8 +13,8 @@ export interface TierStyle {
   label: string;
   /** Fill for chips, pills and borders. Navy text must read on it. */
   color: string;
-  /** For letters and pen strokes on a pale ground; only the grade badge uses it. */
-  ink?: string;
+  /** The letter on a grade sticker (white unless the fill is too pale); only the grade badge uses it. */
+  letter?: string;
   emoji: string;
   sparkle?: boolean;
 }
@@ -66,14 +66,14 @@ export const REPORT_CARD: TierTheme = {
   id: "report-card",
   name: "Report Card",
   tiers: {
-    Legendary: { label: "A+", color: "#ffc21a", ink: "#8a6100", emoji: "🌟", sparkle: true },
-    Epic: { label: "A", color: "#3fc15f", ink: "#1a7a33", emoji: "🟩" },
-    Rare: { label: "B", color: "#a6e07a", ink: "#3f7a14", emoji: "🟩" },
-    Uncommon: { label: "C", color: "#ffe45c", ink: "#7a6600", emoji: "🟨" },
-    Common: { label: "D", color: "#ffab4a", ink: "#b35600", emoji: "🟧" },
+    Legendary: { label: "A+", color: "#ffc21a", letter: "#ffffff", emoji: "🌟", sparkle: true },
+    Epic: { label: "A", color: "#14b3a0", letter: "#ffffff", emoji: "🟩" },
+    Rare: { label: "B", color: "#3dbb4f", letter: "#ffffff", emoji: "🟩" },
+    Uncommon: { label: "C", color: "#ffd23f", letter: "#0f1f3a", emoji: "🟨" },
+    Common: { label: "D", color: "#ff8a1f", letter: "#ffffff", emoji: "🟧" },
   },
   /** No correct answer: a failing grade. Classic keeps its grey "Missed". */
-  missed: { label: "F", color: "#ff5a4d", ink: "#b3150c", emoji: "🟥" },
+  missed: { label: "F", color: "#ef3b2d", letter: "#ffffff", emoji: "🟥" },
   noun: "Grade",
   badge: "grade",
   results: "reportCard",

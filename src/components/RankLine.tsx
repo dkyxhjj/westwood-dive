@@ -2,17 +2,26 @@
 
 import { useEffect, useState } from "react";
 
-/** The share of the dive's other players a counted run beat. Null while unknown or not shown. */
-export function useRank(runId: string, token?: string): number | null {
-  const [rank, setRank] = useState<{ runId: string; betterThan: number | null } | null>(null);
+export interface Rank {
+  /** The share of the dive's other players a counted run beat. */
+  betterThan: number | null;
+  /** The dive's average counted score. */
+  average: number | null;
+}
+
+const UNKNOWN: Rank = { betterThan: null, average: null };
+
+/** Both null while unknown or not shown. */
+export function useRank(runId: string, token?: string): Rank {
+  const [rank, setRank] = useState<{ runId: string } & Rank | null>(null);
   useEffect(() => {
     if (!token) return;
     fetch(`/api/run/${runId}/rank`, { headers: { "x-run-token": token } })
       .then((r) => (r.ok ? r.json() : null))
-      .then((r) => setRank(r && { runId, betterThan: r.betterThan }))
+      .then((r) => setRank({ runId, betterThan: r?.betterThan ?? null, average: r?.average ?? null }))
       .catch(() => {});
   }, [runId, token]);
-  return rank?.runId === runId ? rank.betterThan : null;
+  return rank?.runId === runId ? rank : UNKNOWN;
 }
 
 export function RankLine({ betterThan }: { betterThan: number | null }) {

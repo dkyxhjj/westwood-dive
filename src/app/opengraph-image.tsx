@@ -2,6 +2,7 @@ import { ImageResponse } from "next/og";
 import { BETA } from "@/lib/beta";
 import { activeTheme } from "@/lib/activeTheme";
 import { TIERS } from "@/lib/scoring";
+import { tiltOf } from "@/lib/reportCard";
 import { GAME_NAME } from "@/lib/share";
 
 export const alt = `${GAME_NAME}: how rare is your UCLA knowledge?`;
@@ -27,21 +28,41 @@ export default async function ShareImage() {
         <div style={{ display: "flex", fontSize: 150, marginTop: 24, lineHeight: 1.1, WebkitTextStroke: "5px #ffffff" }}>{GAME_NAME}</div>
         <div style={{ display: "flex", fontSize: 50, marginTop: 20, color: CREAM }}>How rare is your UCLA knowledge?</div>
         <div style={{ display: "flex", gap: 20, marginTop: 64 }}>
-          {[...TIERS].reverse().map((t) => {
-            const { label, color, ink, sparkle } = theme.tiers[t.name];
+          {[...TIERS].reverse().map((t, i) => {
+            const { label, color, letter, sparkle } = theme.tiers[t.name];
             if (theme.badge !== "grade")
               return (
                 <div key={t.name} style={{ display: "flex", background: color, color: INK, border: `5px solid ${INK}`, borderRadius: 999, padding: "10px 28px", fontSize: 32, WebkitTextStroke: `1px ${INK}` }}>
                   {label}
                 </div>
               );
+            // the same sticker as the results screen (GradeBadge): solid fill, thick outline, offset shadow
+            const white = (letter ?? "#ffffff").toLowerCase() === "#ffffff";
             return (
-              <div key={t.name} style={{ display: "flex", position: "relative", alignItems: "center", justifyContent: "center", width: 112, height: 112, background: "#ffffff", color: ink, border: `8px solid ${ink}`, borderRadius: 30, transform: "rotate(-7deg)", fontSize: 58, WebkitTextStroke: `2px ${ink}` }}>
-                <div style={{ display: "flex", position: "absolute", top: 4, left: 4, right: 4, bottom: 4, borderRadius: 18, background: color, opacity: 0.35 }} />
+              <div
+                key={t.name}
+                style={{
+                  display: "flex",
+                  position: "relative",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  width: 112,
+                  height: 112,
+                  background: color,
+                  color: letter ?? "#ffffff",
+                  border: `8px solid ${INK}`,
+                  borderRadius: 30,
+                  boxShadow: `9px 9px 0 ${INK}`,
+                  transform: `rotate(${tiltOf(i)}deg)`,
+                  fontSize: 60,
+                  ...(white ? { WebkitTextStroke: `4px ${INK}` } : {}),
+                }}
+              >
+                <div style={{ display: "flex", position: "absolute", top: 10, left: 14, width: 30, height: 8, borderRadius: 8, background: "#ffffff", opacity: 0.55 }} />
                 <div style={{ display: "flex" }}>{label}</div>
                 {sparkle && (
-                  <svg width="44" height="44" viewBox="0 0 20 20" style={{ position: "absolute", top: -26, right: -26 }}>
-                    <path d="M10 0l2.500 7.500L20 10l-7.500 2.500L10 20l-2.500-7.500L0 10l7.500-2.500Z" fill={YELLOW} stroke={INK} />
+                  <svg width="48" height="48" viewBox="0 0 20 20" style={{ position: "absolute", top: -30, right: -30 }}>
+                    <path d="M10 0l2.500 7.500L20 10l-7.500 2.500L10 20l-2.500-7.500L0 10l7.500-2.500Z" fill={YELLOW} stroke={INK} strokeWidth="1.200" />
                   </svg>
                 )}
               </div>

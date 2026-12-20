@@ -1,18 +1,50 @@
 import type { TierStyle } from "@/lib/tierThemes";
 
-/** A grade marked on a test paper: a tilted rounded square in pen, gone round twice. */
-export function GradeBadge({ style, size = 32, label = style.label }: { style: TierStyle; size?: number; label?: string }) {
-  const ink = style.ink ?? "#0f1f3a";
+export const STICKER_INK = "#0f1f3a";
+
+/**
+ * A grade sticker: a solid rounded square with a thick dark outline and an offset shadow, the
+ * letter white (outlined so it reads on gold) or dark on a pale fill. A+ gets a sparkle.
+ */
+export function GradeBadge({
+  style,
+  size = 32,
+  label = style.label,
+  tilt = -7,
+  name = `Grade ${label}`,
+}: {
+  style: TierStyle;
+  size?: number;
+  label?: string;
+  tilt?: number;
+  /** What a screen reader hears. */
+  name?: string;
+}) {
+  const letter = style.letter ?? "#ffffff";
+  const light = letter.toLowerCase() === "#ffffff";
   return (
-    <svg role="img" aria-label={`Grade ${label}`} width={size} height={size} viewBox="0 0 48 48" className="shrink-0">
-      <g transform="rotate(-7 24 24)">
-        <rect x="5" y="5" width="38" height="38" rx="11" fill={`color-mix(in srgb, ${style.color} 35%, white)`} stroke={ink} strokeWidth="3" />
-        <path d="M9 14Q10 8 17 7.500L34 8Q41 9 41 17" fill="none" stroke={ink} strokeWidth="1.300" strokeLinecap="round" opacity="0.7" />
-        <text x="24" y="33" textAnchor="middle" fontSize={label.length > 1 ? 22 : 26} fontWeight="700" fill={ink} style={{ fontFamily: "var(--font-display)" }}>
+    <svg role="img" aria-label={name} width={size} height={size} viewBox="0 0 52 52" className="shrink-0 overflow-visible">
+      <g transform={`rotate(${tilt} 24 24)`}>
+        <rect x="8" y="8" width="38" height="38" rx="11" fill={STICKER_INK} />
+        <rect x="4.500" y="4.500" width="38" height="38" rx="11" fill={style.color} stroke={STICKER_INK} strokeWidth="3.500" />
+        <path d="M10.500 17Q11 10.500 18 10.500H23" fill="none" stroke="#ffffff" strokeOpacity="0.55" strokeWidth="3" strokeLinecap="round" />
+        <text
+          x="23.500"
+          y="33"
+          textAnchor="middle"
+          fontSize={label.length > 1 ? 21 : 25}
+          fontWeight="700"
+          fill={letter}
+          stroke={light ? STICKER_INK : "none"}
+          strokeWidth={light ? 3.500 : 0}
+          strokeLinejoin="round"
+          paintOrder="stroke"
+          style={{ fontFamily: "var(--font-display)" }}
+        >
           {label}
         </text>
       </g>
-      {style.sparkle && <path d="M40 1l2.200 5.300L48 8.500l-5.800 2.200L40 16l-2.200-5.300L32 8.500l5.800-2.200Z" fill="#ffd100" stroke="#0f1f3a" strokeWidth="1.200" strokeLinejoin="round" />}
+      {style.sparkle && <path d="M43 -2l2.400 5.800L51 6.200l-5.600 2.400L43 14.400l-2.400-5.800L35 6.200l5.600-2.400Z" fill="#ffd100" stroke={STICKER_INK} strokeWidth="1.500" strokeLinejoin="round" />}
     </svg>
   );
 }

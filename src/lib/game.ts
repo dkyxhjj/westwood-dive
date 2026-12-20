@@ -160,12 +160,17 @@ export async function quitRun(runId: string, now = Date.now()) {
 /** The share of the dive's other counted players scoring lower is only shown from this many runs. */
 export const MIN_RUNS_FOR_RANK = 10;
 
-/** Null for practice and unfinished runs, and until enough counted runs have finished. */
-export async function runRank(runId: string): Promise<{ betterThan: number | null }> {
+/**
+ * The share of counted runs scoring lower, and their average score (rounded). Both null for
+ * practice and unfinished runs, and until enough counted runs have finished.
+ */
+export async function runRank(runId: string): Promise<{ betterThan: number | null; average: number | null }> {
   const run = await loadRun(runId);
-  if (!run.counted || !run.finishedAt) return { betterThan: null };
-  const { count, lower } = await getStore().scoreRank(run.date, run.version ?? 1, run.totalScore);
-  return { betterThan: count >= MIN_RUNS_FOR_RANK ? Math.floor((lower / (count - 1)) * 100) : null };
+  if (!run.counted || !run.finishedAt) return { betterThan: null, average: null };
+  const store = getStore();
+  const [{ count, lower }, scores] = await Promise.all([store.scoreRank(run.date, run.version ?? 1, run.totalScore), store.scoreStats(run.date, run.version ?? 1)]);
+  if (count < MIN_RUNS_FOR_RANK) return { betterThan: null, average: null };
+  return { betterThan: Math.floor((lower / (count - 1)) * 100), average: scores.count ? Math.round(scores.total / scores.count) : null };
 }
 
 /**
