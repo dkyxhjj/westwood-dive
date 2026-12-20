@@ -65,7 +65,7 @@
       "kind": "abbr"
      }
     ],
-    "tier": "Uncommon",
+    "tier": "Common",
     "rankTier": "Common"
    },
    {
@@ -90,7 +90,7 @@
       "kind": "abbr"
      }
     ],
-    "tier": "Uncommon",
+    "tier": "Common",
     "rankTier": "Common"
    },
    {
@@ -544,7 +544,7 @@
      }
     ],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "boondockscoffeeroasters",
@@ -556,7 +556,7 @@
      }
     ],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "lephanttea",
@@ -572,7 +572,7 @@
      }
     ],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "thestudyathedrick",
@@ -616,7 +616,7 @@
      }
     ],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "sanaacafe",
@@ -898,21 +898,21 @@
     "canonical": "Alhambra",
     "aliases": [],
     "prior": 1,
-    "tier": "Common"
+    "tier": "Uncommon"
    },
    {
     "id": "anaheim",
     "canonical": "Anaheim",
     "aliases": [],
     "prior": 1,
-    "tier": "Common"
+    "tier": "Uncommon"
    },
    {
     "id": "arcadia",
     "canonical": "Arcadia",
     "aliases": [],
     "prior": 1,
-    "tier": "Common"
+    "tier": "Uncommon"
    },
    {
     "id": "beverlyhills",
@@ -932,28 +932,28 @@
      }
     ],
     "prior": 1,
-    "tier": "Common"
+    "tier": "Uncommon"
    },
    {
     "id": "burbank",
     "canonical": "Burbank",
     "aliases": [],
     "prior": 1,
-    "tier": "Common"
+    "tier": "Uncommon"
    },
    {
     "id": "calabasas",
     "canonical": "Calabasas",
     "aliases": [],
     "prior": 1,
-    "tier": "Common"
+    "tier": "Uncommon"
    },
    {
     "id": "compton",
     "canonical": "Compton",
     "aliases": [],
     "prior": 1,
-    "tier": "Common"
+    "tier": "Uncommon"
    },
    {
     "id": "culvercity",
@@ -965,21 +965,21 @@
      }
     ],
     "prior": 1,
-    "tier": "Common"
+    "tier": "Uncommon"
    },
    {
     "id": "fullerton",
     "canonical": "Fullerton",
     "aliases": [],
     "prior": 1,
-    "tier": "Common"
+    "tier": "Uncommon"
    },
    {
     "id": "glendale",
     "canonical": "Glendale",
     "aliases": [],
     "prior": 1,
-    "tier": "Common"
+    "tier": "Uncommon"
    },
    {
     "id": "huntingtonbeach",
@@ -999,14 +999,14 @@
      }
     ],
     "prior": 1,
-    "tier": "Common"
+    "tier": "Uncommon"
    },
    {
     "id": "inglewood",
     "canonical": "Inglewood",
     "aliases": [],
     "prior": 1,
-    "tier": "Common"
+    "tier": "Uncommon"
    },
    {
     "id": "irvine",
@@ -1020,7 +1020,7 @@
     "canonical": "Laguna Beach",
     "aliases": [],
     "prior": 1,
-    "tier": "Common"
+    "tier": "Uncommon"
    },
    {
     "id": "longbeach",
@@ -1036,7 +1036,7 @@
      }
     ],
     "prior": 1,
-    "tier": "Common"
+    "tier": "Uncommon"
    },
    {
     "id": "losangeles",
@@ -1063,7 +1063,7 @@
     "canonical": "Malibu",
     "aliases": [],
     "prior": 1,
-    "tier": "Common"
+    "tier": "Uncommon"
    },
    {
     "id": "manhattanbeach",
@@ -1079,7 +1079,7 @@
      }
     ],
     "prior": 1,
-    "tier": "Common"
+    "tier": "Uncommon"
    },
    {
     "id": "newportbeach",
@@ -1091,28 +1091,28 @@
      }
     ],
     "prior": 1,
-    "tier": "Common"
+    "tier": "Uncommon"
    },
    {
     "id": "oxnard",
     "canonical": "Oxnard",
     "aliases": [],
     "prior": 1,
-    "tier": "Common"
+    "tier": "Rare"
    },
    {
     "id": "palmsprings",
     "canonical": "Palm Springs",
     "aliases": [],
     "prior": 1,
-    "tier": "Common"
+    "tier": "Uncommon"
    },
    {
     "id": "pasadena",
     "canonical": "Pasadena",
     "aliases": [],
     "prior": 1,
-    "tier": "Common"
+    "tier": "Uncommon"
    },
    {
     "id": "ranchocucamonga",
@@ -1128,7 +1128,7 @@
      }
     ],
     "prior": 1,
-    "tier": "Common"
+    "tier": "Rare"
    },
    {
     "id": "redondobeach",
@@ -1140,14 +1140,14 @@
      }
     ],
     "prior": 1,
-    "tier": "Common"
+    "tier": "Rare"
    },
    {
     "id": "riverside",
     "canonical": "Riverside",
     "aliases": [],
     "prior": 1,
-    "tier": "Common"
+    "tier": "Uncommon"
    },
    {
     "id": "sanbernardino",
@@ -1163,7 +1163,7 @@
      }
     ],
     "prior": 1,
-    "tier": "Common"
+    "tier": "Uncommon"
    },
    {
     "id": "sandiego",
@@ -1186,14 +1186,14 @@
     "canonical": "Santa Ana",
     "aliases": [],
     "prior": 1,
-    "tier": "Common"
+    "tier": "Uncommon"
    },
    {
     "id": "santabarbara",
     "canonical": "Santa Barbara",
     "aliases": [],
     "prior": 1,
-    "tier": "Common"
+    "tier": "Uncommon"
    },
    {
     "id": "santaclarita",
@@ -1205,7 +1205,7 @@
      }
     ],
     "prior": 1,
-    "tier": "Common"
+    "tier": "Rare"
    },
    {
     "id": "santamonica",
@@ -1229,14 +1229,14 @@
      }
     ],
     "prior": 1,
-    "tier": "Common"
+    "tier": "Rare"
    },
    {
     "id": "torrance",
     "canonical": "Torrance",
     "aliases": [],
     "prior": 1,
-    "tier": "Common"
+    "tier": "Uncommon"
    },
    {
     "id": "ventura",
@@ -1248,7 +1248,7 @@
      }
     ],
     "prior": 1,
-    "tier": "Common"
+    "tier": "Uncommon"
    },
    {
     "id": "westhollywood",
@@ -1260,7 +1260,7 @@
      }
     ],
     "prior": 1,
-    "tier": "Common"
+    "tier": "Uncommon"
    },
    {
     "id": "agourahills",
@@ -1272,7 +1272,7 @@
      }
     ],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "bakersfield",
@@ -1284,56 +1284,56 @@
      }
     ],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "buenapark",
     "canonical": "Buena Park",
     "aliases": [],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "camarillo",
     "canonical": "Camarillo",
     "aliases": [],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "carlsbad",
     "canonical": "Carlsbad",
     "aliases": [],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "carson",
     "canonical": "Carson",
     "aliases": [],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "cerritos",
     "canonical": "Cerritos",
     "aliases": [],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "chino",
     "canonical": "Chino",
     "aliases": [],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "chinohills",
     "canonical": "Chino Hills",
     "aliases": [],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "chulavista",
@@ -1345,21 +1345,21 @@
      }
     ],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "claremont",
     "canonical": "Claremont",
     "aliases": [],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "corona",
     "canonical": "Corona",
     "aliases": [],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "coronado",
@@ -1371,14 +1371,14 @@
      }
     ],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "costamesa",
     "canonical": "Costa Mesa",
     "aliases": [],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "danapoint",
@@ -1390,14 +1390,14 @@
      }
     ],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "delmar",
     "canonical": "Del Mar",
     "aliases": [],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "diamondbar",
@@ -1409,77 +1409,77 @@
      }
     ],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "downey",
     "canonical": "Downey",
     "aliases": [],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "elmonte",
     "canonical": "El Monte",
     "aliases": [],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "elsegundo",
     "canonical": "El Segundo",
     "aliases": [],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "encinitas",
     "canonical": "Encinitas",
     "aliases": [],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "escondido",
     "canonical": "Escondido",
     "aliases": [],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "fontana",
     "canonical": "Fontana",
     "aliases": [],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "gardena",
     "canonical": "Gardena",
     "aliases": [],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "gardengrove",
     "canonical": "Garden Grove",
     "aliases": [],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "goleta",
     "canonical": "Goleta",
     "aliases": [],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "hawthorne",
     "canonical": "Hawthorne",
     "aliases": [],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "hermosabeach",
@@ -1491,42 +1491,42 @@
      }
     ],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "indio",
     "canonical": "Indio",
     "aliases": [],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "lakeforest",
     "canonical": "Lake Forest",
     "aliases": [],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "lakewood",
     "canonical": "Lakewood",
     "aliases": [],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "lancaster",
     "canonical": "Lancaster",
     "aliases": [],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "missionviejo",
     "canonical": "Mission Viejo",
     "aliases": [],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "montereypark",
@@ -1538,7 +1538,7 @@
      }
     ],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "morenovalley",
@@ -1554,14 +1554,14 @@
      }
     ],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "norwalk",
     "canonical": "Norwalk",
     "aliases": [],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "oceanside",
@@ -1573,42 +1573,42 @@
      }
     ],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "ontario",
     "canonical": "Ontario",
     "aliases": [],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "orange",
     "canonical": "Orange",
     "aliases": [],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "palmdesert",
     "canonical": "Palm Desert",
     "aliases": [],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "palmdale",
     "canonical": "Palmdale",
     "aliases": [],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "pomona",
     "canonical": "Pomona",
     "aliases": [],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "ranchopalosverdes",
@@ -1620,35 +1620,35 @@
      }
     ],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "redlands",
     "canonical": "Redlands",
     "aliases": [],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "rosemead",
     "canonical": "Rosemead",
     "aliases": [],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "sanclemente",
     "canonical": "San Clemente",
     "aliases": [],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "sangabriel",
     "canonical": "San Gabriel",
     "aliases": [],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "sanluisobispo",
@@ -1660,21 +1660,21 @@
      }
     ],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "sanmarino",
     "canonical": "San Marino",
     "aliases": [],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "sealbeach",
     "canonical": "Seal Beach",
     "aliases": [],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "simivalley",
@@ -1686,7 +1686,7 @@
      }
     ],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "southpasadena",
@@ -1702,63 +1702,63 @@
      }
     ],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "temecula",
     "canonical": "Temecula",
     "aliases": [],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "templecity",
     "canonical": "Temple City",
     "aliases": [],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "tustin",
     "canonical": "Tustin",
     "aliases": [],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "walnut",
     "canonical": "Walnut",
     "aliases": [],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "westcovina",
     "canonical": "West Covina",
     "aliases": [],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "westminster",
     "canonical": "Westminster",
     "aliases": [],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "whittier",
     "canonical": "Whittier",
     "aliases": [],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "yorbalinda",
     "canonical": "Yorba Linda",
     "aliases": [],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "alisoviejo",
@@ -2994,7 +2994,7 @@
     "canonical": "Japan",
     "aliases": [],
     "prior": 1,
-    "tier": "Common"
+    "tier": "Uncommon"
    },
    {
     "id": "taiwan",
@@ -3010,21 +3010,21 @@
      }
     ],
     "prior": 1,
-    "tier": "Common"
+    "tier": "Uncommon"
    },
    {
     "id": "canada",
     "canonical": "Canada",
     "aliases": [],
     "prior": 1,
-    "tier": "Common"
+    "tier": "Uncommon"
    },
    {
     "id": "mexico",
     "canonical": "Mexico",
     "aliases": [],
     "prior": 1,
-    "tier": "Common"
+    "tier": "Uncommon"
    },
    {
     "id": "unitedkingdom",
@@ -3048,7 +3048,7 @@
      }
     ],
     "prior": 1,
-    "tier": "Common"
+    "tier": "Uncommon"
    },
    {
     "id": "hongkong",
@@ -3100,14 +3100,14 @@
     "canonical": "Malaysia",
     "aliases": [],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "thailand",
     "canonical": "Thailand",
     "aliases": [],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "france",
@@ -3133,14 +3133,14 @@
     "canonical": "Italy",
     "aliases": [],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "spain",
     "canonical": "Spain",
     "aliases": [],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "brazil",
@@ -3159,21 +3159,21 @@
     "canonical": "Australia",
     "aliases": [],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "iran",
     "canonical": "Iran",
     "aliases": [],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "israel",
     "canonical": "Israel",
     "aliases": [],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "turkey",
@@ -3538,7 +3538,7 @@
      }
     ],
     "prior": 1,
-    "tier": "Common"
+    "tier": "Uncommon"
    },
    {
     "id": "sammyomosigho",
@@ -3554,7 +3554,7 @@
      }
     ],
     "prior": 1,
-    "tier": "Common"
+    "tier": "Uncommon"
    },
    {
     "id": "tydieffenbach",
@@ -3566,7 +3566,7 @@
      }
     ],
     "prior": 1,
-    "tier": "Common"
+    "tier": "Uncommon"
    },
    {
     "id": "semajmorgan",
@@ -3578,7 +3578,7 @@
      }
     ],
     "prior": 1,
-    "tier": "Common"
+    "tier": "Uncommon"
    },
    {
     "id": "maddeniamaleava",
@@ -3590,7 +3590,7 @@
      }
     ],
     "prior": 1,
-    "tier": "Common"
+    "tier": "Uncommon"
    },
    {
     "id": "brandonwilliams",
@@ -3637,14 +3637,14 @@
      }
     ],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "anthonywoods",
     "canonical": "Anthony Woods",
     "aliases": [],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "aidanmizell",
@@ -3656,7 +3656,7 @@
      }
     ],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "sahirwest",
@@ -3668,21 +3668,21 @@
      }
     ],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "jalenwoods",
     "canonical": "Jalen Woods",
     "aliases": [],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "tashawnjames",
     "canonical": "Ta'Shawn James",
     "aliases": [],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "brianrowejr",
@@ -3698,7 +3698,7 @@
      }
     ],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "mateenbhaghani",
@@ -3710,7 +3710,7 @@
      }
     ],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "jaivianthomas",
@@ -3722,7 +3722,7 @@
      }
     ],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "taojohnson",
@@ -3734,7 +3734,7 @@
      }
     ],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "mikeymatthews",
@@ -3758,7 +3758,7 @@
      }
     ],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "azavierrobinson",
@@ -4281,14 +4281,14 @@
     "canonical": "Kimchi",
     "aliases": [],
     "prior": 1,
-    "tier": "Common"
+    "tier": "Uncommon"
    },
    {
     "id": "edamame",
     "canonical": "Edamame",
     "aliases": [],
     "prior": 1,
-    "tier": "Common"
+    "tier": "Uncommon"
    },
    {
     "id": "seaweedsalad",
@@ -4300,7 +4300,7 @@
      }
     ],
     "prior": 1,
-    "tier": "Common"
+    "tier": "Uncommon"
    },
    {
     "id": "lettuce",
@@ -4382,14 +4382,14 @@
      }
     ],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "redsriracha",
     "canonical": "Red Sriracha",
     "aliases": [],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "kickinmayo",
@@ -4405,7 +4405,7 @@
      }
     ],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "cornsalsa",
@@ -4902,7 +4902,7 @@
      }
     ],
     "prior": 1,
-    "tier": "Common"
+    "tier": "Uncommon"
    },
    {
     "id": "chickfila",
@@ -4916,7 +4916,7 @@
     "canonical": "CAVA",
     "aliases": [],
     "prior": 1,
-    "tier": "Common"
+    "tier": "Uncommon"
    },
    {
     "id": "lamonicasnypizza",
@@ -4928,7 +4928,7 @@
      }
     ],
     "prior": 1,
-    "tier": "Common"
+    "tier": "Uncommon"
    },
    {
     "id": "kazunoritheoriginalhandrollbar",
@@ -5014,14 +5014,14 @@
      }
     ],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "bruxie",
     "canonical": "Bruxie",
     "aliases": [],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "roccostavern",
@@ -5033,7 +5033,7 @@
      }
     ],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "gogobopkoreanricebar",
@@ -5045,7 +5045,7 @@
      }
     ],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "zhangliangmalatang",
@@ -5061,7 +5061,7 @@
      }
     ],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "emporiumthai",
@@ -5423,7 +5423,7 @@
      }
     ],
     "prior": 1,
-    "tier": "Common"
+    "tier": "Uncommon"
    },
    {
     "id": "gayleyavenue",
@@ -5455,7 +5455,7 @@
      }
     ],
     "prior": 1,
-    "tier": "Common"
+    "tier": "Uncommon"
    },
    {
     "id": "hilgardavenue",
@@ -5471,7 +5471,7 @@
      }
     ],
     "prior": 1,
-    "tier": "Common"
+    "tier": "Uncommon"
    },
    {
     "id": "bruinwalk",
@@ -5485,7 +5485,7 @@
     "canonical": "Westwood Plaza",
     "aliases": [],
     "prior": 1,
-    "tier": "Common"
+    "tier": "Uncommon"
    },
    {
     "id": "charleseyoungdrive",
@@ -5521,7 +5521,7 @@
      }
     ],
     "prior": 1,
-    "tier": "Common"
+    "tier": "Uncommon"
    },
    {
     "id": "veteranavenue",
@@ -5569,7 +5569,7 @@
      }
     ],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "broxtonavenue",
@@ -5601,7 +5601,7 @@
      }
     ],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "landfairavenue",
@@ -5673,7 +5673,7 @@
      }
     ],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "tivertonavenue",
@@ -5693,7 +5693,7 @@
      }
     ],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "keltonavenue",
@@ -5709,7 +5709,7 @@
      }
     ],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "midvaleavenue",
@@ -5725,7 +5725,7 @@
      }
     ],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "ophirdrive",
@@ -5741,7 +5741,7 @@
      }
     ],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "santamonicaboulevard",
@@ -5757,7 +5757,7 @@
      }
     ],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "glenrockavenue",
@@ -6572,7 +6572,7 @@
      }
     ],
     "prior": 1,
-    "tier": "Common"
+    "tier": "Uncommon"
    },
    {
     "id": "ackermanstudentunion",
@@ -6604,7 +6604,7 @@
      }
     ],
     "prior": 1,
-    "tier": "Common"
+    "tier": "Uncommon"
    },
    {
     "id": "johnwoodencenter",
@@ -6624,7 +6624,7 @@
      }
     ],
     "prior": 1,
-    "tier": "Common"
+    "tier": "Uncommon"
    },
    {
     "id": "boelterhall",
@@ -6652,7 +6652,7 @@
      }
     ],
     "prior": 1,
-    "tier": "Common"
+    "tier": "Uncommon"
    },
    {
     "id": "bunchehall",
@@ -6752,7 +6752,7 @@
      }
     ],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "studentactivitiescenter",
@@ -6764,7 +6764,7 @@
      }
     ],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "moorehall",
@@ -6792,7 +6792,7 @@
      }
     ],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "engineeringvi",
@@ -6832,7 +6832,7 @@
      }
     ],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "younghall",
@@ -6868,7 +6868,7 @@
      }
     ],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "rolfehall",
@@ -7506,7 +7506,7 @@
      }
     ],
     "prior": 1,
-    "tier": "Common"
+    "tier": "Uncommon"
    },
    {
     "id": "thestudyathedrick",
@@ -7526,7 +7526,7 @@
      }
     ],
     "prior": 1,
-    "tier": "Common"
+    "tier": "Uncommon"
    },
    {
     "id": "rendezvous",
@@ -7585,7 +7585,7 @@
     "canonical": "Bruin Bowl",
     "aliases": [],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "epicuriaatackerman",
@@ -7633,21 +7633,21 @@
      }
     ],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "tacobell",
     "canonical": "Taco Bell",
     "aliases": [],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "bombshelter",
     "canonical": "Bomb Shelter",
     "aliases": [],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "northernlights",
@@ -8445,7 +8445,7 @@
      }
     ],
     "prior": 1,
-    "tier": "Common"
+    "tier": "Uncommon"
    },
    {
     "id": "politicalscience40",
@@ -8469,7 +8469,7 @@
      }
     ],
     "prior": 1,
-    "tier": "Common"
+    "tier": "Uncommon"
    },
    {
     "id": "economics1",
@@ -8485,7 +8485,7 @@
      }
     ],
     "prior": 1,
-    "tier": "Common"
+    "tier": "Uncommon"
    },
    {
     "id": "chemistry14a",
@@ -8633,7 +8633,7 @@
      }
     ],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "filmandtelevision4",
@@ -8673,7 +8673,7 @@
      }
     ],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "musicology68",
@@ -8693,7 +8693,7 @@
      }
     ],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "lifesciences15",
@@ -8713,7 +8713,7 @@
      }
     ],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "classics10",
@@ -9383,7 +9383,7 @@
      }
     ],
     "prior": 1,
-    "tier": "Common"
+    "tier": "Uncommon"
    },
    {
     "id": "businesseconomics",
@@ -9403,7 +9403,7 @@
      }
     ],
     "prior": 1,
-    "tier": "Common"
+    "tier": "Uncommon"
    },
    {
     "id": "mathematics",
@@ -9419,7 +9419,7 @@
      }
     ],
     "prior": 1,
-    "tier": "Common"
+    "tier": "Uncommon"
    },
    {
     "id": "communication",
@@ -9443,7 +9443,7 @@
      }
     ],
     "prior": 1,
-    "tier": "Common"
+    "tier": "Uncommon"
    },
    {
     "id": "sociology",
@@ -9459,21 +9459,21 @@
      }
     ],
     "prior": 1,
-    "tier": "Common"
+    "tier": "Uncommon"
    },
    {
     "id": "english",
     "canonical": "English",
     "aliases": [],
     "prior": 1,
-    "tier": "Common"
+    "tier": "Uncommon"
    },
    {
     "id": "history",
     "canonical": "History",
     "aliases": [],
     "prior": 1,
-    "tier": "Common"
+    "tier": "Uncommon"
    },
    {
     "id": "chemistry",
@@ -9485,14 +9485,14 @@
      }
     ],
     "prior": 1,
-    "tier": "Common"
+    "tier": "Uncommon"
    },
    {
     "id": "physics",
     "canonical": "Physics",
     "aliases": [],
     "prior": 1,
-    "tier": "Common"
+    "tier": "Uncommon"
    },
    {
     "id": "neuroscience",
@@ -9508,7 +9508,7 @@
      }
     ],
     "prior": 1,
-    "tier": "Common"
+    "tier": "Uncommon"
    },
    {
     "id": "psychobiology",
@@ -9520,7 +9520,7 @@
      }
     ],
     "prior": 1,
-    "tier": "Common"
+    "tier": "Uncommon"
    },
    {
     "id": "filmandtelevision",
@@ -9548,7 +9548,7 @@
      }
     ],
     "prior": 1,
-    "tier": "Common"
+    "tier": "Uncommon"
    },
    {
     "id": "mechanicalengineering",
@@ -9572,7 +9572,7 @@
      }
     ],
     "prior": 1,
-    "tier": "Common"
+    "tier": "Uncommon"
    },
    {
     "id": "electricalengineering",
@@ -9596,7 +9596,7 @@
      }
     ],
     "prior": 1,
-    "tier": "Common"
+    "tier": "Uncommon"
    },
    {
     "id": "cognitivescience",
@@ -9680,7 +9680,7 @@
      }
     ],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "humanbiologyandsociety",
@@ -9700,7 +9700,7 @@
      }
     ],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "microbiologyimmunologyandmoleculargeneti",
@@ -9720,7 +9720,7 @@
      }
     ],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "bioengineering",
@@ -9760,7 +9760,7 @@
      }
     ],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "computerengineering",
@@ -9800,7 +9800,7 @@
      }
     ],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "chemicalengineering",
@@ -9812,7 +9812,7 @@
      }
     ],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "civilengineering",
@@ -9828,7 +9828,7 @@
      }
     ],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "anthropology",
@@ -9840,7 +9840,7 @@
      }
     ],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "philosophy",
@@ -9856,7 +9856,7 @@
      }
     ],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "linguistics",
@@ -9868,7 +9868,7 @@
      }
     ],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "publichealth",
@@ -9908,7 +9908,7 @@
      }
     ],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "arthistory",
@@ -9920,7 +9920,7 @@
      }
     ],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "environmentalscience",
@@ -9944,7 +9944,7 @@
      }
     ],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "mathematicseconomics",
@@ -9956,7 +9956,7 @@
      }
     ],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "appliedmathematics",
@@ -9972,14 +9972,14 @@
      }
     ],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "globalstudies",
     "canonical": "Global Studies",
     "aliases": [],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "internationaldevelopmentstudies",
@@ -10945,7 +10945,7 @@
      }
     ],
     "prior": 1,
-    "tier": "Common"
+    "tier": "Rare"
    },
    {
     "id": "andersonschoolofmanagement",
@@ -11001,7 +11001,7 @@
      }
     ],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Common"
    },
    {
     "id": "schooloftheaterfilmandtelevision",
@@ -11313,7 +11313,7 @@
      }
     ],
     "prior": 1,
-    "tier": "Common"
+    "tier": "Uncommon"
    },
    {
     "id": "skateboarding",
@@ -11353,7 +11353,7 @@
      }
     ],
     "prior": 1,
-    "tier": "Common"
+    "tier": "Uncommon"
    },
    {
     "id": "running",
@@ -11373,7 +11373,7 @@
      }
     ],
     "prior": 1,
-    "tier": "Common"
+    "tier": "Rare"
    },
    {
     "id": "jogging",
@@ -11385,7 +11385,7 @@
      }
     ],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "bruinbus",
@@ -11465,7 +11465,7 @@
      }
     ],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "electricskateboarding",
@@ -11493,7 +11493,7 @@
      }
     ],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "ridehailing",
@@ -11541,7 +11541,7 @@
      }
     ],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "rollerblading",
@@ -11561,7 +11561,7 @@
      }
     ],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "gettingdroppedoff",
@@ -11581,7 +11581,7 @@
      }
     ],
     "prior": 1,
-    "tier": "Uncommon"
+    "tier": "Rare"
    },
    {
     "id": "onewheel",
@@ -11629,7 +11629,7 @@
      }
     ],
     "prior": 1,
-    "tier": "Rare"
+    "tier": "Uncommon"
    },
    {
     "id": "waymo",
