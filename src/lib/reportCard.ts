@@ -1,18 +1,25 @@
 /** What the Report Card results screen works out from a run: nothing here changes scoring. */
-import { TIERS } from "./scoring";
 import type { TierName } from "./types";
 
+/** The overall grade's score ranges, as points out of OVERALL_OUT_OF. Highest first. */
+export const OVERALL_OUT_OF = 700;
+export const OVERALL_FLOORS: { tier: TierName | null; from: number }[] = [
+  { tier: "Legendary", from: 500 }, // A+ 500+
+  { tier: "Epic", from: 400 }, // A 400–499
+  { tier: "Rare", from: 300 }, // B 300–399
+  { tier: "Uncommon", from: 200 }, // C 200–299
+  { tier: "Common", from: 100 }, // D 100–199
+  { tier: null, from: 0 }, // F 0–99
+];
+
 /**
- * The grade for the whole run: the tier whose points are closest to the run's average a prompt,
- * as a share of the most a prompt can score (midpoints between A+ 100, A 85, B 60, C 30, D 10).
- * Null is an F: under 5% means nothing or next to nothing was found.
+ * The grade for the whole run, from the fixed ranges above. A dive with a different most-possible
+ * score is scaled to 700 first. Null is an F.
  */
-export function overallTier(total: number, max: number): TierName | null {
+export function overallTier(total: number, max = OVERALL_OUT_OF): TierName | null {
   if (max <= 0) return null;
-  const pct = (total / max) * 100;
-  const top = TIERS[0].points;
-  const steps = TIERS.map((t, i) => ({ name: t.name, floor: i + 1 < TIERS.length ? ((t.points + TIERS[i + 1].points) / 2 / top) * 100 : (t.points / 2 / top) * 100 }));
-  return steps.find((s) => pct >= s.floor)?.name ?? null;
+  const score = max === OVERALL_OUT_OF ? total : (total / max) * OVERALL_OUT_OF;
+  return OVERALL_FLOORS.find((g) => score >= g.from)?.tier ?? null;
 }
 
 export type MascotMood = "great" | "ok" | "rough";

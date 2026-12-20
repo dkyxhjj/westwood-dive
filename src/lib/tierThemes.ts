@@ -6,6 +6,7 @@
  * src/components/theme/parts.tsx; a new look needs a new entry there.
  */
 import { tierByName, TIERS } from "./scoring";
+import { overallTier } from "./reportCard";
 import { GAME_NAME, isFullDive } from "./share";
 import type { TierName } from "./types";
 
@@ -62,30 +63,35 @@ export const CLASSIC: TierTheme = {
     `${GAME_NAME} #${puzzle} · ${total}/${max}${fullDive(tiers)}\n${tiers.map((t) => styleOf(theme, t).emoji).join("")}\n${url}`,
 };
 
-/** Report Card keeps to four colours: navy, cream, gold, and red for a fail. */
+/** The Report Card's paper and ink, and the gold its buttons use. */
 export const NAVY = "#0f1f3a";
 export const CREAM = "#fff8e7";
 export const GOLD = "#ffc21a";
-export const RED = "#d9412b";
+const WHITE = "#ffffff";
 
 export const REPORT_CARD: TierTheme = {
   id: "report-card",
   name: "Report Card",
   tiers: {
-    Legendary: { label: "A+", color: GOLD, letter: NAVY, emoji: "🌟" },
-    Epic: { label: "A", color: NAVY, letter: CREAM, emoji: "🟩" },
-    Rare: { label: "B", color: NAVY, letter: CREAM, emoji: "🟩" },
-    Uncommon: { label: "C", color: CREAM, letter: NAVY, emoji: "🟨" },
-    Common: { label: "D", color: CREAM, letter: NAVY, emoji: "🟧" },
+    Legendary: { label: "A+", color: "#ffd100", letter: NAVY, emoji: "🌟", sparkle: true },
+    Epic: { label: "A", color: "#2774ae", letter: WHITE, emoji: "🟦" },
+    Rare: { label: "B", color: "#4caf6a", letter: WHITE, emoji: "🟩" },
+    Uncommon: { label: "C", color: "#f2c94c", letter: NAVY, emoji: "🟨" },
+    Common: { label: "D", color: "#e8833a", letter: WHITE, emoji: "🟧" },
   },
-  /** No correct answer: a failing grade, the one red. Classic keeps its grey "Missed". */
-  missed: { label: "F", color: RED, letter: CREAM, emoji: "🟥" },
+  /** No correct answer: a failing grade. Classic keeps its grey "Missed". */
+  missed: { label: "F", color: "#d64545", letter: WHITE, emoji: "🟥" },
   noun: "Grade",
   badge: "grade",
   results: "reportCard",
   // one line a prompt, like the card on screen; no prompts or answers, so it spoils nothing
   share: (theme, { puzzle, total, max, tiers, url }) =>
-    [`📝 ${GAME_NAME} #${puzzle} · Report card`, ...tiers.map((t, i) => `${i + 1}. ${styleOf(theme, t).emoji} ${styleOf(theme, t).label}`), `Total: ${total}/${max}${fullDive(tiers)}`, url].join("\n"),
+    [
+      `📝 ${GAME_NAME} #${puzzle} · Report card`,
+      ...tiers.map((t, i) => `${i + 1}. ${styleOf(theme, t).emoji} ${styleOf(theme, t).label}`),
+      `Total: ${total}/${max} · Grade ${styleOf(theme, overallTier(total, max)).label}${fullDive(tiers)}`,
+      url,
+    ].join("\n"),
 };
 
 export const TIER_THEMES: TierTheme[] = [REPORT_CARD, CLASSIC];

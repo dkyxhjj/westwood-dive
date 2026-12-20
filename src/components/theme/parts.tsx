@@ -1,8 +1,9 @@
 "use client";
 
 /** The components a preset picks by name (see tierThemes.ts). */
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import type { CSSProperties } from "react";
 import { GradeBadge } from "./GradeBadge";
+import { Mascot } from "./Mascot";
 import "./reportCard.css";
 import { useTierTheme } from "./TierThemeProvider";
 import { SquareRow, TierPills } from "../ScoreSquares";
@@ -137,22 +138,12 @@ const squares: Results = {
 
 const vars = (v: Record<string, string | number>) => v as CSSProperties;
 
-/** Shows the picture once it has loaded; until /public/mascot/<mood>.png exists, an empty dashed spot. */
-function Mascot({ total, max }: { total: number; max: number }) {
+/** The mascot on the card's top edge, in the overall grade's mood. */
+function CardMascot({ total, max }: { total: number; max: number }) {
   const mood = mascotMood(overallTier(total, max));
-  const img = useRef<HTMLImageElement>(null);
-  const [loaded, setLoaded] = useState<string | null>(null);
-  useEffect(() => {
-    // it may have loaded before React was listening
-    const el = img.current;
-    if (el?.complete && el.naturalWidth > 0) setLoaded(mood);
-  }, [mood]);
   return (
     <div className="absolute -top-8 right-4 z-10" data-mood={mood}>
-      <div className="rc-mascot" data-loaded={loaded === mood ? "" : undefined}>
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img ref={img} src={`/mascot/${mood}.png`} alt="" onLoad={() => setLoaded(mood)} hidden={loaded !== mood} />
-      </div>
+      <Mascot key={mood} mood={mood} size={64} />
     </div>
   );
 }
@@ -193,7 +184,7 @@ const reportCard: Results = {
     );
   },
   Tally: () => null,
-  Corner: Mascot,
+  Corner: CardMascot,
   card: "rc-card px-4 pb-4 pt-6",
   wave: false,
   bare: true,

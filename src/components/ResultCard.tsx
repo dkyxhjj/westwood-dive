@@ -89,7 +89,9 @@ export function ResultCard({
           </span>
           <span className="flex w-14 shrink-0 flex-col items-center gap-2 pt-1">
             <GradeBadge style={grade} size={44} tilt={tiltOf(index)} seed={index} />
-            <span className="rounded-full bg-navy px-2 font-grade text-xs font-extrabold leading-5 tabular-nums text-[#fff8e7]">+{slot.points}</span>
+            <span className="rounded-full border-2 border-navy px-2 font-grade text-xs font-extrabold leading-4 tabular-nums" style={{ background: grade.color, color: grade.letter }}>
+              +{slot.points}
+            </span>
           </span>
         </button>
         {extras}

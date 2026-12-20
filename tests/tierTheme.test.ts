@@ -6,6 +6,8 @@ import { ResultsSummary } from "@/components/ResultsSummary";
 import { AllAnswers } from "@/components/AllAnswers";
 import { ResultCard } from "@/components/ResultCard";
 import { TierChip } from "@/components/TierChip";
+import { TitleScreen } from "@/components/TitleScreen";
+import { MASCOT_FALLBACK, mascotSrc } from "@/components/theme/Mascot";
 import { TierThemeProvider } from "@/components/theme/TierThemeProvider";
 import { TierGraphic, TierMark } from "@/components/tiers/TierGraphic";
 import { announce } from "@/components/tiers/announce";
@@ -59,22 +61,22 @@ describe("presets", () => {
   });
 
   it("grades a miss F in red, and no tier is ever F", () => {
-    expect(REPORT_CARD.missed).toMatchObject({ label: "F", color: "#d9412b", emoji: "🟥" });
+    expect(REPORT_CARD.missed).toMatchObject({ label: "F", color: "#d64545", emoji: "🟥" });
     expect(TIERS.map((t) => REPORT_CARD.tiers[t.name].label)).not.toContain("F");
     expect(CLASSIC.missed.label).toBe("Missed");
   });
 
-  it("keeps to navy, cream, gold and one red: F red, C and D cream, A and B navy, A+ gold", () => {
+  it("gives every grade its own colour, white letters but navy on C and A+, and sparkles A+", () => {
     const styles = [REPORT_CARD.missed, ...[...TIERS].reverse().map((t) => REPORT_CARD.tiers[t.name])];
     expect(styles.map((s) => [s.label, s.color, s.letter])).toEqual([
-      ["F", "#d9412b", "#fff8e7"],
-      ["D", "#fff8e7", "#0f1f3a"],
-      ["C", "#fff8e7", "#0f1f3a"],
-      ["B", "#0f1f3a", "#fff8e7"],
-      ["A", "#0f1f3a", "#fff8e7"],
-      ["A+", "#ffc21a", "#0f1f3a"],
+      ["F", "#d64545", "#ffffff"],
+      ["D", "#e8833a", "#ffffff"],
+      ["C", "#f2c94c", "#0f1f3a"],
+      ["B", "#4caf6a", "#ffffff"],
+      ["A", "#2774ae", "#ffffff"],
+      ["A+", "#ffd100", "#0f1f3a"],
     ]);
-    expect(styles.some((s) => s.sparkle)).toBe(false);
+    expect(styles.filter((s) => s.sparkle).map((s) => s.label)).toEqual(["A+"]);
   });
 
   it("falls back to Report Card for none, or one that's gone", () => {
@@ -84,7 +86,8 @@ describe("presets", () => {
   it("words the share text its own way", () => {
     const input = { puzzle: 3, total: 195, max: 300, tiers: ["Legendary", "Uncommon", null] as const, url: "u" };
     expect(shareFor(CLASSIC, { ...input, tiers: [...input.tiers] })).toBe("Bruin Dive #3 · 195/300\n🟪🟩⬛\nu");
-    expect(shareFor(REPORT_CARD, { ...input, tiers: [...input.tiers] })).toBe("📝 Bruin Dive #3 · Report card\n1. 🌟 A+\n2. 🟨 C\n3. 🟥 F\nTotal: 195/300\nu");
+    // 195 of 300 is 455 of 700: an A
+    expect(shareFor(REPORT_CARD, { ...input, tiers: [...input.tiers] })).toBe("📝 Bruin Dive #3 · Report card\n1. 🌟 A+\n2. 🟨 C\n3. 🟥 F\nTotal: 195/300 · Grade A\nu");
   });
 
   it("switches what the badges and the announcement say", () => {
@@ -113,10 +116,10 @@ describe("presets", () => {
     for (const text of ["Report card", "prompt 0", "Grade A", "Grade F", "Total score"]) expect(card).toContain(text);
     expect(html("report-card", createElement(ResultsSummary, { summary: { ...summary, slots: [{ ...slots[1] }] } }))).not.toContain("Out of air");
     expect(card.indexOf("Total score")).toBeGreaterThan(card.indexOf("prompt 1"));
-    // 85 of 200 averages 42.5% a prompt: closest to C, an "ok" mascot
+    // 85 of 200 is 297.5 of 700: a C, an "ok" mascot, tried from its own file first
     expect(card).toContain("Overall grade C");
     expect(card).toContain('data-mood="ok"');
-    expect(card).toContain('src="/mascot/ok.png"');
+    expect(card).toContain('data-src="/mascot/ok.png"');
     expect(card).toContain("rc-card");
     expect(card).not.toMatch(/Full dive|Better than|rc-bar/);
     const classic = html("classic", createElement(ResultsSummary, { summary }));
@@ -130,10 +133,14 @@ describe("a report card's answer cards", () => {
   const slot = (tier: "Legendary" | "Common" | null, answer: string | null) => ({ prompt: "A street in Westwood", category: "c", answer, tier, points: tier === "Legendary" ? 100 : tier ? 10 : 0, rarestFound: [] });
   const card = (theme: string, s: ReturnType<typeof slot>) => html(theme, createElement(ResultCard, { index: 0, slot: s, children: createElement(AllAnswers, { dive: 1, index: 0 }) }));
 
-  it("shows the answer, the grade badge and a navy points pill, without the grade spelled out", () => {
+  it("shows the answer, the grade badge and a points pill, without the grade spelled out", () => {
     const out = card("report-card", slot("Common", "Gayley"));
-    for (const text of ["rc-num", "A street in Westwood", ">Gayley<", 'aria-label="Grade D"', "+10", "bg-navy", "See all answers"]) expect(out, text).toContain(text);
+    for (const text of ["rc-num", "A street in Westwood", ">Gayley<", 'aria-label="Grade D"', "+10", "See all answers"]) expect(out, text).toContain(text);
     expect(out).not.toMatch(/Grade D<|GRADE|rc-ribbon|underline/);
+  });
+
+  it("colours the points pill in the grade's own colour", () => {
+    expect(card("report-card", slot("Common", "Gayley"))).toMatch(/background:#e8833a;color:#ffffff">\+10</);
   });
 
   it("ribbons an A+, and marks a miss F with No answer", () => {
@@ -147,6 +154,19 @@ describe("a report card's answer cards", () => {
     const out = card("classic", slot("Common", "Gayley"));
     expect(out).toContain("result-card");
     expect(out).not.toMatch(/rc-panel|rc-num/);
+  });
+});
+
+describe("the mascot", () => {
+  it("tries the mood's own picture, then mascot.png", () => {
+    expect([mascotSrc("great"), mascotSrc("rough"), mascotSrc()]).toEqual(["/mascot/great.png", "/mascot/rough.png", MASCOT_FALLBACK]);
+    expect(MASCOT_FALLBACK).toBe("/mascot/mascot.png");
+  });
+
+  it("stands on the home card under Report Card only", () => {
+    const title = (theme: string) => html(theme, createElement(TitleScreen, { dive: 3, streak: 0, played: null, onStart: () => {} }));
+    expect(title("report-card")).toContain('data-src="/mascot/mascot.png"');
+    expect(title("classic")).not.toContain("rc-mascot");
   });
 });
 

@@ -123,7 +123,7 @@ export function DoneView({
     </>
   );
   return (
-    <div className="pool -mt-4 -mb-6 flex flex-col items-center gap-3 text-center">
+    <div className={`pool -mt-4 -mb-6 flex flex-col items-center gap-3 text-center ${rc ? "rc-page" : ""}`}>
       <div className={`relative w-full ${Corner ? "mt-8" : "mt-3"}`}>
         <DiveTab dive={played.puzzleNumber} />
         {Corner && <Corner total={played.totalScore} max={played.maxScore} />}

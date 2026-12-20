@@ -27,7 +27,10 @@ export function wobblePath(seed: number): string {
   ].join("");
 }
 
-/** A grade badge drawn by hand: one flat fill, a thick navy outline and a small solid shadow. */
+/** A four-point star in viewBox units, for the A+ badge's top-right corner. */
+export const SPARKLE = "M43 0.5l2.1 4.9 4.9 2.1-4.9 2.1L43 14.5l-2.1-4.9L36 7.5l4.9-2.1Z";
+
+/** A grade badge drawn by hand: one flat fill, a thick navy outline and a small solid shadow; A+ sparkles. */
 export function GradeBadge({
   style,
   size = 32,
@@ -63,6 +66,7 @@ export function GradeBadge({
           {label}
         </text>
       </g>
+      {style.sparkle && <path d={SPARKLE} fill="#ffd100" stroke={NAVY} strokeWidth="1.8" strokeLinejoin="round" />}
     </svg>
   );
 }

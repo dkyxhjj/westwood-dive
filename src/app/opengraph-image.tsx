@@ -4,7 +4,7 @@ import { activeTheme } from "@/lib/activeTheme";
 import { TIERS } from "@/lib/scoring";
 import { tiltOf } from "@/lib/reportCard";
 import { CREAM as PAPER, GOLD, NAVY, styleOf, type TierStyle, type TierTheme } from "@/lib/tierThemes";
-import { wobblePath } from "@/components/theme/GradeBadge";
+import { SPARKLE, wobblePath } from "@/components/theme/GradeBadge";
 import { GAME_NAME } from "@/lib/share";
 
 export const alt = `${GAME_NAME}: how rare is your UCLA knowledge?`;
@@ -70,6 +70,7 @@ function Badge({ style, seed, tilt }: { style: TierStyle; seed: number; tilt: nu
       <svg width="120" height="120" viewBox="0 0 50 50" style={{ position: "absolute", top: 0, left: 0 }}>
         <path d={d} transform="translate(2.5 2.5)" fill={NAVY} />
         <path d={d} fill={style.color} stroke={NAVY} strokeWidth="3.5" strokeLinejoin="round" />
+        {style.sparkle && <path d={SPARKLE} fill="#ffd100" stroke={NAVY} strokeWidth="1.8" strokeLinejoin="round" />}
       </svg>
       <div style={{ display: "flex", marginTop: -8, marginLeft: -6, fontSize: style.label.length > 1 ? 50 : 62, fontWeight: 800, color: style.letter ?? NAVY }}>{style.label}</div>
     </div>

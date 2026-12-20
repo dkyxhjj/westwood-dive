@@ -3,8 +3,10 @@
 import Link from "next/link";
 import { ANSWER_MS, nextDiveTime } from "@/lib/time";
 import { GradeBadge } from "./theme/GradeBadge";
+import { Mascot } from "./theme/Mascot";
 import { useTierTheme } from "./theme/TierThemeProvider";
 import { TIERS } from "@/lib/scoring";
+import { isReportCard } from "@/lib/tierThemes";
 import { DiveTab, Icon, Wave, WAVE_PATH } from "./pool";
 
 const STEPS = [
@@ -76,11 +78,18 @@ export function TitleScreen({
   disabled?: boolean;
   onStart: () => void;
 }) {
+  const rc = isReportCard(useTierTheme());
   return (
     <div className="title-home flex flex-col items-center gap-3 text-center">
-      <div className="relative mt-3 w-full">
+      <div className={`relative w-full ${rc ? "mt-8" : "mt-3"}`}>
         <DiveTab dive={dive ?? "…"} />
-        <section className="paper pool-card relative w-full overflow-hidden px-3 pb-9 pt-6">
+        {rc && (
+          <div className="absolute -top-8 right-4 z-10">
+            <Mascot size={64} />
+          </div>
+        )}
+        {/* under Report Card the mascot hangs 32px into the card, so the headline starts below it */}
+        <section className={`paper pool-card relative w-full overflow-hidden px-3 pb-9 ${rc ? "pt-10" : "pt-6"}`}>
           <Wave />
           <div className="relative flex flex-col items-center gap-3">
             <h1 className="text-[2rem] font-medium leading-tight text-heading">Rarest right answer wins.</h1>
