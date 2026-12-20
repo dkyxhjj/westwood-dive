@@ -13,41 +13,50 @@ npm install
 cp .env.example .env.local      # then set ADMIN_PASSWORD and RUN_SECRET
 npm run dev                     # http://localhost:3000
 npm test                        # matcher test set + scoring + game flow (Vitest)
+npm run typecheck               # tsc --noEmit
+npm run check:prompts           # matching check on every approved prompt (--all for everything)
 npm run build && npm start      # production build
 ```
 
-- Game: `/`  · How to play: `/how-to-play` · Results: `/results/YYYY-MM-DD` · Admin: `/admin`
+- Game: `/`  · How to play: `/how-to-play` · Results: `/results/{dive number}` · Admin: `/admin`
 - Data is saved to `data/db.json` (set `WD_STORE=memory` to keep nothing). Delete the file to reset.
 
 ## What's built (PRD MVP scope)
 
 | PRD feature | Where |
 |---|---|
-| Daily dive: 7 prompts, 30 s answer (`ANSWER_MS`), Next button between prompts, first valid answer locks, timeout = 0, max 700 | `src/lib/game.ts`, `src/components/GameShell.tsx`, `src/store/game.ts` (Zustand state machine: idle → preview → answering → feedback → done) |
+| A dive: 7 prompts, 30 s each (`ANSWER_MS`), Next button between prompts, first valid answer locks, timeout = 0, max 700 | `src/lib/game.ts`, `src/components/GameShell.tsx`, `src/store/game.ts` (Zustand state machine: idle → loading → answering → feedback → done) |
 | Server-side matching: normalize, per-prompt filler stripping with collision check, exact alias map, strict Damerau-Levenshtein (≤4 chars none, 5–8 one edit, 9+ two), inputs under 2 chars rejected, no prefix matching, short codes exact-only | `src/lib/matcher.ts`, `src/lib/normalize.ts`, `src/lib/damerau.ts` |
 | Matcher test set (CSV of typos that must pass and made-up words that must fail) | `tests/matcher-cases.csv`, `tests/matcher.test.ts` |
 | Rarity scoring: each answer's tier is set by hand in admin; Legendary 100, Epic 85, Rare 60, Uncommon 30, Common 10; unset answers get a bucket from their prior's rank in the prompt (top 15% Common, next 25% Uncommon, 30% Rare, 20% Epic, last 10% Legendary). If all priors are equal they show "needs a tier" and score as Uncommon. Live counts only feed the reveal stats | `src/lib/scoring.ts` |
 | No reuse of an answer within a run | `game.ts` (`usedKeys`) |
-| Anti-cheat: answer lists never sent to the browser, prompts released one at a time, server clock with 1.5 s grace, signed run token, one counted run per player per day (cookie id + hashed IP stored), rate limits (30 answers/min per IP) | `game.ts`, `src/lib/http.ts`, `src/lib/security.ts` |
-| Results screen + share text (`Bruin Dive #1 · 540/700` + 7 tier squares + link), Web Share API with clipboard fallback | `ResultsSummary.tsx`, `ShareButton.tsx`, `src/lib/share.ts` |
+| Anti-cheat: answer lists never reach a player still playing, prompts released one at a time, server clock with 1.5 s grace, signed run token, one counted run per player per dive (by the anonymous player cookie), per-IP rate limits (10 run starts, 30 answers and 5 admin sign-ins a minute) | `game.ts`, `src/lib/http.ts`, `src/lib/security.ts` |
+| Results screen + share text (worded by the tier theme), Web Share API with clipboard fallback | `ResultsSummary.tsx`, `ShareButton.tsx`, `src/lib/tierThemes.ts` |
 | Anonymous play with local streaks, resume after refresh | `src/store/game.ts` (local storage) |
-| Yesterday's reveal (top and rarest answers, only after the day ends) | `/api/daily/[date]/reveal`, `RevealPanel.tsx` |
-| A dive's reveal: its counts are frozen when the next dive is published | `finalizeDive` in `src/lib/game.ts` |
+| Last dive's reveal (top and rarest answers), open once the next dive is published | `/api/daily/[date]/reveal`, `RevealPanel.tsx` |
+| A dive's counts are frozen for its reveal when the next one is published | `finalizeDive` in `src/lib/game.ts` |
 | Player reports of missed answers (another name for an existing answer, or a new one), reviewed in the admin Reports tab, where requests for the same new answer are grouped | `src/lib/reports.ts`, `ReportMissed.tsx` |
 | Admin panel (password, owner only): review queue (grouped, current dive, one-offs and junk hidden, older dives archived, reversible dismissals) with one-click "add alias" / "new answer", prompts (approve/retire, edit source note, add answers and aliases), hand-set rarity tiers, dive order (up/down), hand publishing of dives (next-dive draft, publish, edit or unpublish until played), paste or upload import as draft (prompt, category, an optional source note line and links line, then `canonical,aliases,tier` lines, with a preview and line-numbered checks) | `/admin`, `src/app/api/admin/[...path]/route.ts` |
 | Admin Stats tab: a dive's summary, score spread, tier mix, answer picks, rejected inputs, every run (players shown as a short hash) and a CSV export | `src/lib/stats.ts`, `StatsTab.tsx` |
+| Tier themes: Report Card (default) or Classic, chosen in the admin | `src/lib/tierThemes.ts`, `src/components/theme/` |
+| Admin search over prompts, and over a prompt's answers and aliases | `src/lib/adminSearch.ts`, `SearchBar.tsx` |
+| Test matching: try a guess as you type, saved test lines, a report with add and remove alias buttons and the passed tests, and real misses from counted runs | `MatchTest.tsx`, `MatchReport.tsx`, `src/lib/promptCheck.ts` |
 | Finishing: prompt and score header, Quit button, Full dive badge, "better than X%" from 10 counted runs; admin drop-off chart | `GameShell.tsx`, `runRank` in `src/lib/game.ts`, `src/lib/runState.ts` |
-| Brand rules: own name, navy, ivory and muted gold theme, tier colours without blue/gold, `BD` monogram, no logos or marks; background photo `public/campus.webp`, credit from `public/campus-credit.txt`, "not affiliated" footer | `src/app/layout.tsx`, `globals.css` |
+| Brand rules: own name, pool-blue theme (colours in `theme.css`), `BD` monogram, no logos or marks, "not affiliated" footer; optional photo credit from `CAMPUS_CREDIT` | `src/app/layout.tsx`, `theme.css`, `globals.css` |
 
 ### API (matches the PRD endpoint table)
 
 - `POST /api/run/start` → run id, signed token, puzzle number
 - `GET /api/run/{runId}/prompt/{i}` (header `x-run-token`) → prompt text + server deadline
-- `POST /api/run/{runId}/answer` `{ index, text }` → valid, answer, tier, points
+- `POST /api/run/{runId}/answer` `{ index, text }` → valid, answer, tier, points; or `status: "suggest"` with "did you mean" options
 - `POST /api/run/{runId}/finish` → total, per-prompt tiers, rarest answers so far, share text
 - `GET|POST /api/run/{runId}/report` → missed-answer form data / send a report (finished runs only, 10 a minute per player)
 - `GET /api/run/{runId}` → progress (used to resume after a refresh)
-- `GET /api/daily/{date}/reveal` → final top/rarest answers (past days only)
+- `POST /api/run/{runId}/quit`, `GET /api/run/{runId}/details`, `GET /api/run/{runId}/rank`, `GET|POST /api/run/{runId}/rating`
+- `GET /api/daily/today` → the current dive
+- `GET /api/answers?dive=N&prompt=i` → every accepted answer (see "All answers" below)
+- `GET /api/stats/public`, `GET /api/stats/me` → counts for the finished screen
+- `GET /api/daily/{dive}/reveal` → final top/rarest answers (closed dives only)
 - `GET|POST|PATCH|PUT /api/admin/*` → admin (cookie session)
 
 ## Defaults I picked where the PRD left it open
@@ -59,8 +68,23 @@ npm run build && npm start      # production build
 - **Beta label and sharing:** a BETA pill and a dismissible home banner, both off with `NEXT_PUBLIC_BETA=false`. Icons are `src/app/icon.*` and `apple-icon.png`; the share image is `opengraph-image.tsx`, with links built from `NEXT_PUBLIC_SITE_URL`.
 - **All answers:** results list every accepted answer per prompt (points, then name; aliases not shown; the player's own marked, across their runs on that dive). The live dive's lists need a finished run; `/api/answers`.
 - **Extra matcher guards:** an input that only adds or drops whole words isn't treated as a typo ("Michigan Tech" doesn't match "Michigan"); a filler-stripped key that is the start of another answer's name isn't added ("Bruin" alone doesn't mean Bruin Plaza). ALL-CAPS codes (COM SCI, STATS) are exact-match only.
-- **Counted run:** claimed when a player presses Start; later runs that day are practice and don't touch counts.
-- **Tier colours / squares:** Legendary 🟪, Epic 🟥, Rare 🟧, Uncommon 🟩, Common 🟦, timeout ⬛.
+- **Counted run:** claimed when a player presses Start; later runs on that dive are practice and don't touch counts. The check is the player cookie only, so clearing cookies gives another.
+- **Internal tier names** (Common to Legendary) and their points never change with the theme, so stored runs and answer lists stay the same. The admin shows these names with the theme's label beside them.
+
+## Tier themes
+
+The admin's **Tier theme** switch picks what every player sees, from their next page load, with no redeploy. The choice is saved in the store.
+
+| Internal tier | Points | Report Card (default) | Classic |
+|---|---|---|---|
+| Common | 10 | F, red | Common 🟦 |
+| Uncommon | 30 | C, orange | Uncommon 🟩 |
+| Rare | 60 | B, yellow | Rare 🟧 |
+| Epic | 85 | A, green | Epic 🟥 |
+| Legendary | 100 | A+, gold with a sparkle | Legendary 🟪 |
+| Missed | 0 | — ⬜ | ⬛ |
+
+Report Card shows the finished screen as a report card and shares one grade per line. Classic shows seven tier squares. To add a preset, add it to `src/lib/tierThemes.ts`; a new badge or results layout also needs an entry in `src/components/theme/parts.tsx`.
 - **Approval rule:** the admin can't approve a prompt with fewer than 17 answers. Set `MIN_ANSWERS` to change the number. A prompt ticked "Complete set" (every valid answer is listed) needs only 5.
 
 ## Storage and the production stack
