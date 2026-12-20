@@ -1,5 +1,5 @@
 import type { SlotOutcome } from "../runState";
-import type { ScheduledDive, Daily, FinalCounts, Prompt, Rating, Report, ReportStatus, ReviewMark, Run, Submission, TierName, UnmatchedInput } from "../types";
+import type { ScheduledDive, Daily, FinalCounts, Prompt, Rating, PromptSlot, Report, ReportStatus, ReviewMark, Run, Submission, TierName, UnmatchedInput } from "../types";
 
 export interface RejectedInput {
   date: string;
@@ -76,6 +76,11 @@ export interface Store {
   // Runs
   getRun(id: string): Promise<Run | undefined>;
   saveRun(r: Run): Promise<void>;
+  /**
+   * In one step: saves only if the stored run hasn't been quit and its prompts are still in the
+   * states `was`, so of two requests that read the same run only one can change a prompt.
+   */
+  saveRunIf(r: Run, was: PromptSlot["status"][]): Promise<boolean>;
   /** Every run started on this date, whatever the dive version. */
   listRuns(date: string): Promise<Run[]>;
   /** Marks a counted run for this player on this dive. Returns true only the first time. */
@@ -146,6 +151,10 @@ export interface Store {
   getRating(id: string): Promise<Rating | undefined>;
   listRatings(puzzleNumber: number): Promise<Rating[]>;
 
-  // Rate limiting: returns true if allowed
+  // Admin sessions: each is signed for one epoch, so raising it signs every one out
+  getAdminEpoch(): Promise<number>;
+  bumpAdminEpoch(): Promise<void>;
+
+  // Rate limiting: returns true if allowed, at most `limit` in any stretch of `windowMs`
   rateLimit(key: string, limit: number, windowMs: number): Promise<boolean>;
 }

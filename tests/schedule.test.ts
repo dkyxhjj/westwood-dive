@@ -42,7 +42,9 @@ async function playThrough(playerId: string) {
   const run = (await getStore().getRun(start.runId))!;
   const answer = (await getStore().getPrompt(run.slots[0].promptId))!.answers[0];
   await submitAnswer(start.runId, 0, answer.canonical, prompt.startedAt + 10);
-  for (const s of run.slots.slice(1)) s.status = "timeout";
+  const answered = (await getStore().getRun(start.runId))!;
+  for (const s of answered.slots.slice(1)) s.status = "timeout";
+  await getStore().saveRun(answered);
   const summary = await finishRun(start.runId);
   return { start, summary, answer: answer.canonical };
 }

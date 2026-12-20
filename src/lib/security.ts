@@ -58,14 +58,17 @@ export function checkAdminPassword(pw: string): boolean {
   return crypto.timingSafeEqual(a, b);
 }
 
-export function makeAdminSession(days = 7): string {
+/** Signed for one password and one epoch: changing either ends every session. */
+const sessionValue = (exp: number | string, epoch: number) => `admin:${exp}:${epoch}:${sign(`pw:${process.env.ADMIN_PASSWORD}`)}`;
+
+export function makeAdminSession(epoch = 0, days = 7): string {
   const exp = Date.now() + days * 86_400_000;
-  return `${exp}.${sign(`admin:${exp}`)}`;
+  return `${exp}.${sign(sessionValue(exp, epoch))}`;
 }
 
-export function isAdminSession(cookie: string | undefined): boolean {
+export function isAdminSession(cookie: string | undefined, epoch = 0): boolean {
   if (!cookie || !adminConfigured()) return false;
   const [exp, sig] = cookie.split(".");
   if (!exp || Number(exp) < Date.now()) return false;
-  return verify(`admin:${exp}`, sig);
+  return verify(sessionValue(exp, epoch), sig);
 }

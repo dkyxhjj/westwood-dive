@@ -135,6 +135,7 @@ export function parseImport(input: string): ParsedImport {
       continue;
     }
     if (key.length < 2) problem(`"${canonical}" is too short to be typed as an answer`);
+    if (canonical.length > 80) problem(`"${canonical}" is longer than the 80 characters a player can type`);
     const earlier = names.get(key);
     if (earlier !== undefined) problem(`"${canonical}" is the same name as line ${earlier}`);
     else names.set(key, line);
