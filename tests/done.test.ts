@@ -6,6 +6,7 @@ import { GET as publicStats } from "@/app/api/stats/public/route";
 import { DoneView, tierLine, type MyStats, type PublicStats } from "@/components/DoneHome";
 import { TierThemeProvider } from "@/components/theme/TierThemeProvider";
 import { publishNewDive } from "@/lib/schedule";
+import { nextDiveIn } from "@/lib/time";
 import { firstSeven } from "./helpers";
 import { getStore, resetStore } from "@/lib/store";
 import type { Run } from "@/lib/types";
@@ -51,7 +52,7 @@ const finished = (n: number, score: number): Run => ({ id: `run${n}`, date: DAY,
 describe("the finished screen", () => {
   it("shows the score, squares, tier counts and stats", () => {
     const html = render({ dives: 12, average: 241 }, { total: 12345, dive: 67 });
-    for (const text of ["Dive #4", ">305<", "/ 700", "Prompt 1: Epic", "Prompt 7: Missed", ">1 Epic<", ">2 Rare<", ">3 Uncommon<", ">1 missed<", "You 305", "Avg 241", "Streak", "best 3", "Your dives", ">12<", "Dives played", "12,345", "+67 this dive", "Next dive coming soon", "Share result", "See answers", "Practice run", "How to play"]) {
+    for (const text of ["Dive #4", ">305<", "/ 700", "Prompt 1: Epic", "Prompt 7: Missed", ">1 Epic<", ">2 Rare<", ">3 Uncommon<", ">1 missed<", "You 305", "Avg 241", "Streak", "best 3", "Your dives", ">12<", "Dives played", "12,345", "67 on this dive", "Next dive coming soon", "Share result", "See answers", "Practice run", "How to play"]) {
       expect(html, text).toContain(text);
     }
     expect(html).not.toContain("Rarest right answer wins");
@@ -85,6 +86,25 @@ describe("the finished screen", () => {
     const html = render({ dives: 1, average: 300 }, null);
     expect(html).not.toMatch(/Your answers|Rate today|rc-page/);
     expect(html.indexOf("Streak")).toBeLessThan(html.indexOf("Share result"));
+  });
+
+  it("counts down to the next dive when its time is known", () => {
+    const html = renderToStaticMarkup(
+      createElement(TierThemeProvider, { id: "classic", children: createElement(DoneView, { played, streak: null, mine: null, runs: null, nextAt: T0 + (3 * 60 + 12) * 60_000, copy: "idle", onShare: () => {}, onPractice: () => {} }) }),
+    );
+    expect(html).toContain("Next dive in 3h 12m");
+    expect(html).not.toContain("Next dive:");
+  });
+
+  it("words the time left to the minute", () => {
+    const min = 60_000;
+    expect([nextDiveIn(T0 + 192 * min, T0), nextDiveIn(T0 + 59 * min + 1, T0), nextDiveIn(T0 + 30_000, T0), nextDiveIn(T0 + (26 * 60 + 5) * min, T0), nextDiveIn(T0, T0)]).toEqual([
+      "Next dive in 3h 12m",
+      "Next dive in 1h 0m",
+      "Next dive in 1m",
+      "Next dive in 1d 2h",
+      "Next dive is on its way",
+    ]);
   });
 
   it("words the tiers", () => {

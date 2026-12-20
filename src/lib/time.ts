@@ -50,3 +50,16 @@ export const nextDiveTime = (ms: number, now = Date.now()) => (ms - now < 6 * 86
 export function isDateString(s: string): boolean {
   return /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`));
 }
+
+/** "Next dive in 3h 12m": the time left until `at`, to the minute, from `now`. */
+export function nextDiveIn(at: number, now = Date.now()): string {
+  const left = at - now;
+  if (left <= 0) return "Next dive is on its way";
+  const minutes = Math.ceil(left / 60_000);
+  if (minutes < 1) return "Next dive in under a minute";
+  const d = Math.floor(minutes / 1440);
+  const h = Math.floor((minutes % 1440) / 60);
+  const m = minutes % 60;
+  const parts = d ? [`${d}d`, `${h}h`] : h ? [`${h}h`, `${m}m`] : [`${m}m`];
+  return `Next dive in ${parts.join(" ")}`;
+}

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { nextDiveTime } from "@/lib/time";
+import { nextDiveIn } from "@/lib/time";
 import { DiveTab, Icon, Wave, WAVE_PATH } from "./pool";
 import { useEffect, useState } from "react";
 import type { FinishSummary, Streak } from "@/store/game";
@@ -42,6 +42,17 @@ const goggles = (
   </Icon>
 );
 const wave = <Icon>{WAVE_PATH}</Icon>;
+
+/** "Next dive in 3h 12m", kept current to the minute. */
+function Countdown({ at }: { at: number }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    // often enough that the minute shown is never more than a few seconds stale
+    const timer = setInterval(() => setNow(Date.now()), 10_000);
+    return () => clearInterval(timer);
+  }, []);
+  return <>{nextDiveIn(at, now)}</>;
+}
 
 function Tile({ icon, label, value, under, className = "" }: { icon: React.ReactNode; label: string; value: string; under?: string; className?: string }) {
   return (
@@ -109,9 +120,11 @@ export function DoneView({
       <div className="flex w-full items-stretch gap-2">
         <Tile className="streak-tile" icon={flame} label="Streak" value={format(streak?.current ?? 0)} under={`best ${streak?.best ?? 0}`} />
         <Tile icon={goggles} label="Your dives" value={mine ? format(mine.dives) : "…"} />
-        {runs?.total != null && <Tile icon={wave} label="Dives played" value={format(runs.total)} under={`+${format(runs.dive ?? 0)} this dive`} />}
+        {runs?.total != null && <Tile icon={wave} label="Dives played" value={format(runs.total)} under={`${format(runs.dive ?? 0)} on this dive`} />}
       </div>
-      <p className="text-sm text-muted">{nextAt ? `Next dive: ${nextDiveTime(nextAt)}` : "Next dive coming soon"}</p>
+      <p className="text-sm text-muted" aria-live="off">
+        {nextAt ? <Countdown at={nextAt} /> : "Next dive coming soon"}
+      </p>
     </>
   );
   const share = (
@@ -188,12 +201,25 @@ export function DoneHome({ played, streak, nextAt, onPractice }: { played: Finis
     void getJson<PublicStats>("/api/stats/public").then(setRuns);
   }, []);
 
+  /** The phone's share sheet where there is one, else the clipboard, as ShareButton does. */
   async function share() {
+    const text = shareOf(theme, played);
     try {
-      await navigator.clipboard.writeText(shareOf(theme, played));
+      if (navigator.share) {
+        await navigator.share({ text });
+        return;
+      }
+      await navigator.clipboard.writeText(text);
       setCopy("copied");
-    } catch {
-      setCopy("failed");
+    } catch (e) {
+      // closing the share sheet is a cancel, not a failure
+      if ((e as Error).name === "AbortError") return;
+      try {
+        await navigator.clipboard.writeText(text);
+        setCopy("copied");
+      } catch {
+        setCopy("failed");
+      }
     }
   }
 
