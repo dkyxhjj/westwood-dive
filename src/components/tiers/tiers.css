@@ -27,6 +27,11 @@
 /* long names shrink, and stop at two lines so the points stay on the card */
 .tg-answer-long { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: 1.125rem; }
 
+/* report card: a ruled test paper in the pool's colours, the grade stamped on */
+.tg-paper { background: repeating-linear-gradient(to bottom, transparent 0 27px, #b7d3f2 27px 28px), var(--wd-card-light, #e8f4ff); }
+.tg-stamp { animation: tg-stamp 0.45s cubic-bezier(0.3, 1.5, 0.6, 1) 0.15s both; }
+@keyframes tg-stamp { from { opacity: 0; scale: 2.2; rotate: -18deg; } }
+
 /* points count up with a CSS counter; browsers without @property just show the total */
 @property --tg-n { syntax: "<integer>"; inherits: false; initial-value: 0; }
 .tg-points { --tg-n: var(--tg-to); counter-reset: tg var(--tg-n); font-family: var(--font-display); font-size: 1.75rem; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.2; animation: tg-count 0.5s ease-out 0.2s both; }

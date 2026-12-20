@@ -3,7 +3,8 @@ import { isDone } from "./runState";
 import { scoreAnswer, TIERS } from "./scoring";
 import { GameError } from "./errors";
 import { hashIp, newId, runToken } from "./security";
-import { shareText } from "./share";
+import { savedTheme } from "./activeTheme";
+import { shareFor } from "./tierThemes";
 import { getStore } from "./store";
 import { ANSWER_MS, GRACE_MS, pacificDate } from "./time";
 import { activeAnswers, editionKey, type Daily, type Prompt, type PromptSlot, type Run, type TierName } from "./types";
@@ -418,7 +419,7 @@ export async function finishRun(runId: string, now = Date.now()) {
     totalScore: run.totalScore,
     maxScore,
     slots,
-    share: shareText(run.puzzleNumber, run.totalScore, maxScore, slots.map((s) => s.tier), siteUrl()),
+    share: shareFor(await savedTheme(), { puzzle: run.puzzleNumber, total: run.totalScore, max: maxScore, tiers: slots.map((s) => s.tier), url: siteUrl() }),
   };
 }
 

@@ -3,24 +3,19 @@ import type { Prompt, TierName } from "./types";
 export interface TierDef {
   name: TierName;
   points: number;
-  emoji: string;
-  /** CSS colour used for the tier chip. */
-  color: string;
 }
 
-/** Rarest first. */
+/** Rarest first. How each one looks and reads is in tierThemes.ts. */
 export const TIERS: TierDef[] = [
-  { name: "Legendary", points: 100, emoji: "🟪", color: "#b48cff" },
-  { name: "Epic", points: 85, emoji: "🟥", color: "#ff6b6b" },
-  { name: "Rare", points: 60, emoji: "🟧", color: "#ffa94d" },
-  { name: "Uncommon", points: 30, emoji: "🟩", color: "#51cf66" },
-  { name: "Common", points: 10, emoji: "🟦", color: "#4dabf7" },
+  { name: "Legendary", points: 100 },
+  { name: "Epic", points: 85 },
+  { name: "Rare", points: 60 },
+  { name: "Uncommon", points: 30 },
+  { name: "Common", points: 10 },
 ];
 
 /** What an answer scores while it still needs a tier. */
 export const DEFAULT_TIER: TierName = "Uncommon";
-
-export const TIMEOUT_EMOJI = "⬛";
 
 /** Runs saved before the Obvious tier was removed still name it; it reads as Common. */
 export function tierByName(name: TierName): TierDef {

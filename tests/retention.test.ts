@@ -3,7 +3,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { GET as adminGet } from "@/app/api/admin/[...path]/route";
 import { finishRun, getRunPrompt, quitRun, runRank, runState, startRun, submitAnswer } from "@/lib/game";
 import { publishNewDive } from "@/lib/schedule";
-import { shareText } from "@/lib/share";
+import { CLASSIC, shareFor } from "@/lib/tierThemes";
 import { getStore, resetStore } from "@/lib/store";
 import { LocalStore } from "@/lib/store/local";
 import { PgStore, type Query } from "@/lib/store/postgres";
@@ -141,8 +141,8 @@ it("adds runs saved before every run was counted, once", async () => {
 
 it("badges only a dive with all seven answered", () => {
   const tiers = Array(7).fill("Rare");
-  expect(shareText(1, 420, 700, tiers, "u").split("\n")[0]).toBe("Bruin Dive #1 · 420/700 · 🏅 Full dive");
-  expect(shareText(1, 360, 700, [...tiers.slice(1), null], "u")).not.toContain("Full dive");
+  expect(shareFor(CLASSIC, { puzzle: 1, total: 420, max: 700, tiers, url: "u" }).split("\n")[0]).toBe("Bruin Dive #1 · 420/700 · 🏅 Full dive");
+  expect(shareFor(CLASSIC, { puzzle: 1, total: 360, max: 700, tiers: [...tiers.slice(1), null], url: "u" })).not.toContain("Full dive");
 });
 
 describe("the streak", () => {

@@ -7,7 +7,10 @@ import { useEffect, useState } from "react";
 import type { FinishSummary, Streak } from "@/store/game";
 import { FullDiveBadge } from "./FullDiveBadge";
 import { RankLine, useRank } from "./RankLine";
-import { SquareRow, TierPills, tierLine } from "./ScoreSquares";
+import { shareOf } from "./ResultsSummary";
+import { tierLine } from "./ScoreSquares";
+import { RESULTS } from "./theme/parts";
+import { useTierTheme } from "./theme/TierThemeProvider";
 
 export interface PublicStats {
   total: number | null;
@@ -93,6 +96,7 @@ export function DoneView({
   onShare: () => void;
   onPractice: () => void;
 }) {
+  const { Head, Tally } = RESULTS[useTierTheme().results];
   return (
     <div className="pool -mt-4 -mb-6 flex flex-col items-center gap-3 text-center">
       <div className="relative mt-3 w-full">
@@ -100,11 +104,8 @@ export function DoneView({
         <section className="paper pool-card relative w-full overflow-hidden px-3 pb-8 pt-5">
           <Wave />
           <div className="relative flex flex-col items-center gap-2">
-            <p className="font-display font-medium tabular-nums">
-              <span className="text-[3.5rem] leading-none">{played.totalScore}</span> <span className="text-xl text-muted">/ {played.maxScore}</span>
-            </p>
-            <SquareRow slots={played.slots} />
-            <TierPills slots={played.slots} />
+            <Head slots={played.slots} total={played.totalScore} max={played.maxScore} />
+            <Tally slots={played.slots} />
             <FullDiveBadge slots={played.slots} />
             <RankLine betterThan={betterThan} />
             {mine?.average != null && <AverageBar score={played.totalScore} average={mine.average} max={played.maxScore} />}
@@ -147,6 +148,7 @@ export function DoneHome({ played, streak, nextAt, onPractice }: { played: Finis
   const [runs, setRuns] = useState<PublicStats | null>(null);
   const [copy, setCopy] = useState<"idle" | "copied" | "failed">("idle");
 
+  const theme = useTierTheme();
   const betterThan = useRank(played.runId, played.token);
 
   useEffect(() => {
@@ -156,7 +158,7 @@ export function DoneHome({ played, streak, nextAt, onPractice }: { played: Finis
 
   async function share() {
     try {
-      await navigator.clipboard.writeText(played.share);
+      await navigator.clipboard.writeText(shareOf(theme, played));
       setCopy("copied");
     } catch {
       setCopy("failed");

@@ -2,7 +2,8 @@
 import { GameError } from "./errors";
 import { getMatcher } from "./matcher";
 import { reached, runStatus, slotOutcome, afterMiss } from "./runState";
-import { scoreAnswer, TIERS, TIMEOUT_EMOJI, tierByName } from "./scoring";
+import { scoreAnswer, TIERS, tierByName } from "./scoring";
+import { CLASSIC, styleOf } from "./tierThemes";
 import { playerTag, ratingKey } from "./security";
 import { getStore } from "./store";
 import { liveStreak, nextStreak, type Streak } from "./streak";
@@ -204,8 +205,8 @@ export async function promptMisses(promptId: string) {
 function square(run: Run, i: number, now: number): string {
   const slot = run.slots[i];
   const outcome = slotOutcome(slot, now, run.quitAt !== undefined);
-  if (outcome === "answered") return tierByName(slot.tier!).emoji;
-  return outcome === "unreached" ? "⬜" : TIMEOUT_EMOJI;
+  if (outcome === "answered") return styleOf(CLASSIC, slot.tier).emoji;
+  return outcome === "unreached" ? "⬜" : CLASSIC.missed.emoji;
 }
 
 const runRow = (run: Run, now: number) => {

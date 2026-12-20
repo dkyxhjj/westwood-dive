@@ -5,7 +5,7 @@ import { pacificTime } from "@/lib/time";
 import { ReviewActions } from "./ReviewActions";
 import { btn, call, card } from "./shared";
 import { TierChip } from "./Tier";
-import { TIERS } from "@/lib/scoring";
+import { CLASSIC } from "@/lib/tierThemes";
 import type { diveRunPage, diveSummary, playerHistory, promptPicks, runDetail } from "@/lib/stats";
 
 type Summary = Awaited<ReturnType<typeof diveSummary>>;
@@ -143,7 +143,7 @@ function SummaryView({ data, onMsg }: { data: Summary; onMsg: OnMsg }) {
       </section>
       <section className={`${card} flex flex-col gap-2`}>
         <h2 className="font-semibold">Tier mix</h2>
-        <Bars rows={data.tiers.map((x) => ({ label: x.name, count: x.count, note: ` (${x.percent}%)`, color: TIERS.find((t) => t.name === x.name)?.color }))} />
+        <Bars rows={data.tiers.map((x) => ({ label: x.name, count: x.count, note: ` (${x.percent}%)`, color: CLASSIC.tiers[x.name as keyof typeof CLASSIC.tiers]?.color }))} />
       </section>
       <section className="flex flex-col gap-2">
         <h2 className="font-semibold">Prompts</h2>

@@ -151,6 +151,10 @@ export interface Store {
   getRating(id: string): Promise<Rating | undefined>;
   listRatings(puzzleNumber: number): Promise<Rating[]>;
 
+  // Settings changed from the admin, as text by key
+  getSetting(key: string): Promise<string | undefined>;
+  setSetting(key: string, value: string): Promise<void>;
+
   // Admin sessions: each is signed for one epoch, so raising it signs every one out
   getAdminEpoch(): Promise<number>;
   bumpAdminEpoch(): Promise<void>;

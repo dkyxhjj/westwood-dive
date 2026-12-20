@@ -9,6 +9,8 @@ import { compileMatcher } from "@/lib/matcher";
 import { normalize } from "@/lib/normalize";
 import { byUse, playerCount, PROMPTS_PER_DIVE, cancelScheduledDive, publishNewDive, publishScheduledNow, replaceCurrentDive, rescheduleDive, scheduleDive, useCounts } from "@/lib/schedule";
 import { TIERS } from "@/lib/scoring";
+import { savedTheme, THEME_SETTING } from "@/lib/activeTheme";
+import { TIER_THEMES } from "@/lib/tierThemes";
 import { ADMIN_COOKIE, adminConfigured, checkAdminPassword, makeAdminSession } from "@/lib/security";
 import { dismissEverywhere, dismissInputs, dismissOneOffs, restoreInputs, reviewItem, reviewQueue, undoDismissal } from "@/lib/review";
 import { openReports, resolveReport, type ReportAction } from "@/lib/reports";
@@ -117,6 +119,9 @@ async function GETx(req: Request, ctx: Ctx) {
       perDive: PROMPTS_PER_DIVE,
     });
   }
+
+  // GET /api/admin/theme  the preset players see, and the ones there are
+  if (section === "theme" && path.length === 1) return json({ theme: (await savedTheme()).id, themes: TIER_THEMES.map(({ id, name }) => ({ id, name })) });
 
   if (section === "session") return json({ configured: adminConfigured() });
   throw new GameError("not_found", 404);
@@ -309,6 +314,13 @@ async function PATCHx(req: Request, ctx: Ctx) {
 async function PUTx(req: Request, ctx: Ctx) {
   const path = (await ctx.params).path;
   await requireAdmin();
+  // PUT /api/admin/theme { theme }  what every player sees from their next page load
+  if (path[0] === "theme" && path.length === 1) {
+    const { theme } = await body<{ theme?: unknown }>(req);
+    if (!TIER_THEMES.some((t) => t.id === theme)) throw new GameError("bad_theme");
+    await getStore().setSetting(THEME_SETTING, theme as string);
+    return json({ ok: true });
+  }
   // PUT /api/admin/prompts/{id}/guesses { text }  replaces the prompt's extra test inputs
   if (path[0] === "prompts" && path[2] === "guesses" && path.length === 3) {
     const prompt = await getPromptOr404(path[1]);

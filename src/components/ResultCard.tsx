@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { tierByName } from "@/lib/scoring";
+import { useTierTheme } from "./theme/TierThemeProvider";
+import { styleOf } from "@/lib/tierThemes";
 import type { FinishSummary } from "@/store/game";
 import { ReportMissed } from "./ReportMissed";
 import { ENCOURAGEMENT } from "./tiers/TimedOutGraphic";
@@ -42,10 +43,11 @@ export function ResultCard({
   children?: React.ReactNode;
 }) {
   const [open, setOpen] = useState(false);
-  const tier = slot.tier ? tierByName(slot.tier) : null;
+  const theme = useTierTheme();
+  const tier = slot.tier ? styleOf(theme, slot.tier) : null;
   const typed = detail?.typed ?? slot.typed ?? null;
   const missed = !tier;
-  const line = !tier ? ENCOURAGEMENT : detail?.percent != null ? `${detail.percent}% of players picked this` : `Rarity: ${tier.name} (${slot.points} points)`;
+  const line = !tier ? ENCOURAGEMENT : detail?.percent != null ? `${detail.percent}% of players picked this` : `${theme.noun}: ${tier.label} (${slot.points} points)`;
   return (
     <li className="paper result-card overflow-hidden !border-l-4" style={{ borderLeftColor: tier?.color ?? "#6b7486" }}>
       <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="flex w-full items-start gap-3 px-3 py-3 text-left">
@@ -72,7 +74,7 @@ export function ResultCard({
           <span aria-hidden className="flex">
             {!missed ? <TierMark tier={slot.tier} size={44} /> : typed ? <MissMark /> : <TierMark tier={null} size={44} />}
           </span>
-          <span className="text-xs font-bold uppercase leading-tight tracking-wide">{tier?.name ?? (typed ? "No match" : "Out of air")}</span>
+          <span className="text-xs font-bold uppercase leading-tight tracking-wide">{tier ? (theme.badge === "grade" ? `${theme.noun} ${tier.label}` : tier.label) : typed ? "No match" : "Out of air"}</span>
           <span className="rounded-full border-2 border-navy px-2.5 text-sm font-bold tabular-nums text-navy" style={{ background: tier?.color ?? "#d5dbe4" }}>
             +{slot.points}
           </span>

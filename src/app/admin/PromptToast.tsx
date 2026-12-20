@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useTierTheme } from "@/components/theme/TierThemeProvider";
 import { answerLine, tierLine, TOAST_TITLES, truncate, type PromptSave } from "@/lib/promptToast";
 
 const SHOW_MS = 5000;
@@ -21,12 +22,13 @@ export interface Toast {
 export function PromptToast({ toast, onView, onClose }: { toast: Toast; onView: (promptId: string) => void; onClose: () => void }) {
   // held while pointed at or focused, so it can't vanish on the way to "View"
   const [held, setHeld] = useState(false);
+  const theme = useTierTheme();
   useEffect(() => {
     if (held) return;
     const timer = setTimeout(onClose, SHOW_MS);
     return () => clearTimeout(timer);
   }, [held, onClose]);
-  const tiers = tierLine(toast.tiers);
+  const tiers = tierLine(toast.tiers, theme);
   return (
     <div className="pointer-events-none fixed inset-x-0 bottom-4 z-50 flex justify-center px-4">
       <div

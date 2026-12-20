@@ -15,6 +15,7 @@ const MESSAGES: Record<string, string> = {
   bad_note: "The note must be text.",
   bad_status: "Status must be draft, approved or retired.",
   bad_suggested: "The suggested answer must be text.",
+  bad_theme: "That tier theme doesn't exist.",
   bad_tier: "Pick a tier from the list.",
   bad_token: "This game session is no longer valid. Reload the page.",
   bad_type: "Pick what kind of miss this was.",

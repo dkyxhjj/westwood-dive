@@ -2,13 +2,14 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { ringColor } from "@/components/CountdownRing";
+import { TierThemeProvider } from "@/components/theme/TierThemeProvider";
 import { TierGraphic } from "@/components/tiers/TierGraphic";
 import { TitleScreen } from "@/components/TitleScreen";
 import { categoryLabel } from "@/lib/categoryLabel";
 import { TIERS } from "@/lib/scoring";
 
 const title = (props: Partial<Parameters<typeof TitleScreen>[0]>) =>
-  renderToStaticMarkup(createElement(TitleScreen, { dive: 3, streak: 0, played: 86, onStart: () => {}, ...props })).replace(/<!-- -->/g, "");
+  renderToStaticMarkup(createElement(TierThemeProvider, { id: "classic", children: createElement(TitleScreen, { dive: 3, streak: 0, played: 86, onStart: () => {}, ...props }) })).replace(/<!-- -->/g, "");
 
 describe("title page", () => {
   it("shows the dive, how it works, every tier's points and both chips", () => {
@@ -35,7 +36,7 @@ describe("a dive", () => {
 
   it("puts the answer, tier and points on every result card", () => {
     for (const t of TIERS) {
-      const html = renderToStaticMarkup(createElement(TierGraphic, { tier: t.name, answer: "Northwestern", points: t.points }));
+      const html = renderToStaticMarkup(createElement(TierThemeProvider, { id: "classic", children: createElement(TierGraphic, { tier: t.name, answer: "Northwestern", points: t.points }) }));
       for (const text of ["Northwestern", `>${t.name}</p>`, `--tg-to:${t.points}`]) expect(html).toContain(text);
     }
     expect(renderToStaticMarkup(createElement(TierGraphic, { timeout: true }))).toContain("Out of air");

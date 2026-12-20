@@ -1,5 +1,6 @@
 /** The words in the admin's toast after a prompt is saved. It never carries the prompt's id. */
 import { TIERS } from "./scoring";
+import type { TierTheme } from "./tierThemes";
 import type { TierName } from "./types";
 
 export type PromptSave = "draft" | "published" | "updated";
@@ -20,10 +21,11 @@ export const truncate = (text: string) => (text.length > MAX_TEXT ? `${text.slic
 export const answerLine = (count: number, category: string) => `${count} ${count === 1 ? "answer" : "answers"} · ${category}`;
 
 /** "3 common · 11 uncommon · 2 need a tier": lowest tier first, empty ones left out. */
-export function tierLine(tiers: (TierName | string | undefined)[]): string {
+export function tierLine(tiers: (TierName | string | undefined)[], theme?: TierTheme): string {
   const parts = [...TIERS].reverse().flatMap(({ name }) => {
     const n = tiers.filter((t) => t === name).length;
-    return n ? [`${n} ${name.toLowerCase()}`] : [];
+    const label = theme && theme.tiers[name].label;
+    return n ? [`${n} ${name.toLowerCase()}${label && label !== name ? ` (${label})` : ""}`] : [];
   });
   const none = tiers.filter((t) => !t).length;
   if (none) parts.push(`${none} ${none === 1 ? "needs" : "need"} a tier`);

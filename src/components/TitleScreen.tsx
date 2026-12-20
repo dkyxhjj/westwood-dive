@@ -1,5 +1,9 @@
+"use client";
+
 import Link from "next/link";
 import { ANSWER_MS, nextDiveTime } from "@/lib/time";
+import { GradeBadge } from "./theme/GradeBadge";
+import { useTierTheme } from "./theme/TierThemeProvider";
 import { TIERS } from "@/lib/scoring";
 import { DiveTab, Icon, Wave, WAVE_PATH } from "./pool";
 
@@ -35,14 +39,18 @@ const STEPS = [
 
 /** Common to Legendary, on water that gets darker to the right. */
 function TierLadder() {
+  const theme = useTierTheme();
   return (
     <ul className="flex w-full gap-1 rounded-2xl border-2 border-navy p-1.5" style={{ background: "linear-gradient(to right, #cfe8ff, #7fb2e5, #1f4a80)" }} aria-label="Points by rarity">
-      {[...TIERS].reverse().map((t) => (
-        <li key={t.name} className="flex min-w-0 flex-1 flex-col items-center rounded-xl border-2 py-1 leading-tight text-navy" style={{ borderColor: t.color, background: `color-mix(in srgb, ${t.color} 25%, white)` }}>
-          <span className="text-[0.625rem] font-bold">{t.name}</span>
-          <span className="font-display text-base font-medium tabular-nums">{t.points}</span>
-        </li>
-      ))}
+      {[...TIERS].reverse().map((t) => {
+        const style = theme.tiers[t.name];
+        return (
+          <li key={t.name} className="flex min-w-0 flex-1 flex-col items-center rounded-xl border-2 py-1 leading-tight text-navy" style={{ borderColor: style.color, background: `color-mix(in srgb, ${style.color} 25%, white)` }}>
+            {theme.badge === "grade" ? <GradeBadge style={style} size={30} /> : <span className="text-[0.625rem] font-bold">{style.label}</span>}
+            <span className="font-display text-base font-medium tabular-nums">{t.points}</span>
+          </li>
+        );
+      })}
     </ul>
   );
 }
