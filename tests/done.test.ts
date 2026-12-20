@@ -68,14 +68,14 @@ describe("the finished screen", () => {
     expect(render({ dives: 1, average: null }, null, "report-card")).not.toContain("Avg tonight");
   });
 
-  it("orders a report card's page: card, share, stats, answers, rating, links", () => {
+  it("orders a report card's page: card, rating, share, stats, answers, links", () => {
     const html = renderToStaticMarkup(
       createElement(TierThemeProvider, {
         id: "report-card",
         children: createElement(DoneView, { played: { ...played, token: "t" }, streak: null, mine: { dives: 1, average: 300 }, runs: null, copy: "idle", onShare: () => {}, onPractice: () => {} }),
       }),
     ).replace(/<!-- -->/g, "");
-    const order = ["Report card", "Share result", "Streak", "Next dive", "Your answers", "Rate today", "See answers", "Practice run", "How to play"].map((t) => html.indexOf(t));
+    const order = ["Report card", "Rate today", "Share result", "Streak", "Next dive", "Your answers", "See answers", "Practice run", "How to play"].map((t) => html.indexOf(t));
     expect(order).not.toContain(-1);
     expect(order).toEqual([...order].sort((a, b) => a - b));
     // everything on it turns cream

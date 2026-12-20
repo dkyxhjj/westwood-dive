@@ -157,12 +157,12 @@ export function DoneView({
       </div>
 
       {rc ? (
-        // report card, sharing, the stats, the answers, then the rating
+        // the rating right under the report card, where players see it; then sharing, the stats and the answers
         <>
+          {played.token && <RateDive key={`rate-${played.runId}`} runId={played.runId} token={played.token} />}
           {share}
           {stats}
           <YourAnswers summary={played} details={details} />
-          {played.token && <RateDive key={`rate-${played.runId}`} runId={played.runId} token={played.token} />}
         </>
       ) : (
         <>
