@@ -1,13 +1,14 @@
 import { EmailButton } from "./EmailButton";
 import { emailParts, socialLink } from "@/lib/contact";
+import { GAME_NAME } from "@/lib/share";
 
-export const metadata = { title: "Contact · Bruin Dive" };
+export const metadata = { title: `Contact · ${GAME_NAME}` };
 /** Read the settings on each request, not once at build time. */
 export const dynamic = "force-dynamic";
 
 const SECTIONS = [
-  { title: "Sponsorships and ads", line: "Want to sponsor a dive or advertise here? Write to me.", subject: "Westwood Dive sponsorship" },
-  { title: "Ideas and feedback", line: "Prompt ideas and things to improve are welcome.", subject: "Westwood Dive idea" },
+  { title: "Sponsorships and ads", line: "Want to sponsor a dive or advertise here? Write to me.", subject: `${GAME_NAME} sponsorship` },
+  { title: "Ideas and feedback", line: "Prompt ideas and things to improve are welcome.", subject: `${GAME_NAME} idea` },
   { title: "Report a problem with an answer", line: "Finish a dive, then use “Report a missed answer” on your results." },
 ];
 

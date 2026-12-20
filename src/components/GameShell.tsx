@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { liveStreak, onLastCard, readStreak, resultKey, useGame, type FinishSummary, type Streak, type Suggestion } from "@/store/game";
 import { categoryLabel } from "@/lib/categoryLabel";
+import { BetaBanner } from "./BetaBanner";
 import { CountdownRing } from "./CountdownRing";
 import { DepthGauge } from "./DepthGauge";
 import { DoneHome, type PublicStats } from "./DoneHome";
@@ -102,6 +103,16 @@ function DidYouMean({ suggestion, onPick, onEdit }: { suggestion: Suggestion; on
           No, edit
         </button>
       </div>
+    </div>
+  );
+}
+
+/** The finished screen as the home page shows it. */
+function DoneScreen(props: React.ComponentProps<typeof DoneHome>) {
+  return (
+    <div className="flex flex-col gap-3">
+      <BetaBanner />
+      <DoneHome {...props} />
     </div>
   );
 }
@@ -239,7 +250,7 @@ export function GameShell() {
 
   if (g.phase === "done" && g.summary) {
     // a counted run lands on the finished screen; a practice run shows what it scored
-    if (g.summary.counted) return <DoneHome nextAt={today?.nextAt} played={g.summary} streak={shown} onPractice={() => g.start()} />;
+    if (g.summary.counted) return <DoneScreen nextAt={today?.nextAt} played={g.summary} streak={shown} onPractice={() => g.start()} />;
     return <ResultsSummary summary={g.summary} onReplay={() => g.start()} />;
   }
 
@@ -347,13 +358,20 @@ export function GameShell() {
     );
   }
 
-  if (today && !today.published) return <NoDive nextAt={today.nextAt} />;
+  if (today && !today.published)
+    return (
+      <>
+        <BetaBanner />
+        <NoDive nextAt={today.nextAt} />
+      </>
+    );
 
-  if (played) return <DoneHome nextAt={today?.nextAt} played={played} streak={shown} onPractice={() => g.start()} />;
+  if (played) return <DoneScreen nextAt={today?.nextAt} played={played} streak={shown} onPractice={() => g.start()} />;
 
   // Home
   return (
     <div className="pool -mt-4 flex flex-col gap-6">
+      <BetaBanner />
       <TitleScreen
         dive={today?.puzzleNumber ?? null}
         nextAt={today?.nextAt}

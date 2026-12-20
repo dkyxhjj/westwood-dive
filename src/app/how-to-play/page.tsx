@@ -2,8 +2,9 @@ import Link from "next/link";
 import { TIERS } from "@/lib/scoring";
 import { TierChip } from "@/components/TierChip";
 import { ANSWER_MS } from "@/lib/time";
+import { GAME_NAME } from "@/lib/share";
 
-export const metadata = { title: "How to play · Bruin Dive" };
+export const metadata = { title: `How to play · ${GAME_NAME}` };
 
 export default function HowToPlay() {
   return (

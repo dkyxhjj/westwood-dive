@@ -2,13 +2,22 @@ import type { Metadata, Viewport } from "next";
 import { Fredoka, Nunito } from "next/font/google";
 import Link from "next/link";
 import "./globals.css";
+import { BetaPill } from "@/components/BetaPill";
+import { GAME_NAME } from "@/lib/share";
 
 const fredoka = Fredoka({ subsets: ["latin"], variable: "--font-fredoka" });
 const nunito = Nunito({ subsets: ["latin"], variable: "--font-nunito" });
 
+const title = `${GAME_NAME} · campus trivia`;
+const description = "A free trivia game for Bruins: campus prompts, and the rarer your right answer, the more it scores.";
+
+// the share image is opengraph-image.tsx, which Next adds to both of these
 export const metadata: Metadata = {
-  title: "Bruin Dive · campus trivia",
-  description: "A free trivia game for Bruins: campus prompts, and the rarer your right answer, the more it scores.",
+  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || "https://westwood-dive.vercel.app"),
+  title,
+  description,
+  openGraph: { title, description, siteName: GAME_NAME, type: "website", url: "/" },
+  twitter: { card: "summary_large_image", title, description },
 };
 
 export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#2774ae" };
@@ -27,7 +36,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                   BD
                 </text>
               </svg>
-              Bruin Dive
+              {GAME_NAME}
+              <BetaPill />
             </Link>
             <Link href="/how-to-play" className="chunk flex h-10 w-10 items-center justify-center bg-cream text-base" aria-label="How to play">
               ?
