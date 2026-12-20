@@ -5,7 +5,7 @@ import { GET, PUT } from "@/app/api/admin/[...path]/route";
 import { ResultsSummary } from "@/components/ResultsSummary";
 import { TierChip } from "@/components/TierChip";
 import { TierThemeProvider } from "@/components/theme/TierThemeProvider";
-import { TierGraphic } from "@/components/tiers/TierGraphic";
+import { TierGraphic, TierMark } from "@/components/tiers/TierGraphic";
 import { announce } from "@/components/tiers/announce";
 import { savedTheme } from "@/lib/activeTheme";
 import { errorMessage } from "@/lib/errorMessages";
@@ -85,6 +85,14 @@ describe("presets", () => {
     expect(announce({ tier: "Legendary", points: 100 }, REPORT_CARD)).toBe("A+, plus 100 points");
   });
 
+  it("shows a miss as a failing grade, not as being out of air", () => {
+    const out = html("report-card", createElement(TierGraphic, { timeout: true }));
+    expect(out).toContain(">F</text>");
+    expect(out).not.toContain("Out of air");
+    expect(html("report-card", createElement(TierMark, { tier: null }))).toContain('aria-label="Grade F"');
+    expect(html("classic", createElement(TierGraphic, { timeout: true }))).toContain("Out of air");
+  });
+
   it("adds the preset's label to internal names for the admin", () => {
     expect([withLabel(REPORT_CARD, "Epic"), withLabel(REPORT_CARD, "Common"), withLabel(CLASSIC, "Epic"), withLabel(REPORT_CARD, "needs a tier")]).toEqual(["Epic · A", "Common · D", "Epic", "needs a tier"]);
   });
@@ -94,6 +102,7 @@ describe("presets", () => {
     const summary: FinishSummary = { runId: "r", date: "dive-1", puzzleNumber: 1, counted: true, totalScore: 85, maxScore: 200, share: "old\ntext\nurl", slots };
     const card = html("report-card", createElement(ResultsSummary, { summary }));
     for (const text of ["Report card", "prompt 0", "Grade A", "Grade F", "Total score"]) expect(card).toContain(text);
+    expect(html("report-card", createElement(ResultsSummary, { summary: { ...summary, slots: [{ ...slots[1] }] } }))).not.toContain("Out of air");
     expect(card.indexOf("Total score")).toBeGreaterThan(card.indexOf("prompt 1"));
     const classic = html("classic", createElement(ResultsSummary, { summary }));
     expect(classic).toContain("Prompt 1: Epic");

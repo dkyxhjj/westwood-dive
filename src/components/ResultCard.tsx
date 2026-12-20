@@ -76,7 +76,7 @@ export function ResultCard({
           <span aria-hidden className="flex">
             {!missed ? <TierMark tier={slot.tier} size={44} /> : typed && !missColor ? <MissMark /> : <TierMark tier={null} size={44} />}
           </span>
-          <span className="text-xs font-bold uppercase leading-tight tracking-wide">{tier ? (theme.badge === "grade" ? `${theme.noun} ${tier.label}` : tier.label) : typed ? "No match" : "Out of air"}</span>
+          <span className="text-xs font-bold uppercase leading-tight tracking-wide">{tier ? (theme.badge === "grade" ? `${theme.noun} ${tier.label}` : tier.label) : missColor ? `${theme.noun} ${theme.missed.label}` : typed ? "No match" : "Out of air"}</span>
           <span className="rounded-full border-2 border-navy px-2.5 text-sm font-bold tabular-nums text-navy" style={{ background: tier?.color ?? missColor ?? "#d5dbe4" }}>
             +{slot.points}
           </span>
