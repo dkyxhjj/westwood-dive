@@ -7,7 +7,7 @@ import { submitRating } from "@/lib/ratings";
 import { publishNewDive } from "@/lib/schedule";
 import { getStore, resetStore } from "@/lib/store";
 import { ANSWER_MS, GRACE_MS } from "@/lib/time";
-import { onLastCard, readStreak, resultKey, runKey, useGame } from "@/store/game";
+import { EDIT_TEXT, EMPTY_TEXT, NO_MATCH_AGAIN, onLastCard, readStreak, resultKey, runKey, useGame } from "@/store/game";
 import { firstSeven } from "./helpers";
 
 const T0 = Date.parse("2026-12-18T20:00:00Z");
@@ -188,5 +188,38 @@ describe("the run flow", () => {
     await game().submit(await answer(0));
     await game().quit();
     expect(game().phase).toBe("idle");
+  });
+});
+
+describe("what the answer box says", () => {
+  it("shakes and asks for an answer when an empty box is sent, without asking the server", async () => {
+    calls = [];
+    const shake = game().shake;
+    await game().submit("   ");
+    expect([game().invalidMsg, game().shake, game().phase, calls]).toEqual([EMPTY_TEXT, shake + 1, "answering", []]);
+  });
+
+  it("words a second miss on the same prompt differently, and starts again on the next", async () => {
+    await game().submit("zzzz not an answer");
+    expect(game().invalidMsg).toBe("Not on the list. Try another.");
+    await game().submit("qqqq still not one");
+    expect(game().invalidMsg).toBe(NO_MATCH_AGAIN);
+    await game().submit("wwww nor this");
+    expect(game().invalidMsg).toBe(NO_MATCH_AGAIN);
+
+    await game().submit(await answer(0));
+    await game().advance();
+    await game().submit("zzzz not an answer");
+    expect(game().invalidMsg).toBe("Not on the list. Try another.");
+  });
+
+  it("says what to do after No, edit, and nothing when a suggestion is just closed", () => {
+    const suggestion = { text: "x", options: [{ id: "a", answer: "A" }] };
+    useGame.setState({ suggestion, invalidMsg: null });
+    game().dismissSuggestion(true);
+    expect([game().suggestion, game().invalidMsg]).toEqual([null, EDIT_TEXT]);
+    useGame.setState({ suggestion, invalidMsg: null });
+    game().dismissSuggestion();
+    expect([game().suggestion, game().invalidMsg]).toEqual([null, null]);
   });
 });

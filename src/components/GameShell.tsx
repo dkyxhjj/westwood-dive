@@ -215,7 +215,7 @@ export function GameShell() {
   }
 
   function editSuggestion() {
-    g.dismissSuggestion();
+    g.dismissSuggestion(true);
     inputRef.current?.focus();
   }
 
@@ -263,8 +263,11 @@ export function GameShell() {
       <div className="pool -mt-3 flex flex-col gap-4">
         <div className="flex flex-col gap-2">
           <div className="flex items-center justify-between gap-3 text-sm font-semibold tabular-nums text-muted">
-            <span>
-              Prompt {(p?.index ?? 0) + 1} of {g.run.promptCount}
+            <span className="flex items-center gap-2">
+              <span>
+                Prompt {(p?.index ?? 0) + 1} of {g.run.promptCount}
+              </span>
+              {!g.run.counted && <span className="rounded-full border-2 border-navy bg-cream px-2 text-xs font-bold leading-5 text-navy">Practice</span>}
             </span>
             <span>
               <span className="label mr-1">Score</span>
@@ -313,7 +316,7 @@ export function GameShell() {
           )}
           {g.phase === "feedback" && fb && (
             <div className="absolute -inset-0.5 z-10">
-              <TierGraphic key={p?.index} timeout={fb.timeout} tier={fb.tier} answer={fb.answer} points={fb.points} />
+              <TierGraphic key={p?.index} timeout={fb.timeout} tier={fb.tier} answer={fb.answer} points={fb.points} prompt={p?.text} />
             </div>
           )}
         </div>

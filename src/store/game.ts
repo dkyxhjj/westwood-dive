@@ -123,6 +123,8 @@ interface GameState {
   shake: number;
   /** The last answer the list turned down, for the struck-through graphic. */
   rejected: string | null;
+  /** "Not on the list" replies on the open prompt. */
+  noMatches: number;
   submitting: boolean;
   /** Next has been pressed and the following screen isn't up yet. */
   advancing: boolean;
@@ -132,7 +134,8 @@ interface GameState {
   resume: (date: string, version: number) => Promise<boolean>;
   loadPrompt: (i: number) => Promise<void>;
   submit: (text: string) => Promise<void>;
-  dismissSuggestion: () => void;
+  /** Closes a "did you mean" offer; `edit` is the "No, edit" button, which says what to do next. */
+  dismissSuggestion: (edit?: boolean) => void;
   timeUp: () => void;
   /** The button on a result card: the next prompt, or after the last, the results. */
   advance: () => Promise<void>;
@@ -150,6 +153,11 @@ async function api<T>(url: string, run: RunInfo | null, init?: RequestInit): Pro
   if (!res.ok) throw new Error((data as { error?: string }).error ?? `http_${res.status}`);
   return data as T;
 }
+
+export const EMPTY_TEXT = "Type an answer first.";
+export const EDIT_TEXT = "Keep typing, or try another answer.";
+/** A second "not on the list" on the same prompt, worded differently so it reads as a new reply. */
+export const NO_MATCH_AGAIN = "Still not on the list. Try another.";
 
 const INVALID_TEXT: Record<string, string> = {
   no_match: "Not on the list. Try another.",
@@ -210,6 +218,7 @@ export const useGame = create<GameState>((set, get) => {
   invalidMsg: null,
   shake: 0,
   rejected: null,
+  noMatches: 0,
   submitting: false,
   advancing: false,
   suggestion: null,
@@ -284,7 +293,7 @@ export const useGame = create<GameState>((set, get) => {
   loadPrompt: async (i) => {
     const { run } = get();
     if (!run) return;
-    set({ phase: "loading", invalidMsg: null, rejected: null, feedback: null, suggestion: null });
+    set({ phase: "loading", invalidMsg: null, rejected: null, noMatches: 0, feedback: null, suggestion: null });
     try {
       const t0 = Date.now();
       const p = await api<PromptInfo & { serverNow: number; status: string; result: (Feedback & { status: string }) | null }>(`/api/run/${run.runId}/prompt/${i}`, run);
@@ -311,7 +320,11 @@ export const useGame = create<GameState>((set, get) => {
   submit: async (text) => {
     const { run, prompt, phase, submitting } = get();
     const typed = text.trim();
-    if (!run || !prompt || phase !== "answering" || submitting || !typed) return;
+    if (!run || !prompt || phase !== "answering" || submitting) return;
+    if (!typed) {
+      set((s) => ({ shake: s.shake + 1, invalidMsg: EMPTY_TEXT, rejected: null }));
+      return;
+    }
     set({ submitting: true });
     const here = () => get().run?.runId === run.runId && get().prompt?.index === prompt.index;
     try {
@@ -328,7 +341,14 @@ export const useGame = create<GameState>((set, get) => {
         set({ submitting: false });
         get().timeUp();
       } else {
-        set((s) => ({ shake: s.shake + 1, invalidMsg: INVALID_TEXT[r.reason ?? ""] ?? "Not accepted.", rejected: typed, suggestion: null }));
+        const again = r.reason === "no_match" && get().noMatches > 0;
+        set((s) => ({
+          shake: s.shake + 1,
+          invalidMsg: again ? NO_MATCH_AGAIN : (INVALID_TEXT[r.reason ?? ""] ?? "Not accepted."),
+          rejected: typed,
+          noMatches: s.noMatches + (r.reason === "no_match" ? 1 : 0),
+          suggestion: null,
+        }));
       }
     } catch (e) {
       if (replaced(e, run)) {
@@ -344,7 +364,7 @@ export const useGame = create<GameState>((set, get) => {
     }
   },
 
-  dismissSuggestion: () => set({ suggestion: null }),
+  dismissSuggestion: (edit) => set(edit ? { suggestion: null, invalidMsg: EDIT_TEXT } : { suggestion: null }),
 
   timeUp: () => {
     const { phase, prompt, submitting } = get();

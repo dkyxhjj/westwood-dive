@@ -1,4 +1,4 @@
-const WORDS: Record<string, string> = { ucla: "UCLA", ge: "GE", socal: "SoCal", westwood: "Westwood" };
+const WORDS: Record<string, string> = { ucla: "UCLA", ge: "GE", socal: "SoCal", westwood: "Westwood", la: "LA" };
 
 /** A prompt's category slug as words: "home-country" reads "Home country". */
 export function categoryLabel(category: string): string {

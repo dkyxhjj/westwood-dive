@@ -9,9 +9,9 @@ import "./tiers.css";
 
 /**
  * The end-of-prompt graphic, filling its parent. A tap anywhere jumps to the final frame;
- * it never moves the run on.
+ * it never moves the run on. `prompt` is shown small along the top, so it can be read again.
  */
-export function TierGraphic({ timeout, tier, answer = "", points = 0 }: { timeout?: boolean; tier?: TierName; answer?: string; points?: number }) {
+export function TierGraphic({ timeout, tier, answer = "", points = 0, prompt }: { timeout?: boolean; tier?: TierName; answer?: string; points?: number; prompt?: string }) {
   const [skip, setSkip] = useState(false);
   const name = timeout || !tier ? null : tierByName(tier).name;
   const { Reveal, Out } = BADGES[useTierTheme().badge];
@@ -35,7 +35,12 @@ export function TierGraphic({ timeout, tier, answer = "", points = 0 }: { timeou
     if (name === "Legendary" && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) navigator.vibrate?.(60);
   }, [name]);
 
-  return <div className={`tg-motion h-full w-full ${skip ? "tg-skip" : ""}`}>{name ? <Reveal tier={name} answer={answer} points={points} /> : <Out />}</div>;
+  return (
+    <div className={`tg-motion relative h-full w-full ${skip ? "tg-skip" : ""} ${prompt ? "tg-with-prompt" : ""}`}>
+      {name ? <Reveal tier={name} answer={answer} points={points} /> : <Out />}
+      {prompt && <p className="tg-prompt">{prompt}</p>}
+    </div>
+  );
 }
 
 /** Small version for the results list. */

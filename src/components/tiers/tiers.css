@@ -27,6 +27,17 @@
 /* long names shrink, and stop at two lines so the points stay on the card */
 .tg-answer-long { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: 1.125rem; }
 
+/* the prompt, small along the top of the card, on a light label that reads over any scene */
+.tg-prompt {
+  position: absolute; top: 0.5rem; left: 0.75rem; right: 0.75rem; z-index: 1; margin: 0 auto; width: fit-content; max-width: calc(100% - 1.5rem);
+  padding: 0.125rem 0.625rem; border-radius: 0.75rem; background: rgb(255 255 255 / 0.85); color: #0f1f3a;
+  font-size: 0.75rem; font-weight: 600; line-height: 1rem; text-align: center;
+  /* two lines at most, so the answer and points keep their room */
+  display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+}
+/* room for it above the graphic's own content */
+.tg-with-prompt > .tg { padding-top: 3rem; }
+
 /* report card: a ruled test paper in the pool's colours, the grade stamped on */
 .tg-paper { background: repeating-linear-gradient(to bottom, transparent 0 27px, #b7d3f2 27px 28px), var(--wd-card-light, #e8f4ff); }
 .tg-stamp { animation: tg-stamp 0.45s cubic-bezier(0.3, 1.5, 0.6, 1) 0.15s both; }
