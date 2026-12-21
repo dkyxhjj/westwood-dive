@@ -173,12 +173,20 @@ export function DoneView({
       <Link href={`/results/${played.puzzleNumber}`} className="chunk w-full bg-cream px-6 py-2.5 font-semibold text-navy">
         See answers
       </Link>
-      <button onClick={onPractice} className="text-sm text-link underline underline-offset-4">
-        Practice run (doesn&apos;t count)
-      </button>
-      <Link href="/how-to-play" className="text-xs text-link underline underline-offset-4">
-        How to play
-      </Link>
+      <nav aria-label="More" className="mt-6 flex items-start justify-center gap-3">
+        <span className="flex flex-col items-center">
+          <button onClick={onPractice} className="foot-link foot-link-lg">
+            Practice run
+          </button>
+          <span className="foot-caption">doesn&apos;t count</span>
+        </span>
+        <span aria-hidden className="foot-link-lg foot-dot">
+          ·
+        </span>
+        <Link href="/how-to-play" className="foot-link foot-link-lg">
+          How to play
+        </Link>
+      </nav>
     </div>
   );
 }
