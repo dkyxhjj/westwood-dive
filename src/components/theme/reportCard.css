@@ -35,19 +35,6 @@
 /* the rest of the finished page: cream panels with a navy outline and offset shadow */
 .pool .rc-panel { background: #fff8e7; box-shadow: 3px 3px 0 var(--color-navy); }
 
-/* rating keys: small cream squares; the chosen one turns gold and stamps down */
-.rc-key {
-  height: 2.5rem; border: 2px solid var(--color-navy); border-radius: 8px; background: #fff8e7;
-  font-family: var(--font-grade); font-weight: 800; color: var(--color-navy);
-}
-.rc-key[aria-pressed="true"] { background: #ffc21a; box-shadow: 2px 2px 0 var(--color-navy); animation: rc-press 0.22s ease-out both; }
-@keyframes rc-press { from { scale: 1.2; } }
-
-/* the comment box and Send, in the same chunky cream */
-.pool .rc-field { background: #fff8e7; border: 2px solid var(--color-navy); border-radius: 12px; box-shadow: 2px 2px 0 var(--color-navy); }
-.pool .rc-button { background: #fff8e7; border: 2px solid var(--color-navy); border-radius: 9999px; box-shadow: 3px 3px 0 var(--color-navy); font-family: var(--font-grade); font-weight: 800; color: var(--color-navy); }
-.rc-button:disabled { opacity: 0.5; }
-
 /* A+: a small dog-ear in its gold in the top-right corner, outlined navy along its edge */
 .rc-ribbon { position: absolute; top: 0; right: 0; width: 3rem; height: 3rem; background: var(--color-navy); clip-path: polygon(0 0, 100% 0, 100% 100%); }
 .rc-ribbon::before { content: ""; position: absolute; inset: 0 0 3px 3px; background: #ff5fae; clip-path: polygon(0 0, 100% 0, 100% 100%); }
@@ -57,5 +44,5 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .rc-stamp, .rc-key[aria-pressed="true"] { animation: none; }
+  .rc-stamp { animation: none; }
 }

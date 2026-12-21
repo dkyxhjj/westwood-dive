@@ -123,7 +123,7 @@ function SummaryView({ data, onMsg }: { data: Summary; onMsg: OnMsg }) {
             {data.ratings.comments.map((c) => (
               <li key={c.player} className="border-t border-navy/15 pt-2">
                 <span className="block text-xs text-muted">
-                  {c.rating}/10 · <span className="font-mono">{c.player}</span> · {pacificTime(c.at)}
+                  {c.rating}/5 · <span className="font-mono">{c.player}</span> · {pacificTime(c.at)}
                 </span>
                 {c.comment}
               </li>
