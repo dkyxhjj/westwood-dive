@@ -16,11 +16,11 @@ function Diver() {
  */
 export function AnswerSheet({ count, colors, current }: { count: number; colors: string[]; current: number }) {
   return (
-    <div className="flex flex-1 gap-1.5" role="img" aria-label={`Question ${current + 1} of ${count}`}>
+    <div className="flex flex-1 gap-1" role="img" aria-label={`Question ${current + 1} of ${count}`}>
       {Array.from({ length: count }, (_, i) => (
         <span
           key={i}
-          className="relative h-5 flex-1 rounded-[5px] border-2 border-navy"
+          className="relative h-2.5 flex-1 rounded-[3px] border-2 border-navy"
           style={{ background: colors[i] ?? "#fff8e7", ...(i === current ? { outline: "2.5px solid var(--color-gold)", outlineOffset: "1px" } : {}) }}
         >
           {i === current && <Diver />}

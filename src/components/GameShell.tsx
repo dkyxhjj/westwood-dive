@@ -39,15 +39,17 @@ const ERRORS: Record<string, string> = {
 };
 
 /** The one input, kept mounted for the whole run so a press on Next can bring the phone keyboard back. */
-function AnswerInput({ inputRef, value, onChange, open, hidden, school }: {
+function AnswerInput({ inputRef, value, onChange, open, hidden, school, onFocusChange }: {
   inputRef: React.RefObject<HTMLInputElement | null>;
   value: string;
   onChange: (v: string) => void;
   open: boolean;
   /** Behind a result card. */
   hidden: boolean;
-  /** The Report Card's fill-in-the-blank. */
+  /** The Report Card's plain cream field. */
   school: boolean;
+  /** Whether the box has focus, so a phone can fit the screen above its keyboard. */
+  onFocusChange: (focused: boolean) => void;
 }) {
   return (
     <div className="relative">
@@ -56,10 +58,12 @@ function AnswerInput({ inputRef, value, onChange, open, hidden, school }: {
         autoFocus
         value={value}
         onChange={(e) => onChange(e.target.value)}
+        onFocus={() => onFocusChange(true)}
+        onBlur={() => onFocusChange(false)}
         // a held-down Enter must not run on into the suggestion, then submit it
         onKeyDown={(e) => e.key === "Enter" && e.repeat && e.preventDefault()}
         tabIndex={hidden ? -1 : undefined}
-        placeholder={school ? "Write your answer…" : "Type your answer"}
+        placeholder={school ? "Your answer" : "Type your answer"}
         autoComplete="off"
         autoCorrect="off"
         autoCapitalize="off"
@@ -69,7 +73,6 @@ function AnswerInput({ inputRef, value, onChange, open, hidden, school }: {
         aria-label="Your answer"
         className={`field w-full py-4 pl-5 pr-16 text-lg font-semibold placeholder:text-muted ${school ? "rc-field" : "!rounded-full"}`}
       />
-      {school && <span aria-hidden className="pointer-events-none absolute bottom-3 left-5 right-16 h-0.5 rounded-full bg-navy/70" />}
       {/* pressing it must not take focus from the input, or the phone keyboard closes */}
       <button
         type="submit"
@@ -94,17 +97,17 @@ function DidYouMean({ suggestion, onPick, onEdit }: { suggestion: Suggestion; on
   // a press must not take focus from the input, or the phone keyboard closes
   const keep = (e: React.MouseEvent) => e.preventDefault();
   return (
-    <div className="paper flex flex-col items-center gap-2 px-3 py-3 text-center" role="group" aria-label="Did you mean">
+    <div className="dym paper flex flex-col items-center gap-2 px-3 py-3 text-center" role="group" aria-label="Did you mean">
       <p className="font-semibold" role="status">
         {one ? `Did you mean ${options[0].answer}?` : "Did you mean one of these?"}
       </p>
       <div className="flex flex-wrap justify-center gap-2">
         {options.map((o, i) => (
-          <button key={o.id} type="button" onMouseDown={keep} onClick={() => onPick(o.answer)} className={`chunk px-4 py-2 text-sm ${i === 0 ? "bg-gold" : "bg-cream"} text-navy`}>
+          <button key={o.id} type="button" onMouseDown={keep} onClick={() => onPick(o.answer)} className={`chunk min-h-11 px-4 py-2 text-sm ${i === 0 ? "bg-gold" : "bg-cream"} text-navy`}>
             {one ? "Yes" : o.answer}
           </button>
         ))}
-        <button type="button" onMouseDown={keep} onClick={onEdit} className="chunk bg-cream px-4 py-2 text-sm text-navy">
+        <button type="button" onMouseDown={keep} onClick={onEdit} className="chunk min-h-11 bg-cream px-4 py-2 text-sm text-navy">
           No, edit
         </button>
       </div>
@@ -122,6 +125,30 @@ function DoneScreen(props: React.ComponentProps<typeof DoneHome>) {
   );
 }
 
+/**
+ * On a phone while the answer box has focus: the part of the page the keyboard leaves visible (its
+ * top and height in px), so the play screen can fill exactly that. Null otherwise.
+ */
+function useTypingViewport(typing: boolean) {
+  const [area, setArea] = useState<{ top: number; height: number } | null>(null);
+  useEffect(() => {
+    const v = window.visualViewport;
+    if (!typing || !v || !window.matchMedia("(pointer: coarse)").matches) {
+      setArea(null);
+      return;
+    }
+    const update = () => setArea({ top: v.offsetTop, height: v.height });
+    update();
+    v.addEventListener("resize", update);
+    v.addEventListener("scroll", update);
+    return () => {
+      v.removeEventListener("resize", update);
+      v.removeEventListener("scroll", update);
+    };
+  }, [typing]);
+  return area;
+}
+
 export function GameShell() {
   const g = useGame();
   const theme = useTierTheme();
@@ -131,6 +158,8 @@ export function GameShell() {
   const [played, setPlayed] = useState<FinishSummary | null>(null);
   const [text, setText] = useState("");
   const [quitting, setQuitting] = useState(false);
+  const [typing, setTyping] = useState(false);
+  const typingArea = useTypingViewport(typing && g.phase !== "feedback");
   const inputRef = useRef<HTMLInputElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
   const nextRef = useRef<HTMLButtonElement>(null);
@@ -271,7 +300,7 @@ export function GameShell() {
     const rc = isReportCard(theme);
     const score = g.results.reduce((s, r) => s + (r.points ?? 0), 0);
     return (
-      <div className={`pool -mt-3 flex flex-col gap-4 ${rc ? "rc-play" : ""}`}>
+      <div className={`pool play -mt-3 flex flex-col gap-4 ${rc ? "rc-play" : ""} ${typingArea ? "typing" : ""}`} style={typingArea ? { top: typingArea.top, height: typingArea.height } : undefined}>
         <div className="flex flex-col gap-2">
           <div className="flex items-center justify-between gap-3 text-sm font-semibold tabular-nums text-muted">
             <span className="flex items-center gap-2">
@@ -280,7 +309,7 @@ export function GameShell() {
               </span>
               {!g.run.counted &&
                 (rc ? (
-                  <span className="rounded-md border-2 border-dashed border-navy bg-[#fff8e7] px-2 text-xs font-bold leading-5 text-navy">Practice</span>
+                  <span className="text-xs font-semibold opacity-75">Practice</span>
                 ) : (
                   <span className="rounded-full border-2 border-navy bg-cream px-2 text-xs font-bold leading-5 text-navy">Practice</span>
                 ))}
@@ -298,7 +327,8 @@ export function GameShell() {
             )}
             {/* after the last prompt the run is over: nothing left to quit */}
             {!(g.phase === "feedback" && p?.index === g.run.promptCount - 1) && (
-              <button type="button" onClick={() => setQuitting(true)} className="text-sm text-link underline underline-offset-4">
+              // a 44px tap area around the small link
+              <button type="button" onClick={() => setQuitting(true)} className="relative text-sm text-link underline underline-offset-4 before:absolute before:-inset-x-2 before:-inset-y-3 before:content-['']">
                 Quit
               </button>
             )}
@@ -318,24 +348,25 @@ export function GameShell() {
           />
         )}
 
-        <div key={p?.index} className={`paper relative min-h-72 ${rc ? "rc-sheet" : "pool-card"}`}>
+        {/* as tall as its prompt; the result card that covers it needs the room */}
+        <div key={p?.index} className={`play-card paper relative ${rc ? "rc-sheet" : "pool-card"} ${!rc || g.phase === "feedback" ? "min-h-72" : ""}`}>
           {!rc && (
             <div className="absolute inset-0 overflow-hidden rounded-[14px]">
               <Wave />
             </div>
           )}
           {p && (
-            <div className={`relative p-5 pb-9 ${rc ? "pl-12" : ""}`}>
-              <div className="mb-3 flex h-22 items-start justify-between gap-4">
+            <div className={rc ? "relative px-4 pb-4 pt-3 sm:px-5" : "relative p-5 pb-9"}>
+              <div className={rc ? "mb-1 flex min-h-13 items-center justify-between gap-3 sm:min-h-16" : "mb-3 flex h-22 items-start justify-between gap-4"}>
                 {rc ? (
-                  <span className="min-w-0 truncate whitespace-nowrap rounded-full bg-navy px-3 py-0.5 text-[11px] font-bold uppercase tracking-[0.08em] text-[#fff8e7]">{categoryLabel(p.category)}</span>
+                  <span className="min-w-0 truncate text-[11px] font-bold uppercase tracking-[0.08em] text-muted">{categoryLabel(p.category)}</span>
                 ) : (
                   <span className="rounded-full bg-tint/10 px-3 py-0.5 text-sm font-bold">{categoryLabel(p.category)}</span>
                 )}
                 {g.phase === "answering" && <CountdownRing end={p.deadline} serverNow={g.serverNow} school={rc} />}
               </div>
-              <h2 className="text-3xl font-medium leading-snug text-heading">{p.text}</h2>
-              <p className="mt-2 text-sm text-muted">
+              <h2 className="play-prompt font-medium leading-snug text-heading">{p.text}</h2>
+              <p className={`play-sub text-sm text-muted ${rc ? "mt-1.5" : "mt-2"}`}>
                 {g.phase === "answering" && (rc ? "Rarer answers = better grade." : "Rarer correct answers score more.")}
               </p>
             </div>
@@ -368,14 +399,18 @@ export function GameShell() {
           </div>
         )}
 
-        <div className={g.phase === "feedback" ? "sr-only" : "flex flex-col gap-2"}>
-          <form onSubmit={onSubmit} ref={formRef}>
-            <AnswerInput inputRef={inputRef} value={text} onChange={type} open={g.phase === "answering"} hidden={g.phase === "feedback"} school={rc} />
+        <div className={g.phase === "feedback" ? "sr-only" : "play-bottom flex flex-col gap-2"}>
+          <form onSubmit={onSubmit} ref={formRef} className="play-form">
+            <AnswerInput inputRef={inputRef} value={text} onChange={type} open={g.phase === "answering"} hidden={g.phase === "feedback"} school={rc} onFocusChange={setTyping} />
           </form>
           {g.phase !== "feedback" && (
             <>
-              <p className={rc ? "text-center text-xs text-[#fff8e7]/70" : "text-center text-sm text-muted"}>Pick a suggestion to fill it in, then press Enter.</p>
-              <div className="flex min-h-18 flex-col gap-1">
+              {rc ? (
+                g.suggestion && <p className="text-center text-xs text-[#fff8e7]/70">Pick a suggestion to fill it in, then press Enter.</p>
+              ) : (
+                <p className="text-center text-sm text-muted">Pick a suggestion to fill it in, then press Enter.</p>
+              )}
+              <div className="play-msgs flex min-h-18 flex-col gap-1">
                 {g.phase === "answering" && g.suggestion && <DidYouMean suggestion={g.suggestion} onPick={fill} onEdit={editSuggestion} />}
                 <p className="text-center text-sm font-bold text-error" aria-live="polite">
                   {g.invalidMsg}

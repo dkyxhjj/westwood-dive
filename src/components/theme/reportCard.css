@@ -49,26 +49,19 @@
 
 /*
  * The play screen under the Report Card: cream like the rest (the pool screens remap cream to
- * light blue), the prompt on notebook paper, a fill-in-the-blank answer box.
+ * light blue), kept plain: the prompt on cream paper, one cream answer field.
  */
 :root:has(.rc-play) { --color-cream: #fff8e7; }
 
-/* faint navy ruled lines and a thin red margin down the left */
-.pool .rc-sheet {
-  background-color: #fff8e7;
-  background-image: repeating-linear-gradient(to bottom, transparent 0 31px, rgb(11 27 51 / 0.06) 31px 32px);
-  background-position: 0 12px;
-  box-shadow: 3px 3px 0 var(--color-navy);
-}
-.pool .rc-sheet::before {
-  content: ""; position: absolute; top: 0; bottom: 0; left: 2.25rem; width: 1.5px;
-  background: color-mix(in srgb, #d64545 70%, transparent);
-}
+/* plain cream paper */
+.pool .rc-sheet { background-color: #fff8e7; box-shadow: 3px 3px 0 var(--color-navy); }
 
 .pool .rc-field {
   background-color: #fff8e7; border-radius: 18px; box-shadow: 3px 3px 0 var(--color-navy);
 }
 .pool .rc-field::placeholder { font-weight: 500; }
+/* the box always has the caret while it's open: no extra ring around it */
+.pool .rc-field:focus-visible { outline: none; }
 
 /* under 10 seconds: one small shake as the timer turns red */
 .rc-timer-shake { animation: rc-timer-shake 0.4s ease-in-out 1; }
