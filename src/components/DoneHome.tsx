@@ -1,13 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { nextDiveIn } from "@/lib/time";
 import { DiveTab, Icon, Wave, WAVE_PATH } from "./pool";
 import { useEffect, useState } from "react";
 import type { FinishSummary, Streak } from "@/store/game";
 import { FullDiveBadge } from "./FullDiveBadge";
 import { RankLine, useRank } from "./RankLine";
 import { RateDive } from "./RateDive";
+import { Countdown } from "./Countdown";
 import { shareOf, useDetails, YourAnswers } from "./ResultsSummary";
 import { tierLine } from "./ScoreSquares";
 import { RESULTS } from "./theme/parts";
@@ -42,17 +42,6 @@ const goggles = (
   </Icon>
 );
 const wave = <Icon>{WAVE_PATH}</Icon>;
-
-/** "Next dive in 3h 12m", kept current to the minute. */
-function Countdown({ at }: { at: number }) {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    // often enough that the minute shown is never more than a few seconds stale
-    const timer = setInterval(() => setNow(Date.now()), 10_000);
-    return () => clearInterval(timer);
-  }, []);
-  return <>{nextDiveIn(at, now)}</>;
-}
 
 function Tile({ icon, label, value, under, className = "" }: { icon: React.ReactNode; label: string; value: string; under?: string; className?: string }) {
   return (
