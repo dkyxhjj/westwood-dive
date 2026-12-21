@@ -6,14 +6,15 @@ import { scoreAnswer, TIERS, tierByName } from "./scoring";
 import { CLASSIC, styleOf } from "./tierThemes";
 import { fivePoint, MAX_RATING } from "./ratings";
 import { playerTag, ratingKey } from "./security";
+import { OVERALL_FLOORS, overallTier } from "./reportCard";
 import { getStore } from "./store";
 import { liveStreak, nextStreak, type Streak } from "./streak";
 import { activeAnswers, type Daily, type Run, type Submission } from "./types";
 
 export const RUNS_PER_PAGE = 50;
 const EXPORT_BATCH = 500;
-/** 0-99 … 500-599, then 600-700. */
-const BUCKETS = 7;
+/** The overall grade's ranges, lowest first: F … A+. */
+const GRADES = [...OVERALL_FLOORS].reverse();
 
 const percent = (n: number, of: number) => (of ? Math.round((n / of) * 1000) / 10 : 0);
 const average = (sum: number, n: number) => (n ? Math.round((sum / n) * 10) / 10 : null);
@@ -49,8 +50,10 @@ export async function diveSummary(number: string | null, now = Date.now()) {
   const byScore = new Map<number, number>();
   for (const g of finished) byScore.set(g.score, (byScore.get(g.score) ?? 0) + g.runs);
   const scores = [...byScore].sort((a, b) => a[0] - b[0]);
-  const spread = Array.from({ length: BUCKETS }, () => 0);
-  for (const [score, runs] of scores) spread[Math.min(Math.floor(score / 100), BUCKETS - 1)] += runs;
+  // runs by the overall grade they earned, F first; graded as the player saw it
+  const spread = GRADES.map(() => 0);
+  const most = daily.promptIds.length * TIERS[0].points;
+  for (const [score, runs] of scores) spread[GRADES.findIndex((g) => g.tier === overallTier(score, most))] += runs;
 
   const stopped = groups.filter((g) => g.counted && !g.done && (g.quit || !g.active));
   const stops = stopped.reduce((t, g) => t + g.runs, 0);

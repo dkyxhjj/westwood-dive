@@ -6,6 +6,7 @@ import { ReviewActions } from "./ReviewActions";
 import { btn, call, card } from "./shared";
 import { TierChip } from "./Tier";
 import { CLASSIC } from "@/lib/tierThemes";
+import { OVERALL_FLOORS } from "@/lib/reportCard";
 import type { diveRunPage, diveSummary, playerHistory, promptPicks, runDetail } from "@/lib/stats";
 
 type Summary = Awaited<ReturnType<typeof diveSummary>>;
@@ -164,7 +165,7 @@ function ratingRows(spread: number[]): BarRow[] {
   });
 }
 
-/** Score ranges of 100, each with the grade it earns. */
+/** The overall grade's ranges, F first, as the summary counts them; the colours are the Report Card's. */
 const SPREAD_GRADES: { grade: string; color: string; ink?: string }[] = [
   { grade: "F", color: RED },
   { grade: "D", color: ORANGE },
@@ -178,7 +179,9 @@ function spreadRows(spread: number[]): BarRow[] {
   const total = spread.reduce((t, n) => t + n, 0);
   return spread.map((count, i) => {
     const g = SPREAD_GRADES[Math.min(i, SPREAD_GRADES.length - 1)];
-    const label = i === spread.length - 1 ? `${i * 100}-${i * 100 + 100}` : `${i * 100}-${i * 100 + 99}`;
+    const floors = [...OVERALL_FLOORS].reverse();
+    const from = floors[i]?.from ?? 0;
+    const label = i + 1 < floors.length ? `${from}-${floors[i + 1].from - 1}` : `${from}+`;
     return {
       label,
       count,

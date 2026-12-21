@@ -4,7 +4,7 @@ import { mascotMood, OVERALL_FLOORS, OVERALL_OUT_OF, overallTier, tiltOf } from 
 describe("the overall grade", () => {
   it("uses the fixed ranges out of 700, at every boundary", () => {
     const at = (score: number) => overallTier(score, 700);
-    expect([0, 99, 100, 199, 200, 299, 300, 399, 400, 499, 500, 700].map(at)).toEqual([
+    expect([0, 49, 50, 149, 150, 249, 250, 324, 325, 399, 400, 700].map(at)).toEqual([
       null,
       null,
       "Common",
@@ -22,11 +22,11 @@ describe("the overall grade", () => {
 
   it("keeps its ranges in one place", () => {
     expect(OVERALL_OUT_OF).toBe(700);
-    expect(OVERALL_FLOORS.map((g) => g.from)).toEqual([500, 400, 300, 200, 100, 0]);
+    expect(OVERALL_FLOORS.map((g) => g.from)).toEqual([400, 325, 250, 150, 50, 0]);
   });
 
   it("scales a dive worth a different total to 700", () => {
-    expect(overallTier(50, 100)).toBe("Rare"); // 350 of 700
+    expect(overallTier(40, 100)).toBe("Rare"); // 280 of 700
   });
 
   it("is an F with nothing to score", () => {
