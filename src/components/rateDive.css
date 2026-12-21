@@ -1,0 +1,26 @@
+/* "How was tonight's dive?": gold, a thick navy outline and an offset shadow, like the chunky buttons */
+.rate-card { background: var(--color-gold); border: 3px solid var(--color-navy); border-radius: 16px; box-shadow: 4px 4px 0 var(--color-navy); }
+
+/* 48px cream squares; the chosen one turns navy */
+.rate-key {
+  height: 3rem; min-width: 3rem; border: 2.5px solid var(--color-navy); border-radius: 10px; background: var(--color-cream);
+  font-size: 1.25rem; font-weight: 800; color: var(--color-navy); box-shadow: 2px 2px 0 var(--color-navy);
+}
+.rate-key:active { translate: 1px 1px; box-shadow: 1px 1px 0 var(--color-navy); }
+.rate-key[aria-pressed="true"] { background: var(--color-navy); color: var(--color-cream); }
+
+.rate-field { background: var(--color-cream); border: 2px solid var(--color-navy); border-radius: 12px; color: var(--color-navy); }
+.rate-field::placeholder { color: rgb(11 27 51 / 0.6); }
+.rate-send { background: var(--color-cream); border: 2px solid var(--color-navy); border-radius: 9999px; box-shadow: 2px 2px 0 var(--color-navy); font-weight: 800; color: var(--color-navy); }
+.rate-send:disabled { opacity: 0.5; }
+
+/* the comment row slides open under the keys */
+.rate-open { display: grid; grid-template-rows: 1fr; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .rate-open { animation: rate-open 0.3s ease-out both; }
+  /* one small wiggle, the first time the card comes into view */
+  .rate-wiggle { animation: rate-wiggle 0.4s ease-in-out 1; }
+}
+@keyframes rate-open { from { grid-template-rows: 0fr; opacity: 0; } }
+@keyframes rate-wiggle { 33% { rotate: -2deg; } 66% { rotate: 2deg; } 100% { rotate: 0deg; } }

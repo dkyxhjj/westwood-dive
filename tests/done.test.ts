@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GET as myStats } from "@/app/api/stats/me/route";
 import { GET as publicStats } from "@/app/api/stats/public/route";
 import { DoneView, tierLine, type MyStats, type PublicStats } from "@/components/DoneHome";
+import { fromStored, KEYS, RateDive, toStored } from "@/components/RateDive";
 import { TierThemeProvider } from "@/components/theme/TierThemeProvider";
 import { publishNewDive } from "@/lib/schedule";
 import { nextDiveIn } from "@/lib/time";
@@ -75,16 +76,32 @@ describe("the finished screen", () => {
         children: createElement(DoneView, { played: { ...played, token: "t" }, streak: null, mine: { dives: 1, average: 300 }, runs: null, copy: "idle", onShare: () => {}, onPractice: () => {} }),
       }),
     ).replace(/<!-- -->/g, "");
-    const order = ["Report card", "Rate today", "Share result", "Streak", "Next dive", "Your answers", "See answers", "Practice run", "How to play"].map((t) => html.indexOf(t));
+    const order = ["Report card", "How was tonight", "Share result", "Streak", "Next dive", "Your answers", "See answers", "Practice run", "How to play"].map((t) => html.indexOf(t));
     expect(order).not.toContain(-1);
     expect(order).toEqual([...order].sort((a, b) => a - b));
     // everything on it turns cream
     expect(html).toContain("rc-page");
   });
 
+  it("asks for a rating on a gold card, 1 to 5, under both themes", () => {
+    for (const id of ["report-card", "classic"] as const) {
+      const html = renderToStaticMarkup(createElement(TierThemeProvider, { id, children: createElement(RateDive, { runId: "r", token: "t" }) })).replace(/<!-- -->/g, "");
+      for (const text of ["rate-card", "How was tonight&#x27;s dive?", "Takes 2 seconds. It decides tomorrow&#x27;s prompts.", ">meh<", ">loved it<"]) expect(html, text).toContain(text);
+      expect(html.match(/class="rate-key/g)).toHaveLength(5);
+      // no Send until a number is tapped
+      expect(html).not.toContain("Send");
+    }
+  });
+
+  it("keeps the server's 1-10 scale behind the five keys", () => {
+    expect(KEYS.map(toStored)).toEqual([2, 4, 6, 8, 10]);
+    // ratings saved on the old ten keys show on the nearest key above
+    expect([1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(fromStored)).toEqual([1, 1, 2, 2, 3, 3, 4, 4, 5, 5]);
+  });
+
   it("leaves Classic's page as it was, with no answers or rating", () => {
     const html = render({ dives: 1, average: 300 }, null);
-    expect(html).not.toMatch(/Your answers|Rate today|rc-page/);
+    expect(html).not.toMatch(/Your answers|How was tonight|rc-page/);
     expect(html.indexOf("Streak")).toBeLessThan(html.indexOf("Share result"));
   });
 
