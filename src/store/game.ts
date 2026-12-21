@@ -125,6 +125,8 @@ interface GameState {
   rejected: string | null;
   /** "Not on the list" replies on the open prompt. */
   noMatches: number;
+  /** What the open prompt has turned down so far, oldest first, each once. */
+  tried: string[];
   submitting: boolean;
   /** Next has been pressed and the following screen isn't up yet. */
   advancing: boolean;
@@ -219,6 +221,7 @@ export const useGame = create<GameState>((set, get) => {
   shake: 0,
   rejected: null,
   noMatches: 0,
+  tried: [],
   submitting: false,
   advancing: false,
   suggestion: null,
@@ -293,7 +296,7 @@ export const useGame = create<GameState>((set, get) => {
   loadPrompt: async (i) => {
     const { run } = get();
     if (!run) return;
-    set({ phase: "loading", invalidMsg: null, rejected: null, noMatches: 0, feedback: null, suggestion: null });
+    set({ phase: "loading", invalidMsg: null, rejected: null, noMatches: 0, tried: [], feedback: null, suggestion: null });
     try {
       const t0 = Date.now();
       const p = await api<PromptInfo & { serverNow: number; status: string; result: (Feedback & { status: string }) | null }>(`/api/run/${run.runId}/prompt/${i}`, run);
@@ -346,6 +349,7 @@ export const useGame = create<GameState>((set, get) => {
           shake: s.shake + 1,
           invalidMsg: again ? NO_MATCH_AGAIN : (INVALID_TEXT[r.reason ?? ""] ?? "Not accepted."),
           rejected: typed,
+          tried: s.tried.some((t) => t.toLowerCase() === typed.toLowerCase()) ? s.tried : [...s.tried, typed],
           noMatches: s.noMatches + (r.reason === "no_match" ? 1 : 0),
           suggestion: null,
         }));

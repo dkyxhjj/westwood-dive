@@ -10,13 +10,12 @@ import { CountdownRing } from "./CountdownRing";
 import { AnswerSheet, DepthGauge } from "./DepthGauge";
 import { DoneHome, type PublicStats } from "./DoneHome";
 import { NoDive } from "./NoDive";
-import { GradeLadder, ScorePill } from "./PlayBits";
+import { BlankDoodle, CoffeeRing, GradingKey, MarginDoodle, PencilIcon, PlayMascot, ScorePill, TriedChips, WritingLines } from "./PlayBits";
 import { QuitDialog } from "./QuitDialog";
 import { Wave } from "./pool";
 import { ResultsSummary } from "./ResultsSummary";
 import { RevealPanel } from "./RevealPanel";
 import { TitleScreen } from "./TitleScreen";
-import { Mascot } from "./theme/Mascot";
 import { useTierTheme } from "./theme/TierThemeProvider";
 import { isReportCard, styleOf } from "@/lib/tierThemes";
 import { announce } from "./tiers/announce";
@@ -56,7 +55,13 @@ function AnswerInput({ inputRef, value, onChange, open, hidden, school, onFocusC
 }) {
   return (
     <div className="relative">
+      {school && (
+        <label htmlFor="answer" className="pq-label">
+          Your answer:
+        </label>
+      )}
       <input
+        id="answer"
         ref={inputRef}
         autoFocus
         value={value}
@@ -76,6 +81,7 @@ function AnswerInput({ inputRef, value, onChange, open, hidden, school, onFocusC
         aria-label="Your answer"
         className={`field w-full py-4 pl-5 pr-16 text-lg font-semibold placeholder:text-muted ${school ? "rc-field" : "!rounded-full"}`}
       />
+      {school && <BlankDoodle />}
       {/* pressing it must not take focus from the input, or the phone keyboard closes */}
       <button
         type="submit"
@@ -83,11 +89,15 @@ function AnswerInput({ inputRef, value, onChange, open, hidden, school, onFocusC
         disabled={!open}
         tabIndex={hidden ? -1 : undefined}
         onMouseDown={(e) => e.preventDefault()}
-        className="absolute right-2 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border-2 border-navy bg-gold disabled:opacity-40"
+        className={`absolute right-2 flex h-11 w-11 items-center justify-center rounded-full border-2 border-navy bg-gold disabled:opacity-40 ${school ? "bottom-[7px]" : "top-1/2 -translate-y-1/2"}`}
       >
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0f1f3a" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-          <path d="M4 12h15M13 5l7 7-7 7" />
-        </svg>
+        {school ? (
+          <PencilIcon />
+        ) : (
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0f1f3a" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+            <path d="M4 12h15M13 5l7 7-7 7" />
+          </svg>
+        )}
       </button>
     </div>
   );
@@ -304,8 +314,9 @@ export function GameShell() {
     const score = g.results.reduce((s, r) => s + (r.points ?? 0), 0);
     const accent = p ? categoryColor(p.category) : undefined;
     return (
-      <div className={`pool play -mt-3 flex flex-col gap-4 ${rc ? "rc-play" : ""} ${typingArea ? "typing" : ""}`} style={typingArea ? { top: typingArea.top, height: typingArea.height } : undefined}>
-        <div className="flex flex-col gap-2">
+      <div className={`pool play relative -mt-3 flex flex-col gap-4 ${rc ? "rc-play" : ""} ${typingArea ? "typing" : ""}`} style={typingArea ? { top: typingArea.top, height: typingArea.height } : undefined}>
+        {rc && <CoffeeRing />}
+        <div className="relative flex flex-col gap-2">
           <div className="flex items-center justify-between gap-3 text-sm font-semibold tabular-nums text-muted">
             <span className="flex items-center gap-2">
               <span>
@@ -367,29 +378,29 @@ export function GameShell() {
             <>
               {/* the category's colour along the top edge, inside the outline */}
               <span aria-hidden className="absolute inset-x-0 top-0 h-1.5 rounded-t-[14px]" style={{ background: accent }} />
-              {/* the mascot peeks over the corner (not over the result card's prompt); the card remounts per prompt, so it bobs in each time */}
-              {g.phase !== "feedback" && (
-                <span aria-hidden className="play-mascot absolute -left-4 -top-6 z-20">
-                  <Mascot size={40} />
-                </span>
-              )}
+              <MarginDoodle />
             </>
           )}
           {p &&
             (rc ? (
-              // the timer floats top-right: the category stops (with an ellipsis) before it, the prompt wraps around it
-              <div className="relative flow-root px-4 pb-4 pt-4 sm:px-5">
+              // a pop quiz sheet: the quiz number and category top-left, the timer floated top-right (a long
+              // category stops with an ellipsis before it, the prompt wraps around it), the key bottom-right
+              <div className="relative flow-root px-4 pb-3 pt-4 sm:px-5">
                 {g.phase === "answering" && (
                   <div className="float-right ml-3">
                     <CountdownRing end={p.deadline} serverNow={g.serverNow} school accent={accent} />
                   </div>
                 )}
-                <p className="flex items-center gap-1.5 overflow-hidden text-[12px] font-bold uppercase leading-4 tracking-[0.06em] text-muted">
+                <p className="pq-title">Pop quiz #{p.index + 1}</p>
+                <p className="mt-1 flex items-center gap-1.5 overflow-hidden text-[12px] font-bold uppercase leading-4 tracking-[0.06em] text-muted">
                   <span aria-hidden className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: accent }} />
                   <span className="truncate">{categoryLabel(p.category)}</span>
                 </p>
                 <h2 className="play-prompt mt-2 font-medium leading-snug text-heading">{p.text}</h2>
-                <div className="play-sub mt-2 flex h-4 items-center">{g.phase === "answering" && <GradeLadder />}</div>
+                <div className="play-sub relative mt-1 flex min-h-12 items-end justify-end">
+                  <WritingLines />
+                  {g.phase === "answering" && <GradingKey />}
+                </div>
               </div>
             ) : (
               <div className="relative p-5 pb-9">
@@ -436,20 +447,37 @@ export function GameShell() {
           {g.phase !== "feedback" && (
             <>
               {rc ? (
-                g.suggestion && <p className="text-center text-xs text-[#fff8e7]/70">Pick a suggestion to fill it in, then press Enter.</p>
+                g.suggestion && <p className="play-help text-center text-xs text-[#fff8e7]/70">Pick a suggestion to fill it in, then press Enter.</p>
               ) : (
                 <p className="text-center text-sm text-muted">Pick a suggestion to fill it in, then press Enter.</p>
               )}
-              <div className="play-msgs flex min-h-18 flex-col gap-1">
+              <div className={`play-msgs flex flex-col gap-1 ${rc ? "" : "min-h-18"}`}>
                 {g.phase === "answering" && g.suggestion && <DidYouMean suggestion={g.suggestion} onPick={fill} onEdit={editSuggestion} />}
                 <p className="text-center text-sm font-bold text-error" aria-live="polite">
                   {g.invalidMsg}
                 </p>
-                {g.phase === "answering" && g.rejected && <NotAccepted key={g.shake} />}
+                {g.phase === "answering" && g.rejected && (
+                  <div className="play-nope">
+                    <NotAccepted key={g.shake} />
+                  </div>
+                )}
+                {/* with the keyboard up the foot row is hidden, so the guesses show here */}
+                {rc && g.phase === "answering" && g.tried.length > 0 && (
+                  <div className="play-tried-kb">
+                    <TriedChips tried={g.tried} />
+                  </div>
+                )}
               </div>
             </>
           )}
         </div>
+
+        {rc && (
+          <div className="play-foot flex items-start justify-between gap-3">
+            <div className="min-w-0 flex-1 pt-1">{g.phase === "answering" && <TriedChips tried={g.tried} />}</div>
+            <PlayMascot deadline={g.phase === "answering" && p ? p.deadline : null} serverNow={g.serverNow} correct={g.phase === "feedback" && !!fb?.valid && !fb.timeout} />
+          </div>
+        )}
       </div>
     );
   }
