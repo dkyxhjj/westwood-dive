@@ -46,3 +46,126 @@
 @media (prefers-reduced-motion: reduce) {
   .rc-stamp { animation: none; }
 }
+
+/*
+ * The play screen under the Report Card: cream like the rest (the pool screens remap cream to
+ * light blue), kept plain: the prompt on cream paper, one cream answer field.
+ */
+:root:has(.rc-play) { --color-cream: #fff8e7; }
+
+/* plain cream paper */
+.pool .rc-sheet { background-color: #fff8e7; box-shadow: 3px 3px 0 var(--color-navy); }
+
+.pool .rc-field {
+  background-color: #fff8e7; border-radius: 18px; box-shadow: 3px 3px 0 var(--color-navy);
+}
+.pool .rc-field::placeholder { font-weight: 500; }
+/* the box always has the caret while it's open: no extra ring around it */
+.pool .rc-field:focus-visible { outline: none; }
+
+/* under 10 seconds: one small shake as the timer turns red */
+.rc-timer-shake { animation: rc-timer-shake 0.4s ease-in-out 1; }
+@keyframes rc-timer-shake {
+  20% { translate: -3px 0; }
+  40% { translate: 3px 0; }
+  60% { translate: -2px 0; }
+  80% { translate: 2px 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rc-timer-shake { animation: none; }
+}
+
+/* the result card that covers the prompt: the same cream ruled paper */
+.rc-play .tg-paper { background: repeating-linear-gradient(to bottom, transparent 0 27px, rgb(11 27 51 / 0.06) 27px 28px), #fff8e7; }
+
+/* points just added: a gold "+N" that pops up beside the score and fades */
+.rc-score-pop {
+  position: absolute; right: 100%; top: 50%; margin-right: 6px;
+  padding: 0 6px; border: 2px solid var(--color-navy); border-radius: 9999px;
+  background: var(--color-gold); color: var(--color-navy);
+  font-family: var(--font-display); font-size: 0.8125rem; font-weight: 700; line-height: 1.25rem;
+  white-space: nowrap; pointer-events: none;
+  animation: rc-score-pop 1.1s ease-out both;
+}
+@keyframes rc-score-pop {
+  0% { translate: 0 -50%; scale: 0.6; opacity: 0; }
+  20% { translate: 0 -70%; scale: 1.1; opacity: 1; }
+  70% { translate: 0 -90%; scale: 1; opacity: 1; }
+  100% { translate: 0 -120%; opacity: 0; }
+}
+
+/* the answer box in focus: a gold outline and a small gold shadow */
+.pool .rc-field:focus { border-color: var(--color-gold); box-shadow: 2px 2px 0 var(--color-gold); }
+
+@media (prefers-reduced-motion: reduce) {
+  .rc-score-pop { animation: rc-score-fade 1.1s linear both; translate: 0 -50%; }
+}
+@keyframes rc-score-fade { 0%, 70% { opacity: 1; } 100% { opacity: 0; } }
+
+/*
+ * The quiz sheet (play screen). Playful, kept sparse: the dive number as a title, paper lines
+ * drawn behind the prompt, a grading key in the corner, the guesses tried so far, one mascot at the
+ * bottom right and a faint coffee ring on the page. Two fonts only: the display font for the
+ * prompt, title, timer and points (grade letters included), the plain font for the rest.
+ */
+.rc-play { --font-grade: var(--font-display); }
+.rc-play .chunk { font-family: var(--font-sans); font-weight: 700; }
+
+.pq-title {
+  display: inline-block;
+  font-family: var(--font-display); font-size: 1.125rem; font-weight: 700; line-height: 1.2;
+  letter-spacing: 0.04em; text-transform: uppercase; color: var(--color-navy);
+}
+
+/* the paper: writing lines under the prompt, a short red margin doodle on the left, behind the text */
+.pq-lines { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.pq-margin { position: absolute; left: 7px; top: 22%; height: 62%; width: 6px; pointer-events: none; }
+.pq-key { position: relative; }
+
+/* the teacher's key: a dashed box, slightly tilted */
+.pq-key {
+  display: inline-flex; gap: 6px; padding: 4px 6px; rotate: 2deg;
+  border: 1.5px dashed color-mix(in srgb, var(--color-navy) 60%, transparent); border-radius: 8px;
+  background: #fff8e7;
+}
+
+/* a guess the list turned down, struck through in red */
+.pq-tried {
+  position: relative; display: inline-flex; padding: 0 8px; border: 1.5px solid var(--color-navy); border-radius: 9999px;
+  background: #fff8e7; color: var(--color-navy); font-size: 0.8125rem; font-weight: 600; line-height: 1.5rem;
+}
+.pq-strike { position: absolute; left: 4px; right: 4px; top: 50%; width: calc(100% - 8px); height: 10px; translate: 0 -50%; overflow: visible; }
+.pq-hint { color: rgb(255 248 231 / 0.65); font-size: 0.8125rem; line-height: 1.5rem; }
+
+/* the mascot, peeking up from under the answer box with its pencil */
+.pq-mascot { position: relative; flex-shrink: 0; margin-top: -14px; margin-right: 4px; display: inline-flex; animation: pq-peek 0.4s ease-out both; }
+.pq-mascot[data-mood="happy"] { animation: pq-hop 0.5s ease-out both; }
+.pq-mascot[data-mood="nervous"] .rc-mascot { animation: pq-jitter 0.35s ease-in-out infinite; }
+.pq-pencil { position: absolute; left: -22px; bottom: 6px; width: 34px; height: 12px; rotate: -28deg; }
+.pq-sweat { position: absolute; right: -4px; top: 2px; width: 11px; height: 15px; animation: pq-drip 1s ease-in infinite; }
+.pq-sparkles { position: absolute; left: -6px; top: -12px; width: 64px; height: 24px; }
+@keyframes pq-peek { from { translate: 0 10px; opacity: 0; } }
+@keyframes pq-hop { 40% { translate: 0 -8px; } }
+@keyframes pq-jitter { 50% { translate: 1px 0; } }
+@keyframes pq-drip { 0% { translate: 0 -2px; opacity: 0; } 30% { opacity: 1; } 100% { translate: 0 6px; opacity: 0; } }
+
+/* the coffee ring on the page, behind the card */
+/* peeking out from under the card's lower-left edge */
+.pq-stain { position: absolute; left: -12px; top: 14.5rem; width: 104px; height: 104px; opacity: 0.18; rotate: 18deg; pointer-events: none; }
+
+/* with the keyboard up: no room under the box, so the foot row goes; tried shows above the box */
+.play-tried-kb { display: none; }
+.play.typing .play-tried-kb { display: block; }
+.play.typing .play-foot, .play.typing .pq-stain { display: none; }
+/* a short phone (iPhone SE) with the keyboard up and guesses to show: the lines and key step aside */
+@media (max-height: 700px) {
+  .play.typing:has(.play-tried-kb) .play-sub { display: none; }
+}
+/* the struck-through chip already shows a turned-down guess; the bigger graphic has no room */
+.rc-play.typing .play-nope { display: none; }
+/* keyboard up and "Did you mean" showing: the least room of all, so the extras step aside for it */
+.play.typing:has(.dym) :is(.pq-title, .play-tried-kb, .play-help) { display: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .pq-mascot, .pq-mascot[data-mood="happy"], .pq-mascot[data-mood="nervous"] .rc-mascot, .pq-sweat { animation: none; }
+}

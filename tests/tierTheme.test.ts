@@ -87,7 +87,7 @@ describe("presets", () => {
     const input = { puzzle: 3, total: 195, max: 300, tiers: ["Legendary", "Uncommon", null] as const, url: "u" };
     expect(shareFor(CLASSIC, { ...input, tiers: [...input.tiers] })).toBe("Bruin Dive #3 · 195/300\n🟪🟩⬛\nu");
     // 195 of 300 is 455 of 700: an A
-    expect(shareFor(REPORT_CARD, { ...input, tiers: [...input.tiers] })).toBe("📝 Bruin Dive #3 · Report card\n1. 🌟 A+\n2. 🟨 C\n3. 🟥 F\nTotal: 195/300 · Grade A\nu");
+    expect(shareFor(REPORT_CARD, { ...input, tiers: [...input.tiers] })).toBe("📝 Bruin Dive #3 · Report card\n1. 🌟 A+\n2. 🟨 C\n3. 🟥 F\nTotal: 195/300 · Grade A+\nu");
   });
 
   it("switches what the badges and the announcement say", () => {
@@ -117,7 +117,7 @@ describe("presets", () => {
     expect(html("report-card", createElement(ResultsSummary, { summary: { ...summary, slots: [{ ...slots[1] }] } }))).not.toContain("Out of air");
     expect(card.indexOf("Total score")).toBeGreaterThan(card.indexOf("prompt 1"));
     // 85 of 200 is 297.5 of 700: a C, an "ok" mascot, tried from its own file first
-    expect(card).toContain("Overall grade C");
+    expect(card).toContain("Overall grade B"); // 85 of 200 is 297.5 of 700
     expect(card).toContain('data-mood="ok"');
     expect(card).toContain('data-src="/mascot/ok.png"');
     expect(card).toContain("rc-card");

@@ -181,7 +181,7 @@ export function TierTable() {
           ))}
         </ul>
         <p className="text-sm text-fg">
-          Score {OVERALL_FLOORS[0].from}+ out of {TIERS[0].points * 7} for {an(top)} {top} night.
+          Score {OVERALL_FLOORS[0].from}+ for {an(top)} {top} night.
         </p>
       </section>
     </Rise>

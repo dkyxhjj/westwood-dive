@@ -1,3 +1,4 @@
+import { OVERALL_FLOORS, overallTier } from "@/lib/reportCard";
 import { PGlite } from "@electric-sql/pglite";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { GET as adminGet, POST as adminPost } from "@/app/api/admin/[...path]/route";
@@ -101,6 +102,10 @@ describe.each([
     const average = (scores[0] + scores[1]) / 2;
     expect(body.tiles).toEqual({ counted: 3, practice: 1, players: 3, average, median: average, highest: Math.max(...scores), quitButton: 0, abandoned: 1, allTime: 4 });
     expect(body.spread.reduce((a: number, b: number) => a + b)).toBe(2);
+    // one row per overall grade, F first, each finished counted run under the grade it earned
+    expect(body.spread).toHaveLength(OVERALL_FLOORS.length);
+    const grades = [...OVERALL_FLOORS].reverse();
+    for (const score of [scores[0], scores[1]]) expect(body.spread[grades.findIndex((g) => g.tier === overallTier(score, 700))]).toBeGreaterThan(0);
     const count = (name: string) => body.tiers.find((t: { name: string }) => t.name === name).count;
     expect([count("Miss"), count("Timed out")]).toEqual([1, 5]);
     expect(body.tiers.reduce((n: number, t: { count: number }) => n + t.count, 0)).toBe(15);

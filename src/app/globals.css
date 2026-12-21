@@ -345,3 +345,77 @@
     color: rgb(255 248 231 / 0.8);
   }
 }
+
+/*
+ * The play screen on a phone. The prompt scales with the screen. While the answer box has focus
+ * on a touch screen (`typing`, set from visualViewport in GameShell), the play screen is pinned to
+ * exactly the part the keyboard leaves visible: progress at the top, then the prompt, and the
+ * answer box at the bottom, right above the keyboard.
+ */
+@layer components {
+  .play-prompt {
+    font-size: clamp(22px, 6vw, 30px);
+  }
+  /* the header's mark: 32px on a phone, 40px from sm up */
+  .brand-mark > * {
+    width: 32px !important;
+    height: 32px !important;
+  }
+  @media (min-width: 40rem) {
+    .brand-mark > * {
+      width: 40px !important;
+      height: 40px !important;
+    }
+  }
+}
+
+/* unlayered, so it wins over the utilities on the same elements */
+.play.typing {
+  position: fixed;
+  left: 0;
+  right: 0;
+  z-index: 40;
+  margin: 0;
+  gap: 8px;
+  overflow: hidden;
+  padding: 8px max(16px, calc(50vw - 208px)) 8px;
+  background-color: var(--color-blue);
+}
+/* the prompt never gives up room; only the messages above the answer box do */
+.play.typing .play-card {
+  flex-shrink: 0;
+  min-height: 0;
+}
+.play.typing .play-bottom {
+  margin-top: auto;
+  min-height: 0;
+  flex-shrink: 1;
+}
+.play.typing .play-form {
+  order: 9;
+  flex-shrink: 0;
+}
+.play.typing .play-msgs {
+  min-height: 0;
+  flex-shrink: 1;
+  overflow-y: auto;
+}
+/* with "Did you mean" up there's less room: it packs tighter and the hint under the prompt goes */
+.play.typing .dym {
+  gap: 4px;
+  padding: 4px 10px 6px;
+}
+.play.typing:has(.dym) .play-sub {
+  display: none;
+}
+
+.play.typing:has(.dym) {
+  gap: 6px;
+}
+.play.typing:has(.dym) .play-bottom,
+.play.typing:has(.dym) .play-msgs {
+  gap: 4px;
+}
+.play.typing:has(.dym) .play-card > div {
+  padding-bottom: 12px;
+}

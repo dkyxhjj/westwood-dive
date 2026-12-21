@@ -26,7 +26,8 @@ export const metadata: Metadata = {
   twitter: { card: "summary_large_image", title, description },
 };
 
-export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#2774ae" };
+// on Android the keyboard shrinks the page, as it already does the visual viewport on iPhone
+export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#2774ae", interactiveWidget: "resizes-content" };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   // every page is rendered per request, so a new preset shows without a redeploy
@@ -35,30 +36,32 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     <html lang="en" className={`${fredoka.variable} ${nunito.variable} ${bricolage.variable}`}>
       <body className="min-h-dvh">
         <div className="relative mx-auto flex min-h-dvh w-full max-w-md flex-col px-4">
-          <header className="flex items-center justify-between py-5">
-            <Link href="/" className="flex items-center gap-3 font-display text-xl font-medium text-heading">
+          <header className="flex items-center justify-between py-2.5 sm:py-5">
+            <Link href="/" className="flex items-center gap-2.5 font-display text-xl font-medium text-heading sm:gap-3">
               {isReportCard(theme) ? (
                 // the Report Card's mascot stands in for the monogram
-                <span className="-rotate-3">
+                <span className="brand-mark -rotate-3">
                   <Mascot size={40} />
                 </span>
               ) : (
                 // original monogram: initials in a simple, slightly tilted circle
+                <span className="brand-mark">
                 <svg width="40" height="40" viewBox="0 0 40 40" className="-rotate-3" aria-hidden>
                   <circle cx="20" cy="20" r="19" fill="var(--color-cream)" stroke="var(--color-navy)" strokeWidth="2" />
                   <text x="20" y="26" textAnchor="middle" fontSize="16" fontWeight="500" fill="var(--color-navy)" style={{ fontFamily: "var(--font-fredoka)" }}>
                     BD
                   </text>
                 </svg>
+                </span>
               )}
               {GAME_NAME}
               <BetaPill />
             </Link>
-            <Link href="/how-to-play" className="chunk flex h-10 w-10 items-center justify-center bg-cream text-base" aria-label="How to play">
+            <Link href="/how-to-play" className="chunk flex h-11 w-11 items-center justify-center bg-cream text-base" aria-label="How to play">
               ?
             </Link>
           </header>
-          <main className="flex-1 pb-10 pt-5">
+          <main className="flex-1 pb-10 pt-2 sm:pt-5">
             <TierThemeProvider id={theme.id}>{children}</TierThemeProvider>
           </main>
           <footer className="site-foot flex flex-col items-center gap-3 pb-10 pt-6 text-center">
