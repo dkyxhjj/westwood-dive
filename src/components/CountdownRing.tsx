@@ -26,10 +26,10 @@ const RC_RED = "#d64545";
 
 /**
  * Animated ring driven by the server deadline (through the measured clock offset). `school` is the
- * Report Card's: one thin navy ring that empties, turning red with one small shake under 10
- * seconds; 52px on a phone.
+ * Report Card's: one thin ring in the category's `accent` that empties, turning red (number too)
+ * with one small shake under 10 seconds; 52px on a phone.
  */
-export function CountdownRing({ end, serverNow, school = false }: { end: number; serverNow: () => number; school?: boolean }) {
+export function CountdownRing({ end, serverNow, school = false, accent }: { end: number; serverNow: () => number; school?: boolean; accent?: string }) {
   const left = useMsLeft(end, serverNow);
   const frac = Math.min(1, left / ANSWER_MS);
   const r = 27;
@@ -37,6 +37,7 @@ export function CountdownRing({ end, serverNow, school = false }: { end: number;
   const secs = Math.ceil(left / 1000);
   if (school) {
     const late = secs < 10;
+    const ring = late ? RC_RED : (accent ?? "#0b1b33");
     const color = late ? RC_RED : "#0b1b33";
     const rr = 29;
     const cc = 2 * Math.PI * rr;
@@ -44,7 +45,7 @@ export function CountdownRing({ end, serverNow, school = false }: { end: number;
       <div className={`relative h-13 w-13 shrink-0 sm:h-16 sm:w-16 ${late ? "rc-timer-shake" : ""}`} role="timer" aria-label={`${secs} seconds left`}>
         <svg viewBox="0 0 64 64" className="h-full w-full -rotate-90">
           <circle cx="32" cy="32" r={rr} fill="none" stroke="rgb(11 27 51 / 0.12)" strokeWidth="4" />
-          <circle cx="32" cy="32" r={rr} fill="none" stroke={color} strokeWidth="4" strokeLinecap="round" strokeDasharray={cc} strokeDashoffset={cc * (1 - frac)} />
+          <circle cx="32" cy="32" r={rr} fill="none" stroke={ring} strokeWidth="4" strokeLinecap="round" strokeDasharray={cc} strokeDashoffset={cc * (1 - frac)} />
         </svg>
         <div className="absolute inset-0 flex items-center justify-center leading-none" style={{ color }}>
           <span className="font-display text-xl font-semibold tabular-nums sm:text-2xl">{secs}</span>

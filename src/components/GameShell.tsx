@@ -4,16 +4,19 @@ import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { liveStreak, onLastCard, readStreak, resultKey, useGame, type FinishSummary, type Streak, type Suggestion } from "@/store/game";
 import { categoryLabel } from "@/lib/categoryLabel";
+import { categoryColor } from "@/lib/categoryColor";
 import { BetaBanner } from "./BetaBanner";
 import { CountdownRing } from "./CountdownRing";
 import { AnswerSheet, DepthGauge } from "./DepthGauge";
 import { DoneHome, type PublicStats } from "./DoneHome";
 import { NoDive } from "./NoDive";
+import { GradeLadder, ScorePill } from "./PlayBits";
 import { QuitDialog } from "./QuitDialog";
 import { Wave } from "./pool";
 import { ResultsSummary } from "./ResultsSummary";
 import { RevealPanel } from "./RevealPanel";
 import { TitleScreen } from "./TitleScreen";
+import { Mascot } from "./theme/Mascot";
 import { useTierTheme } from "./theme/TierThemeProvider";
 import { isReportCard, styleOf } from "@/lib/tierThemes";
 import { announce } from "./tiers/announce";
@@ -299,6 +302,7 @@ export function GameShell() {
     const fb = g.feedback;
     const rc = isReportCard(theme);
     const score = g.results.reduce((s, r) => s + (r.points ?? 0), 0);
+    const accent = p ? categoryColor(p.category) : undefined;
     return (
       <div className={`pool play -mt-3 flex flex-col gap-4 ${rc ? "rc-play" : ""} ${typingArea ? "typing" : ""}`} style={typingArea ? { top: typingArea.top, height: typingArea.height } : undefined}>
         <div className="flex flex-col gap-2">
@@ -314,10 +318,14 @@ export function GameShell() {
                   <span className="rounded-full border-2 border-navy bg-cream px-2 text-xs font-bold leading-5 text-navy">Practice</span>
                 ))}
             </span>
-            <span className={rc ? "font-display" : undefined}>
-              <span className="label mr-1">Score</span>
-              {score} pts
-            </span>
+            {rc ? (
+              <ScorePill score={score} />
+            ) : (
+              <span>
+                <span className="label mr-1">Score</span>
+                {score} pts
+              </span>
+            )}
           </div>
           <div className="flex items-center gap-3">
             {rc ? (
@@ -355,20 +363,37 @@ export function GameShell() {
               <Wave />
             </div>
           )}
+          {rc && p && (
+            <>
+              {/* the category's colour along the top edge, inside the outline */}
+              <span aria-hidden className="absolute inset-x-0 top-0 h-1.5 rounded-t-[14px]" style={{ background: accent }} />
+              {/* the mascot peeks over the corner (not over the result card's prompt); the card remounts per prompt, so it bobs in each time */}
+              {g.phase !== "feedback" && (
+                <span aria-hidden className="play-mascot absolute -left-2 -top-4 z-20">
+                  <Mascot size={44} />
+                </span>
+              )}
+            </>
+          )}
           {p && (
-            <div className={rc ? "relative px-4 pb-4 pt-3 sm:px-5" : "relative p-5 pb-9"}>
+            <div className={rc ? "relative px-4 pb-4 pt-4 sm:px-5" : "relative p-5 pb-9"}>
               <div className={rc ? "mb-1 flex min-h-13 items-center justify-between gap-3 sm:min-h-16" : "mb-3 flex h-22 items-start justify-between gap-4"}>
                 {rc ? (
-                  <span className="min-w-0 truncate text-[11px] font-bold uppercase tracking-[0.08em] text-muted">{categoryLabel(p.category)}</span>
+                  <span className="flex min-w-0 items-center gap-1.5 pl-9 text-[11px] font-bold uppercase tracking-[0.08em] text-muted">
+                    <span aria-hidden className="h-2 w-2 shrink-0 rounded-full" style={{ background: accent }} />
+                    <span className="truncate">{categoryLabel(p.category)}</span>
+                  </span>
                 ) : (
                   <span className="rounded-full bg-tint/10 px-3 py-0.5 text-sm font-bold">{categoryLabel(p.category)}</span>
                 )}
-                {g.phase === "answering" && <CountdownRing end={p.deadline} serverNow={g.serverNow} school={rc} />}
+                {g.phase === "answering" && <CountdownRing end={p.deadline} serverNow={g.serverNow} school={rc} accent={accent} />}
               </div>
               <h2 className="play-prompt font-medium leading-snug text-heading">{p.text}</h2>
-              <p className={`play-sub text-sm text-muted ${rc ? "mt-1.5" : "mt-2"}`}>
-                {g.phase === "answering" && (rc ? "Rarer answers = better grade." : "Rarer correct answers score more.")}
-              </p>
+              {rc ? (
+                <div className="play-sub mt-2 flex h-4 items-center">{g.phase === "answering" && <GradeLadder />}</div>
+              ) : (
+                <p className="play-sub mt-2 text-sm text-muted">{g.phase === "answering" && "Rarer correct answers score more."}</p>
+              )}
             </div>
           )}
           {g.phase === "feedback" && fb && (
