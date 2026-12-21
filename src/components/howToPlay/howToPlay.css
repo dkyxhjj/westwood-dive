@@ -1,0 +1,25 @@
+/* How to play: step cards that slide up into view, and the looping example. No glow or gradients. */
+
+/* the big navy number on each step */
+.htp-num {
+  display: grid; place-items: center; flex-shrink: 0; width: 2.5rem; height: 2.5rem; border-radius: 9999px;
+  background: var(--color-navy); color: #fff8e7; box-shadow: 2px 2px 0 color-mix(in srgb, var(--color-navy) 45%, transparent);
+  font-family: var(--font-display); font-size: 1.25rem; font-weight: 600; line-height: 1;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .htp-rise { transition: opacity 0.4s ease-out, translate 0.4s ease-out; }
+  .htp-rise:not([data-in]) { opacity: 0; translate: 0 16px; }
+  .htp-timer { transition: width 0.1s linear; }
+  .htp-stamp { animation: htp-stamp 0.25s ease-out both; }
+  .htp-pop { animation: htp-pop 0.2s ease-out both; }
+  .htp-caret { animation: htp-blink 1s steps(1) infinite; }
+}
+@keyframes htp-stamp { from { opacity: 0; scale: 1.4; rotate: -8deg; } }
+@keyframes htp-pop { from { opacity: 0; translate: 0 4px; } }
+@keyframes htp-blink { 50% { opacity: 0; } }
+
+.htp-caret { display: inline-block; width: 2px; height: 1.1em; margin-left: 1px; background: var(--color-navy); }
+
+/* the signature, as if written at a slant */
+.htp-sign { align-self: flex-start; rotate: -4deg; transform-origin: left center; }
