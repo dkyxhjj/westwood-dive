@@ -345,7 +345,7 @@ export async function submitAnswer(runId: string, index: number, rawText: string
   return { valid: false, reason: m.ok ? "no_match" : m.reason, done: false };
 }
 
-/** Rarest answers counted players have found on this dive (smallest live counts first). */
+/** Rarest answers counted players have found on this dive (smallest live counts first), with each one's tier. */
 async function rarestFound(date: string, prompt: Prompt, limit = 3) {
   const { counts, total } = await getStore().getCounts(date, prompt.id);
   const byId = new Map(prompt.answers.map((a) => [a.id, a.canonical]));
@@ -353,7 +353,7 @@ async function rarestFound(date: string, prompt: Prompt, limit = 3) {
     .filter(([, c]) => c > 0)
     .sort((a, b) => a[1] - b[1])
     .slice(0, limit)
-    .map(([id, c]) => ({ answer: byId.get(id) ?? id, percent: total ? Math.round((c / total) * 1000) / 10 : 0 }));
+    .map(([id, c]) => ({ answer: byId.get(id) ?? id, percent: total ? Math.round((c / total) * 1000) / 10 : 0, tier: scoreAnswer(prompt, id).tier }));
 }
 
 export interface RunState {

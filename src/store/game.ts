@@ -54,7 +54,8 @@ export interface FinishSummary {
     typed?: string | null;
     tier: TierName | null;
     points: number;
-    rarestFound: { answer: string; percent: number }[];
+    /** `tier` is missing from results saved before it was sent. */
+    rarestFound: { answer: string; percent: number; tier?: TierName }[];
   }[];
 }
 

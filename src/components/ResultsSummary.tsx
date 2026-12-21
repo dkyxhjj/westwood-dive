@@ -12,8 +12,9 @@ import { ReportMissed } from "./ReportMissed";
 import { ResultCard, type SlotDetail } from "./ResultCard";
 import { RESULTS } from "./theme/parts";
 import { useTierTheme } from "./theme/TierThemeProvider";
-import { isReportCard, shareFor } from "@/lib/tierThemes";
+import { isReportCard, shareFor, styleOf } from "@/lib/tierThemes";
 import { ShareButton } from "./ShareButton";
+import { Countdown } from "./Countdown";
 
 /**
  * The share text, made now rather than taken from the saved result, so it follows the preset.
@@ -53,8 +54,9 @@ export function YourAnswers({ summary, details }: { summary: FinishSummary; deta
   );
 }
 
-export function ResultsSummary({ summary, onReplay, revealOpen }: { summary: FinishSummary; onReplay?: () => void; revealOpen?: boolean }) {
+export function ResultsSummary({ summary, onReplay, revealOpen, nextAt }: { summary: FinishSummary; onReplay?: () => void; revealOpen?: boolean; nextAt?: number | null }) {
   const theme = useTierTheme();
+  const rc = isReportCard(theme);
   const results = RESULTS[theme.results];
   const { Head, Tally, Corner } = results;
   const rank = useRank(summary.runId, summary.token);
@@ -65,7 +67,8 @@ export function ResultsSummary({ summary, onReplay, revealOpen }: { summary: Fin
     .slice(0, 3);
   const report = { runId: summary.runId, date: summary.date, token: summary.token };
   return (
-    <div className="pool -mt-4 flex flex-col gap-6">
+    // rc-page: cream surfaces like the finished page, nothing left light blue
+    <div className={`pool -mt-4 flex flex-col gap-6 ${rc ? "rc-page" : ""}`}>
       <div className={`relative text-center ${Corner ? "mt-8" : "mt-3"}`}>
         <DiveTab dive={summary.puzzleNumber} />
         {Corner && <Corner total={summary.totalScore} max={summary.maxScore} />}
@@ -110,29 +113,50 @@ export function ResultsSummary({ summary, onReplay, revealOpen }: { summary: Fin
       <YourAnswers summary={summary} details={details} />
 
       {rarest.length > 0 && (
-        <section className="paper p-5">
-          <h2 className="label mb-2 text-muted">Rarest answers found so far on this dive</h2>
-          {rarest.map((r, i) => (
-            <p key={i} className="text-sm">
-              <span className="font-semibold">{r.answer}</span> <span className="text-muted">· {r.percent}% · {r.prompt}</span>
-            </p>
-          ))}
+        <section className="paper rc-panel flex flex-col gap-3 p-4 text-left">
+          <h2 className="text-[12px] font-bold uppercase tracking-[0.06em] text-muted">Rarest answers so far</h2>
+          <ul className="flex flex-col gap-3">
+            {rarest.map((r, i) => {
+              const style = r.tier ? styleOf(theme, r.tier) : null;
+              return (
+                <li key={i} className="flex flex-col gap-0.5">
+                  <span className="flex flex-wrap items-center gap-2">
+                    <span className="font-bold text-fg">{r.answer}</span>
+                    <span
+                      className="rounded-full border-2 border-navy px-2 text-xs font-bold leading-5 tabular-nums"
+                      style={style ? { background: style.color, color: style.letter ?? "var(--color-navy)" } : undefined}
+                    >
+                      {r.percent}%
+                    </span>
+                  </span>
+                  <span className="text-sm text-muted">{r.prompt}</span>
+                </li>
+              );
+            })}
+          </ul>
         </section>
       )}
 
-      <ReportMissed key={`report-${summary.runId}`} {...report} />
-
-      <div className="flex flex-wrap items-center justify-center gap-5 text-sm text-link">
-        <Link href={`/results/${summary.puzzleNumber}`} className="underline underline-offset-4">
-          Results page
-        </Link>
+      <div className="flex flex-col gap-3">
         {onReplay && (
-          <button onClick={onReplay} className="chunk bg-cream px-4 py-1.5 font-semibold text-fg">
-            Practice run (doesn&apos;t count)
+          <button onClick={onReplay} className="chunk w-full bg-gold px-6 py-3.5 text-lg font-medium text-navy">
+            Practice again
           </button>
         )}
+        <Link href={`/results/${summary.puzzleNumber}`} className="chunk w-full bg-cream px-6 py-2.5 text-center font-semibold text-navy">
+          Results page
+        </Link>
+        <ReportMissed key={`report-${summary.runId}`} {...report} ghost />
       </div>
-      {!revealOpen && <p className="text-center text-sm text-muted">Next dive coming soon. This dive&apos;s full reveal opens when it&apos;s out.</p>}
+
+      {!revealOpen && (
+        <div className="flex flex-col items-center gap-1.5 text-center">
+          <p className="rounded-full border-2 border-navy bg-[#fff8e7] px-3 py-0.5 font-display text-sm font-medium text-navy" aria-live="off">
+            {nextAt ? <Countdown at={nextAt} /> : "Next dive coming soon"}
+          </p>
+          <p className="text-sm text-[#fff8e7]/70">This dive&apos;s full reveal opens when it&apos;s out.</p>
+        </div>
+      )}
     </div>
   );
 }

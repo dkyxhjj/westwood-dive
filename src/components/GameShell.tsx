@@ -297,7 +297,7 @@ export function GameShell() {
   if (g.phase === "done" && g.summary) {
     // a counted run lands on the finished screen; a practice run shows what it scored
     if (g.summary.counted) return <DoneScreen nextAt={today?.nextAt} played={g.summary} streak={shown} onPractice={() => g.start()} />;
-    return <ResultsSummary summary={g.summary} onReplay={() => g.start()} />;
+    return <ResultsSummary summary={g.summary} onReplay={() => g.start()} nextAt={today?.nextAt} />;
   }
 
   if (inRun && g.run) {

@@ -216,6 +216,8 @@ describe("replacing the current dive", () => {
     await swap();
     const fresh = await playThrough("p2");
     expect(fresh.summary.slots.flatMap((s) => s.rarestFound.map((r) => r.answer))).toEqual([fresh.answer]);
+    // each rarest answer carries its tier, for the grade-coloured pill
+    for (const r of fresh.summary.slots.flatMap((s) => s.rarestFound)) expect(["Legendary", "Epic", "Rare", "Uncommon", "Common"]).toContain(r.tier);
     await publish();
     const reveal = await getReveal("1");
     expect(reveal.version).toBe(2);

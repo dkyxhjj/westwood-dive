@@ -34,6 +34,7 @@ export function ReportMissed({
   date,
   token,
   link,
+  ghost,
   promptId,
   promptText,
 }: {
@@ -42,6 +43,8 @@ export function ReportMissed({
   token?: string;
   /** A small text link on one prompt's card, with the form opening there on that prompt. */
   link?: boolean;
+  /** A full-width secondary button (navy, cream outline) instead of the cream one. */
+  ghost?: boolean;
   promptId?: string;
   promptText?: string;
 }) {
@@ -107,9 +110,9 @@ export function ReportMissed({
   const left = prompts?.some((p) => !p.reported);
 
   return (
-    <section className="flex flex-col items-center gap-2 text-sm">
+    <section className={`flex flex-col items-center gap-2 text-sm ${ghost ? "w-full" : ""}`}>
       {!prompts && (
-        <button onClick={open} disabled={busy} className={link ? "self-start text-sm font-semibold text-link underline underline-offset-4" : "chunk bg-cream px-4 py-1.5 font-semibold"}>
+        <button onClick={open} disabled={busy} className={link ? "self-start text-sm font-semibold text-link underline underline-offset-4" : ghost ? "ghost-btn w-full" : "chunk bg-cream px-4 py-1.5 font-semibold"}>
           Report a missed answer
         </button>
       )}
