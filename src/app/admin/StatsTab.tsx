@@ -134,6 +134,36 @@ function dropOffRows(dropOff: number[]): BarRow[] {
   });
 }
 
+/** A small coloured square with a grade or number, before a row's label. */
+function Badge({ color, ink, children }: { color: string; ink?: string; children: React.ReactNode }) {
+  return (
+    <span className="inline-flex h-[18px] min-w-[22px] items-center justify-center rounded-md border border-navy px-1 text-[11px] font-bold leading-none" style={{ background: color, color: ink ?? "var(--color-navy)" }}>
+      {children}
+    </span>
+  );
+}
+
+/** Ratings 1 to 5, red up to blue like the grades. */
+const RATING_COLORS: { color: string; ink?: string }[] = [{ color: RED }, { color: ORANGE }, { color: YELLOW }, { color: GREEN }, { color: BLUE, ink: "#fff8e7" }];
+
+function ratingRows(spread: number[]): BarRow[] {
+  const total = spread.reduce((t, n) => t + n, 0);
+  return spread.map((count, i) => {
+    const c = RATING_COLORS[Math.min(i, RATING_COLORS.length - 1)];
+    return {
+      label: String(i + 1),
+      count,
+      color: c.color,
+      note: total > 0 ? ` (${pct(count, total)}%)` : undefined,
+      shown: (
+        <Badge color={c.color} ink={c.ink}>
+          {i + 1}
+        </Badge>
+      ),
+    };
+  });
+}
+
 /** Score ranges of 100, each with the grade it earns. */
 const SPREAD_GRADES: { grade: string; color: string; ink?: string }[] = [
   { grade: "F", color: RED },
@@ -156,9 +186,9 @@ function spreadRows(spread: number[]): BarRow[] {
       note: total > 0 ? ` (${pct(count, total)}%)` : undefined,
       shown: (
         <>
-          <span className="inline-flex h-[18px] min-w-[22px] items-center justify-center rounded-md border border-navy px-1 text-[11px] font-bold leading-none" style={{ background: g.color, color: g.ink ?? "var(--color-navy)" }}>
+          <Badge color={g.color} ink={g.ink}>
             {g.grade}
-          </span>
+          </Badge>
           {label}
         </>
       ),
@@ -201,7 +231,7 @@ function SummaryView({ data, onMsg }: { data: Summary; onMsg: OnMsg }) {
         <p className="text-sm">
           {data.ratings.count === 0 ? "No ratings yet." : `Average ${data.ratings.average} from ${num(data.ratings.count)} ${data.ratings.count === 1 ? "rating" : "ratings"}.`}
         </p>
-        <Bars rows={data.ratings.spread.map((count, i) => ({ label: String(i + 1), count }))} />
+        <Bars rows={ratingRows(data.ratings.spread)} track />
         {data.ratings.comments.length > 0 && (
           <ul aria-label="Comments" className="flex max-h-72 flex-col gap-2 overflow-y-auto break-words text-sm">
             {data.ratings.comments.map((c) => (
