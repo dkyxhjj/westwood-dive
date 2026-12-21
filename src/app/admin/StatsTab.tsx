@@ -62,23 +62,30 @@ export function StatsTab({ onMsg }: { onMsg: OnMsg }) {
   );
 }
 
+/**
+ * Label | bar | count, all rows in one grid so every bar starts at the same x and the label
+ * column is as wide as the widest label (tier pills never shrink or wrap). In a narrow card the
+ * bar drops under its label instead.
+ */
 function Bars({ rows }: { rows: { label: string; count: number; note?: string; color?: string }[] }) {
   const max = Math.max(1, ...rows.map((r) => r.count));
   return (
-    <ul className="flex flex-col gap-1 text-xs">
-      {rows.map((r) => (
-        <li key={r.label} className="flex items-center gap-2">
-          <span className={`${rows.some((x) => x.color) ? "w-28" : "w-20"} shrink-0`}>{r.color ? <TierChip name={r.label} /> : r.label}</span>
-          <span className="flex-1">
-            <span className={`block h-3 rounded-sm bg-navy ${r.color && r.count ? "border border-navy" : ""}`} style={{ width: `${(r.count / max) * 100}%`, ...(r.color ? { background: r.color } : {}) }} />
-          </span>
-          <span className="w-24 shrink-0 text-right tabular-nums">
-            {num(r.count)}
-            {r.note}
-          </span>
-        </li>
-      ))}
-    </ul>
+    <div className="@container">
+      <ul className="grid gap-y-1 text-xs @sm:grid-cols-[max-content_1fr_auto] @sm:items-center @sm:gap-x-3">
+        {rows.map((r) => (
+          <li key={r.label} className="grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-0.5 @sm:col-span-3 @sm:grid-cols-subgrid">
+            <span className="shrink-0 whitespace-nowrap">{r.color ? <TierChip name={r.label} /> : r.label}</span>
+            <span className="order-last col-span-2 min-w-0 @sm:order-none @sm:col-span-1">
+              <span className={`block h-3 rounded-sm bg-navy ${r.color && r.count ? "border border-navy" : ""}`} style={{ width: `${(r.count / max) * 100}%`, ...(r.color ? { background: r.color } : {}) }} />
+            </span>
+            <span className="whitespace-nowrap text-right tabular-nums">
+              {num(r.count)}
+              {r.note}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 
