@@ -62,24 +62,138 @@ export function StatsTab({ onMsg }: { onMsg: OnMsg }) {
   );
 }
 
-function Bars({ rows }: { rows: { label: string; count: number; note?: string; color?: string }[] }) {
+type BarRow = {
+  label: string;
+  count: number;
+  /** what the label cell shows, if not the plain label */
+  shown?: React.ReactNode;
+  note?: string;
+  color?: string;
+  /** a small red tag before the count */
+  tag?: string;
+};
+
+/**
+ * Label | bar | count, all rows in one grid so every bar starts at the same x and the label
+ * column is as wide as the widest label (tier pills never shrink or wrap). Only in a very narrow
+ * card does the bar drop under its label. `track` draws a faint empty bar behind each one, so a
+ * row with 0 still has a bar.
+ */
+function Bars({ rows, track = false }: { rows: BarRow[]; track?: boolean }) {
   const max = Math.max(1, ...rows.map((r) => r.count));
   return (
-    <ul className="flex flex-col gap-1 text-xs">
-      {rows.map((r) => (
-        <li key={r.label} className="flex items-center gap-2">
-          <span className={`${rows.some((x) => x.color) ? "w-28" : "w-20"} shrink-0`}>{r.color ? <TierChip name={r.label} /> : r.label}</span>
-          <span className="flex-1">
-            <span className={`block h-3 rounded-sm bg-navy ${r.color && r.count ? "border border-navy" : ""}`} style={{ width: `${(r.count / max) * 100}%`, ...(r.color ? { background: r.color } : {}) }} />
-          </span>
-          <span className="w-24 shrink-0 text-right tabular-nums">
-            {num(r.count)}
-            {r.note}
-          </span>
-        </li>
-      ))}
-    </ul>
+    <div className="@container">
+      <ul className="grid gap-y-1 text-xs @xs:grid-cols-[max-content_1fr_auto] @xs:items-center @xs:gap-x-3">
+        {rows.map((r) => (
+          <li key={r.label} className="grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-0.5 @xs:col-span-3 @xs:grid-cols-subgrid">
+            <span className="flex shrink-0 items-center gap-1.5 whitespace-nowrap">{r.shown ?? r.label}</span>
+            <span className={`order-last col-span-2 min-w-0 @xs:order-none @xs:col-span-1 ${track ? "block rounded-sm bg-navy/10" : ""}`}>
+              <span className={`block h-3 rounded-sm bg-navy ${r.color && r.count ? "border border-navy" : ""}`} style={{ width: `${(r.count / max) * 100}%`, ...(r.color ? { background: r.color } : {}) }} />
+            </span>
+            <span className="flex items-center justify-end gap-1.5 whitespace-nowrap tabular-nums">
+              {r.tag && <span className="rounded-full bg-[#D64545] px-1.5 text-[11px] font-semibold leading-4 text-cream">{r.tag}</span>}
+              <span>
+                {num(r.count)}
+                {r.note}
+              </span>
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
+}
+
+const GREEN = "#4CAF6A";
+const YELLOW = "#F2C94C";
+const ORANGE = "#E8833A";
+const RED = "#D64545";
+const BLUE = "#2774AE";
+// the Report Card's own A+ pink, so it stands apart from C's yellow
+const PINK = "#FF5FAE";
+const pct = (n: number, of: number) => (of > 0 ? Math.round((n / of) * 100) : 0);
+
+/** Players still there at each prompt, coloured by the share of Prompt 1 kept; the biggest drop is tagged. */
+function dropOffRows(dropOff: number[]): BarRow[] {
+  const first = dropOff[0] ?? 0;
+  let worst = 0;
+  let at = -1;
+  dropOff.forEach((n, i) => {
+    const lost = i > 0 ? dropOff[i - 1] - n : 0;
+    if (lost > worst) [worst, at] = [lost, i];
+  });
+  return dropOff.map((count, i) => {
+    const kept = first > 0 ? count / first : 0;
+    return {
+      label: `Prompt ${i + 1}`,
+      count,
+      note: first > 0 ? ` (${pct(count, first)}%)` : undefined,
+      color: kept >= 0.9 ? GREEN : kept >= 0.7 ? YELLOW : kept >= 0.5 ? ORANGE : RED,
+      tag: i === at ? `\u2212${worst.toLocaleString("en-US")}` : undefined,
+    };
+  });
+}
+
+/** A small coloured square with a grade or number, before a row's label. */
+function Badge({ color, ink, children }: { color: string; ink?: string; children: React.ReactNode }) {
+  return (
+    <span className="inline-flex h-[18px] min-w-[22px] items-center justify-center rounded-md border border-navy px-1 text-[11px] font-bold leading-none" style={{ background: color, color: ink ?? "var(--color-navy)" }}>
+      {children}
+    </span>
+  );
+}
+
+/** Ratings 1 to 5, red up to blue like the grades. */
+const RATING_COLORS: { color: string; ink?: string }[] = [{ color: RED }, { color: ORANGE }, { color: YELLOW }, { color: GREEN }, { color: BLUE, ink: "#fff8e7" }];
+
+function ratingRows(spread: number[]): BarRow[] {
+  const total = spread.reduce((t, n) => t + n, 0);
+  return spread.map((count, i) => {
+    const c = RATING_COLORS[Math.min(i, RATING_COLORS.length - 1)];
+    return {
+      label: String(i + 1),
+      count,
+      color: c.color,
+      note: total > 0 ? ` (${pct(count, total)}%)` : undefined,
+      shown: (
+        <Badge color={c.color} ink={c.ink}>
+          {i + 1}
+        </Badge>
+      ),
+    };
+  });
+}
+
+/** Score ranges of 100, each with the grade it earns. */
+const SPREAD_GRADES: { grade: string; color: string; ink?: string }[] = [
+  { grade: "F", color: RED },
+  { grade: "D", color: ORANGE },
+  { grade: "C", color: YELLOW },
+  { grade: "B", color: GREEN },
+  { grade: "A", color: BLUE, ink: "#fff8e7" },
+  { grade: "A+", color: PINK },
+];
+
+function spreadRows(spread: number[]): BarRow[] {
+  const total = spread.reduce((t, n) => t + n, 0);
+  return spread.map((count, i) => {
+    const g = SPREAD_GRADES[Math.min(i, SPREAD_GRADES.length - 1)];
+    const label = i === spread.length - 1 ? `${i * 100}-${i * 100 + 100}` : `${i * 100}-${i * 100 + 99}`;
+    return {
+      label,
+      count,
+      color: g.color,
+      note: total > 0 ? ` (${pct(count, total)}%)` : undefined,
+      shown: (
+        <>
+          <Badge color={g.color} ink={g.ink}>
+            {g.grade}
+          </Badge>
+          {label}
+        </>
+      ),
+    };
+  });
 }
 
 function SummaryView({ data, onMsg }: { data: Summary; onMsg: OnMsg }) {
@@ -117,7 +231,7 @@ function SummaryView({ data, onMsg }: { data: Summary; onMsg: OnMsg }) {
         <p className="text-sm">
           {data.ratings.count === 0 ? "No ratings yet." : `Average ${data.ratings.average} from ${num(data.ratings.count)} ${data.ratings.count === 1 ? "rating" : "ratings"}.`}
         </p>
-        <Bars rows={data.ratings.spread.map((count, i) => ({ label: String(i + 1), count }))} />
+        <Bars rows={ratingRows(data.ratings.spread)} track />
         {data.ratings.comments.length > 0 && (
           <ul aria-label="Comments" className="flex max-h-72 flex-col gap-2 overflow-y-auto break-words text-sm">
             {data.ratings.comments.map((c) => (
@@ -133,17 +247,28 @@ function SummaryView({ data, onMsg }: { data: Summary; onMsg: OnMsg }) {
       </section>
       <section className={`${card} flex flex-col gap-2`}>
         <h2 className="font-semibold">Drop-off</h2>
-        <Bars rows={data.dropOff.map((count, i) => ({ label: `Prompt ${i + 1}`, count }))} />
-        <p className="text-sm">{data.quitsAfterMiss === null ? "No quits yet." : `${data.quitsAfterMiss}% of quits came right after a miss.`}</p>
+        <Bars rows={dropOffRows(data.dropOff)} track />
+        {data.quitsAfterMiss === null ? (
+          <p className="text-sm">No quits yet.</p>
+        ) : (
+          <p className="self-start rounded-full border border-navy bg-navy/5 px-2.5 py-0.5 text-xs">
+            <strong className="tabular-nums">{data.quitsAfterMiss}%</strong> of quits came right after a miss
+          </p>
+        )}
         <p className="text-xs text-muted">Counted runs that reached each prompt. Quits are the Quit button and abandoned runs; a timeout counts as a miss.</p>
       </section>
       <section className={`${card} flex flex-col gap-2`}>
         <h2 className="font-semibold">Score spread</h2>
-        <Bars rows={data.spread.map((count, i) => ({ label: i === 6 ? "600-700" : `${i * 100}-${i * 100 + 99}`, count }))} />
+        <Bars rows={spreadRows(data.spread)} track />
       </section>
       <section className={`${card} flex flex-col gap-2`}>
         <h2 className="font-semibold">Tier mix</h2>
-        <Bars rows={data.tiers.map((x) => ({ label: x.name, count: x.count, note: ` (${x.percent}%)`, color: CLASSIC.tiers[x.name as keyof typeof CLASSIC.tiers]?.color }))} />
+        <Bars
+          rows={data.tiers.map((x) => {
+            const color = CLASSIC.tiers[x.name as keyof typeof CLASSIC.tiers]?.color;
+            return { label: x.name, count: x.count, note: ` (${x.percent}%)`, color, shown: color ? <TierChip name={x.name} /> : undefined };
+          })}
+        />
       </section>
       <section className="flex flex-col gap-2">
         <h2 className="font-semibold">Prompts</h2>

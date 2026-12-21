@@ -25,7 +25,7 @@
 .rc-mascot img { width: 100%; height: 100%; object-fit: cover; }
 
 /*
- * The finished page, all cream: tiles, banner, footer and the cream buttons (See answers, the
+ * The finished page, all cream: tiles, banner and the cream buttons (See answers, the
  * header's ?). Each keeps its navy outline and offset shadow.
  */
 :root:has(.rc-page) { --color-cream: #fff8e7; }

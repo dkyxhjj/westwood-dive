@@ -61,14 +61,16 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           <main className="flex-1 pb-10 pt-5">
             <TierThemeProvider id={theme.id}>{children}</TierThemeProvider>
           </main>
-          <footer className="sheet mb-4 px-5 py-4 text-center text-sm text-muted">
-            A fan-made game. Not affiliated with, sponsored or endorsed by UCLA or the Regents of the University of California.
-            <p className="mt-2">
-              <Link href="/contact" className="font-semibold underline underline-offset-4">
+          <footer className="site-foot flex flex-col items-center gap-3 pb-10 pt-6 text-center">
+            <p className="foot-note">A fan-made game. Not affiliated with, sponsored or endorsed by UCLA or the Regents of the University of California.</p>
+            <p className="flex items-center gap-2">
+              {isReportCard(theme) && <Mascot size={28} />}
+              <Link href="/contact" className="foot-link foot-contact">
                 Contact
               </Link>
             </p>
-            {process.env.CAMPUS_CREDIT && <p className="mt-2">Photo: {process.env.CAMPUS_CREDIT}</p>}
+            {!isReportCard(theme) && <p className="foot-note">Made by Bruins</p>}
+            {process.env.CAMPUS_CREDIT && <p className="foot-note">Photo: {process.env.CAMPUS_CREDIT}</p>}
           </footer>
         </div>
       </body>

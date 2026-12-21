@@ -130,6 +130,8 @@ export function GameShell() {
   const inputRef = useRef<HTMLInputElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
   const nextRef = useRef<HTMLButtonElement>(null);
+  // /?start=1 (How to play's button) starts a run once the page knows there's nothing to resume
+  const [wantStart] = useState(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).has("start"));
 
   useEffect(() => {
     fetch("/api/stats/public")
@@ -146,6 +148,7 @@ export function GameShell() {
       if (cancelled) return;
       setToday(t);
       setStreak(readStreak());
+      if (wantStart) window.history.replaceState(null, "", "/");
       if (!t.date) return;
       const saved = localStorage.getItem(resultKey(t.date));
       // a result from a version that was replaced doesn't count as having played today
@@ -153,12 +156,14 @@ export function GameShell() {
       const current = !!result && (result.version ?? 1) === t.version;
       if (current) setPlayed(result);
       // a run left on its last result card opens there again
-      if (!current || onLastCard(t.date)) await useGame.getState().resume(t.date, t.version);
+      const resumed = !current || onLastCard(t.date) ? await useGame.getState().resume(t.date, t.version) : false;
+      // after a finished counted run this is a practice run, as the finished page's button starts
+      if (wantStart && !resumed && !cancelled && t.published && ["idle", "done"].includes(useGame.getState().phase)) await useGame.getState().start();
     })().catch(() => setToday(null));
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [wantStart]);
 
   // answering -> time's up at the server deadline
   useEffect(() => {
