@@ -6,7 +6,7 @@ import { liveStreak, onLastCard, readStreak, resultKey, useGame, type FinishSumm
 import { categoryLabel } from "@/lib/categoryLabel";
 import { BetaBanner } from "./BetaBanner";
 import { CountdownRing } from "./CountdownRing";
-import { DepthGauge } from "./DepthGauge";
+import { AnswerSheet, DepthGauge } from "./DepthGauge";
 import { DoneHome, type PublicStats } from "./DoneHome";
 import { NoDive } from "./NoDive";
 import { QuitDialog } from "./QuitDialog";
@@ -15,6 +15,7 @@ import { ResultsSummary } from "./ResultsSummary";
 import { RevealPanel } from "./RevealPanel";
 import { TitleScreen } from "./TitleScreen";
 import { useTierTheme } from "./theme/TierThemeProvider";
+import { isReportCard, styleOf } from "@/lib/tierThemes";
 import { announce } from "./tiers/announce";
 import { NotAccepted } from "./tiers/NotAccepted";
 import { TierGraphic } from "./tiers/TierGraphic";
@@ -38,13 +39,15 @@ const ERRORS: Record<string, string> = {
 };
 
 /** The one input, kept mounted for the whole run so a press on Next can bring the phone keyboard back. */
-function AnswerInput({ inputRef, value, onChange, open, hidden }: {
+function AnswerInput({ inputRef, value, onChange, open, hidden, school }: {
   inputRef: React.RefObject<HTMLInputElement | null>;
   value: string;
   onChange: (v: string) => void;
   open: boolean;
   /** Behind a result card. */
   hidden: boolean;
+  /** The Report Card's fill-in-the-blank. */
+  school: boolean;
 }) {
   return (
     <div className="relative">
@@ -56,7 +59,7 @@ function AnswerInput({ inputRef, value, onChange, open, hidden }: {
         // a held-down Enter must not run on into the suggestion, then submit it
         onKeyDown={(e) => e.key === "Enter" && e.repeat && e.preventDefault()}
         tabIndex={hidden ? -1 : undefined}
-        placeholder="Type your answer"
+        placeholder={school ? "Write your answer…" : "Type your answer"}
         autoComplete="off"
         autoCorrect="off"
         autoCapitalize="off"
@@ -64,8 +67,9 @@ function AnswerInput({ inputRef, value, onChange, open, hidden }: {
         enterKeyHint="send"
         maxLength={80}
         aria-label="Your answer"
-        className="field w-full !rounded-full py-4 pl-5 pr-16 text-lg font-semibold placeholder:text-muted"
+        className={`field w-full py-4 pl-5 pr-16 text-lg font-semibold placeholder:text-muted ${school ? "rc-field" : "!rounded-full"}`}
       />
+      {school && <span aria-hidden className="pointer-events-none absolute bottom-3 left-5 right-16 h-0.5 rounded-full bg-navy/70" />}
       {/* pressing it must not take focus from the input, or the phone keyboard closes */}
       <button
         type="submit"
@@ -264,23 +268,34 @@ export function GameShell() {
   if (inRun && g.run) {
     const p = g.prompt;
     const fb = g.feedback;
+    const rc = isReportCard(theme);
+    const score = g.results.reduce((s, r) => s + (r.points ?? 0), 0);
     return (
-      <div className="pool -mt-3 flex flex-col gap-4">
+      <div className={`pool -mt-3 flex flex-col gap-4 ${rc ? "rc-play" : ""}`}>
         <div className="flex flex-col gap-2">
           <div className="flex items-center justify-between gap-3 text-sm font-semibold tabular-nums text-muted">
             <span className="flex items-center gap-2">
               <span>
-                Prompt {(p?.index ?? 0) + 1} of {g.run.promptCount}
+                {rc ? "Question" : "Prompt"} {(p?.index ?? 0) + 1} of {g.run.promptCount}
               </span>
-              {!g.run.counted && <span className="rounded-full border-2 border-navy bg-cream px-2 text-xs font-bold leading-5 text-navy">Practice</span>}
+              {!g.run.counted &&
+                (rc ? (
+                  <span className="rounded-md border-2 border-dashed border-navy bg-[#fff8e7] px-2 text-xs font-bold leading-5 text-navy">Practice</span>
+                ) : (
+                  <span className="rounded-full border-2 border-navy bg-cream px-2 text-xs font-bold leading-5 text-navy">Practice</span>
+                ))}
             </span>
-            <span>
+            <span className={rc ? "font-display" : undefined}>
               <span className="label mr-1">Score</span>
-              {g.results.reduce((s, r) => s + (r.points ?? 0), 0)} pts
+              {score} pts
             </span>
           </div>
           <div className="flex items-center gap-3">
-            <DepthGauge count={g.run.promptCount} done={g.results.length} current={p?.index ?? 0} />
+            {rc ? (
+              <AnswerSheet count={g.run.promptCount} colors={g.results.map((r) => styleOf(theme, r.timeout || !r.tier ? null : r.tier).color)} current={p?.index ?? 0} />
+            ) : (
+              <DepthGauge count={g.run.promptCount} done={g.results.length} current={p?.index ?? 0} />
+            )}
             {/* after the last prompt the run is over: nothing left to quit */}
             {!(g.phase === "feedback" && p?.index === g.run.promptCount - 1) && (
               <button type="button" onClick={() => setQuitting(true)} className="text-sm text-link underline underline-offset-4">
@@ -303,19 +318,25 @@ export function GameShell() {
           />
         )}
 
-        <div key={p?.index} className="paper pool-card relative min-h-72">
-          <div className="absolute inset-0 overflow-hidden rounded-[14px]">
-            <Wave />
-          </div>
+        <div key={p?.index} className={`paper relative min-h-72 ${rc ? "rc-sheet" : "pool-card"}`}>
+          {!rc && (
+            <div className="absolute inset-0 overflow-hidden rounded-[14px]">
+              <Wave />
+            </div>
+          )}
           {p && (
-            <div className="relative p-5 pb-9">
+            <div className={`relative p-5 pb-9 ${rc ? "pl-12" : ""}`}>
               <div className="mb-3 flex h-22 items-start justify-between gap-4">
-                <span className="rounded-full bg-tint/10 px-3 py-0.5 text-sm font-bold">{categoryLabel(p.category)}</span>
-                {g.phase === "answering" && <CountdownRing end={p.deadline} serverNow={g.serverNow} />}
+                {rc ? (
+                  <span className="min-w-0 truncate whitespace-nowrap rounded-full bg-navy px-3 py-0.5 text-[11px] font-bold uppercase tracking-[0.08em] text-[#fff8e7]">{categoryLabel(p.category)}</span>
+                ) : (
+                  <span className="rounded-full bg-tint/10 px-3 py-0.5 text-sm font-bold">{categoryLabel(p.category)}</span>
+                )}
+                {g.phase === "answering" && <CountdownRing end={p.deadline} serverNow={g.serverNow} school={rc} />}
               </div>
               <h2 className="text-3xl font-medium leading-snug text-heading">{p.text}</h2>
               <p className="mt-2 text-sm text-muted">
-                {g.phase === "answering" && "Rarer correct answers score more."}
+                {g.phase === "answering" && (rc ? "Rarer answers = better grade." : "Rarer correct answers score more.")}
               </p>
             </div>
           )}
@@ -349,11 +370,11 @@ export function GameShell() {
 
         <div className={g.phase === "feedback" ? "sr-only" : "flex flex-col gap-2"}>
           <form onSubmit={onSubmit} ref={formRef}>
-            <AnswerInput inputRef={inputRef} value={text} onChange={type} open={g.phase === "answering"} hidden={g.phase === "feedback"} />
+            <AnswerInput inputRef={inputRef} value={text} onChange={type} open={g.phase === "answering"} hidden={g.phase === "feedback"} school={rc} />
           </form>
           {g.phase !== "feedback" && (
             <>
-              <p className="text-center text-sm text-muted">Pick a suggestion to fill it in, then press Enter.</p>
+              <p className={rc ? "text-center text-xs text-[#fff8e7]/70" : "text-center text-sm text-muted"}>Pick a suggestion to fill it in, then press Enter.</p>
               <div className="flex min-h-18 flex-col gap-1">
                 {g.phase === "answering" && g.suggestion && <DidYouMean suggestion={g.suggestion} onPick={fill} onEdit={editSuggestion} />}
                 <p className="text-center text-sm font-bold text-error" aria-live="polite">

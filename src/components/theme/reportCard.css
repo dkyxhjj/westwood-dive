@@ -46,3 +46,41 @@
 @media (prefers-reduced-motion: reduce) {
   .rc-stamp { animation: none; }
 }
+
+/*
+ * The play screen under the Report Card: cream like the rest (the pool screens remap cream to
+ * light blue), the prompt on notebook paper, a fill-in-the-blank answer box.
+ */
+:root:has(.rc-play) { --color-cream: #fff8e7; }
+
+/* faint navy ruled lines and a thin red margin down the left */
+.pool .rc-sheet {
+  background-color: #fff8e7;
+  background-image: repeating-linear-gradient(to bottom, transparent 0 31px, rgb(11 27 51 / 0.06) 31px 32px);
+  background-position: 0 12px;
+  box-shadow: 3px 3px 0 var(--color-navy);
+}
+.pool .rc-sheet::before {
+  content: ""; position: absolute; top: 0; bottom: 0; left: 2.25rem; width: 1.5px;
+  background: color-mix(in srgb, #d64545 70%, transparent);
+}
+
+.pool .rc-field {
+  background-color: #fff8e7; border-radius: 18px; box-shadow: 3px 3px 0 var(--color-navy);
+}
+.pool .rc-field::placeholder { font-weight: 500; }
+
+/* under 10 seconds: one small shake as the timer turns red */
+.rc-timer-shake { animation: rc-timer-shake 0.4s ease-in-out 1; }
+@keyframes rc-timer-shake {
+  20% { translate: -3px 0; }
+  40% { translate: 3px 0; }
+  60% { translate: -2px 0; }
+  80% { translate: 2px 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rc-timer-shake { animation: none; }
+}
+
+/* the result card that covers the prompt: the same cream ruled paper */
+.rc-play .tg-paper { background: repeating-linear-gradient(to bottom, transparent 0 27px, rgb(11 27 51 / 0.06) 27px 28px), #fff8e7; }
