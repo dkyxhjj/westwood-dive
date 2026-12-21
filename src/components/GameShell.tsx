@@ -369,33 +369,38 @@ export function GameShell() {
               <span aria-hidden className="absolute inset-x-0 top-0 h-1.5 rounded-t-[14px]" style={{ background: accent }} />
               {/* the mascot peeks over the corner (not over the result card's prompt); the card remounts per prompt, so it bobs in each time */}
               {g.phase !== "feedback" && (
-                <span aria-hidden className="play-mascot absolute -left-2 -top-4 z-20">
-                  <Mascot size={44} />
+                <span aria-hidden className="play-mascot absolute -left-4 -top-6 z-20">
+                  <Mascot size={40} />
                 </span>
               )}
             </>
           )}
-          {p && (
-            <div className={rc ? "relative px-4 pb-4 pt-4 sm:px-5" : "relative p-5 pb-9"}>
-              <div className={rc ? "mb-1 flex min-h-13 items-center justify-between gap-3 sm:min-h-16" : "mb-3 flex h-22 items-start justify-between gap-4"}>
-                {rc ? (
-                  <span className="flex min-w-0 items-center gap-1.5 pl-9 text-[11px] font-bold uppercase tracking-[0.08em] text-muted">
-                    <span aria-hidden className="h-2 w-2 shrink-0 rounded-full" style={{ background: accent }} />
-                    <span className="truncate">{categoryLabel(p.category)}</span>
-                  </span>
-                ) : (
-                  <span className="rounded-full bg-tint/10 px-3 py-0.5 text-sm font-bold">{categoryLabel(p.category)}</span>
+          {p &&
+            (rc ? (
+              // the timer floats top-right: the category stops (with an ellipsis) before it, the prompt wraps around it
+              <div className="relative flow-root px-4 pb-4 pt-4 sm:px-5">
+                {g.phase === "answering" && (
+                  <div className="float-right ml-3">
+                    <CountdownRing end={p.deadline} serverNow={g.serverNow} school accent={accent} />
+                  </div>
                 )}
-                {g.phase === "answering" && <CountdownRing end={p.deadline} serverNow={g.serverNow} school={rc} accent={accent} />}
-              </div>
-              <h2 className="play-prompt font-medium leading-snug text-heading">{p.text}</h2>
-              {rc ? (
+                <p className="flex items-center gap-1.5 overflow-hidden text-[12px] font-bold uppercase leading-4 tracking-[0.06em] text-muted">
+                  <span aria-hidden className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: accent }} />
+                  <span className="truncate">{categoryLabel(p.category)}</span>
+                </p>
+                <h2 className="play-prompt mt-2 font-medium leading-snug text-heading">{p.text}</h2>
                 <div className="play-sub mt-2 flex h-4 items-center">{g.phase === "answering" && <GradeLadder />}</div>
-              ) : (
+              </div>
+            ) : (
+              <div className="relative p-5 pb-9">
+                <div className="mb-3 flex h-22 items-start justify-between gap-4">
+                  <span className="rounded-full bg-tint/10 px-3 py-0.5 text-sm font-bold">{categoryLabel(p.category)}</span>
+                  {g.phase === "answering" && <CountdownRing end={p.deadline} serverNow={g.serverNow} />}
+                </div>
+                <h2 className="play-prompt font-medium leading-snug text-heading">{p.text}</h2>
                 <p className="play-sub mt-2 text-sm text-muted">{g.phase === "answering" && "Rarer correct answers score more."}</p>
-              )}
-            </div>
-          )}
+              </div>
+            ))}
           {g.phase === "feedback" && fb && (
             <div className="absolute -inset-0.5 z-10">
               <TierGraphic key={p?.index} timeout={fb.timeout} tier={fb.tier} answer={fb.answer} points={fb.points} prompt={p?.text} />
