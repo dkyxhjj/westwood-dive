@@ -54,8 +54,10 @@ export interface Rating {
   id: string;
   puzzleNumber: number;
   playerHash: string;
-  /** 1 to 10. */
+  /** 1 to 5, or 1 to 10 on a record from before `scale` was set: read it with `fivePoint`. */
   rating: number;
+  /** 5 on every rating saved since the scale became 1 to 5; missing means the old 1 to 10. */
+  scale?: 5;
   comment?: string;
   at: number;
 }

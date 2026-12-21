@@ -52,7 +52,7 @@ There is no lint script configured.
 
 **Run counter**: `startRun` calls `Store.countRun` (idempotent per run), so quit and abandoned runs are in it and it equals counted plus practice. Totals are stored counters (`all` and per dive id), never a scan. `SHOW_RUN_COUNT=false` hides the home page line.
 
-**Ratings** (`src/lib/ratings.ts`, `RateDive.tsx`): one 1-10 per player per dive number, on the results of a finished run until the next dive is published. Comments are sent only to admin (Stats tab and CSV), never back to the player.
+**Ratings** (`src/lib/ratings.ts`, `RateDive.tsx`): one 1-5 per player per dive number (older ones, saved out of 10 without `scale`, are read through `fivePoint`), on the results of a finished run until the next dive is published. Comments are sent only to admin (Stats tab and CSV), never back to the player.
 
 **Leaving and finishing**: a run is finished, quit (`quitAt`, the Quit button), abandoned (no request for `IDLE_MS`; `lastSeenAt` is set by `liveRun`) or in progress (`runStatus`). A prompt left open is never turned into a timeout behind the player's back, including the last one. Only a finished counted run bumps the streak (`src/store/game.ts`; `playerHistory` does the same).
 

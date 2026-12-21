@@ -4,6 +4,7 @@ import { getMatcher } from "./matcher";
 import { reached, runStatus, slotOutcome, afterMiss } from "./runState";
 import { scoreAnswer, TIERS, tierByName } from "./scoring";
 import { CLASSIC, styleOf } from "./tierThemes";
+import { fivePoint, MAX_RATING } from "./ratings";
 import { playerTag, ratingKey } from "./security";
 import { getStore } from "./store";
 import { liveStreak, nextStreak, type Streak } from "./streak";
@@ -88,13 +89,13 @@ export async function diveSummary(number: string | null, now = Date.now()) {
   const ratings = await store.listRatings(daily.puzzleNumber);
   const rated = {
     count: ratings.length,
-    average: average(ratings.reduce((t, r) => t + r.rating, 0), ratings.length),
-    /** How many gave 1, 2 … 10. */
-    spread: Array.from({ length: 10 }, (_, i) => ratings.filter((r) => r.rating === i + 1).length),
+    average: average(ratings.reduce((t, r) => t + fivePoint(r), 0), ratings.length),
+    /** How many gave 1, 2 … 5. */
+    spread: Array.from({ length: MAX_RATING }, (_, i) => ratings.filter((r) => fivePoint(r) === i + 1).length),
     comments: ratings
       .filter((r) => r.comment)
       .sort((a, b) => b.at - a.at)
-      .map((r) => ({ player: r.playerHash.slice(0, 6), rating: r.rating, comment: r.comment!, at: r.at })),
+      .map((r) => ({ player: r.playerHash.slice(0, 6), rating: fivePoint(r), comment: r.comment!, at: r.at })),
   };
 
   return {
@@ -337,7 +338,7 @@ export async function exportRuns(filter: RunFilter, now = Date.now()) {
           const key = ratingKey(run.playerId);
           const r = ratings.get(key);
           ratings.delete(key);
-          chunk += [run.puzzleNumber, playerTag(run.playerId), texts.get(a.promptId)!, a.typed, a.matched ?? "", a.tier ?? "", a.points, r?.rating ?? "", r?.comment ?? ""].map(cell).join(",") + "\r\n";
+          chunk += [run.puzzleNumber, playerTag(run.playerId), texts.get(a.promptId)!, a.typed, a.matched ?? "", a.tier ?? "", a.points, r ? fivePoint(r) : "", r?.comment ?? ""].map(cell).join(",") + "\r\n";
         }
       }
       if (chunk) yield chunk;

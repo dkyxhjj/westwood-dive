@@ -5,15 +5,16 @@ import { useTierTheme } from "./theme/TierThemeProvider";
 import "./rateDive.css";
 import { isReportCard } from "@/lib/tierThemes";
 
-/** The buttons go 1 to 5; the server keeps its 1-10 scale, so admin stats stay comparable (1 is 2, 5 is 10). */
+/** The whole scale: 1 (meh) to 5 (loved it), as the server takes it. */
 export const KEYS = [1, 2, 3, 4, 5];
-export const toStored = (key: number) => key * 2;
-export const fromStored = (rating: number) => Math.ceil(rating / 2);
+/** If the player still hasn't rated this long after the first wiggle, it wiggles once more. */
+export const WIGGLE_AGAIN_MS = 4000;
 
 /**
- * "How was tonight's dive?": a gold card, the one gold box on the page besides Share. A tap saves at once
- * and opens an optional comment; once that's sent, or if the player rated before, it folds to one line.
- * It wiggles once the first time it scrolls into view. Nothing else on the page waits for it.
+ * "How was tonight's dive?": a pale gold card. A tap saves the rating at once and opens an optional
+ * comment; Send, with or without one, or a rating from an earlier visit, folds it to one line.
+ * It wiggles when it first scrolls into view, and once more 4 seconds later if nothing is tapped yet.
+ * Nothing else on the page waits for it.
  */
 export function RateDive({ runId, token }: { runId: string; token: string }) {
   const rc = isReportCard(useTierTheme());
@@ -22,7 +23,8 @@ export function RateDive({ runId, token }: { runId: string; token: string }) {
   const [done, setDone] = useState(false);
   const [comment, setComment] = useState("");
   const [error, setError] = useState("");
-  const [wiggle, setWiggle] = useState(false);
+  /** How many wiggles have started: each one swaps the animation, which restarts it. */
+  const [wiggles, setWiggles] = useState(0);
   const tapped = useRef(false);
   const box = useRef<HTMLElement>(null);
   const url = `/api/run/${runId}/rating`;
@@ -45,16 +47,21 @@ export function RateDive({ runId, token }: { runId: string; token: string }) {
   useEffect(() => {
     const el = box.current;
     if (!el || typeof IntersectionObserver === "undefined") return;
+    let again: ReturnType<typeof setTimeout> | undefined;
     const seen = new IntersectionObserver(
       ([entry]) => {
         if (!entry.isIntersecting) return;
-        setWiggle(true);
         seen.disconnect();
+        setWiggles(1);
+        again = setTimeout(() => !tapped.current && setWiggles(2), WIGGLE_AGAIN_MS);
       },
       { threshold: 0.6 },
     );
     seen.observe(el);
-    return () => seen.disconnect();
+    return () => {
+      seen.disconnect();
+      clearTimeout(again);
+    };
   }, [closed, done]);
 
   async function save(body: { rating: number; comment?: string }) {
@@ -78,9 +85,8 @@ export function RateDive({ runId, token }: { runId: string; token: string }) {
         Thanks! Your rating&apos;s in.
       </p>
     );
-  const picked = rating === null ? null : fromStored(rating);
   return (
-    <section ref={box} className={`rate-card flex w-full flex-col gap-3 p-4 text-center text-navy ${wiggle ? "rate-wiggle" : ""}`}>
+    <section ref={box} className={`rate-card flex w-full flex-col gap-3 p-4 text-center text-navy ${wiggles ? `rate-wiggle-${wiggles}` : ""}`}>
       <div>
         <h2 className={`text-2xl font-extrabold leading-tight ${rc ? "font-grade" : "font-display"}`}>How was tonight&apos;s dive?</h2>
         <p className="mt-1 text-sm font-semibold">Takes 2 seconds. It decides tomorrow&apos;s prompts.</p>
@@ -91,12 +97,12 @@ export function RateDive({ runId, token }: { runId: string; token: string }) {
             <button
               key={n}
               type="button"
-              aria-pressed={picked === n}
+              aria-pressed={rating === n}
               onClick={async () => {
                 tapped.current = true;
                 const before = rating;
-                setRating(toStored(n));
-                if (!(await save({ rating: toStored(n) }))) setRating(before);
+                setRating(n);
+                if (!(await save({ rating: n }))) setRating(before);
               }}
               className={`rate-key tabular-nums ${rc ? "font-grade" : "font-display"}`}
             >
@@ -117,7 +123,8 @@ export function RateDive({ runId, token }: { runId: string; token: string }) {
             className="flex min-h-0 gap-2 overflow-hidden p-1"
             onSubmit={async (e) => {
               e.preventDefault();
-              if (await save({ rating, comment })) setDone(true);
+              // the rating already counts: a blank box just closes the card
+              if (!comment.trim() || (await save({ rating, comment }))) setDone(true);
             }}
           >
             <input
@@ -128,7 +135,7 @@ export function RateDive({ runId, token }: { runId: string; token: string }) {
               onChange={(e) => setComment(e.target.value)}
               className="rate-field min-w-0 flex-1 px-3 py-2 text-sm"
             />
-            <button className={`rate-send px-4 py-2 text-sm ${rc ? "font-grade" : "font-display"}`} disabled={!comment.trim()}>
+            <button className={`rate-send px-4 py-2 text-sm ${rc ? "font-grade" : "font-display"}`}>
               Send
             </button>
           </form>

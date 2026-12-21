@@ -4,6 +4,7 @@ import { GET as adminGet } from "@/app/api/admin/[...path]/route";
 import { finishRun, getRunPrompt, quitRun, startRun } from "@/lib/game";
 import { ratingState, submitRating } from "@/lib/ratings";
 import { publishNewDive } from "@/lib/schedule";
+import { ratingKey } from "@/lib/security";
 import { diveSummary, exportRuns } from "@/lib/stats";
 import { getStore, resetStore } from "@/lib/store";
 import { PgStore, type Query } from "@/lib/store/postgres";
@@ -45,20 +46,20 @@ describe.each([
   it("keeps one rating per player per dive, changeable until the next publish", async () => {
     const [first, again, other] = [await play("player-one"), await play("player-one"), await play("player-two")];
     await submitRating(first, { rating: 4, comment: "  more\nfrats " }, T0);
-    await submitRating(again, { rating: 9 }, T0 + 1); // same player, a practice run
-    await submitRating(other, { rating: 6 }, T0 + 2);
+    await submitRating(again, { rating: 5 }, T0 + 1); // same player, a practice run
+    await submitRating(other, { rating: 3 }, T0 + 2);
     const saved = await getStore().listRatings(1);
-    expect(saved.map((r) => [r.rating, r.comment]).sort()).toEqual([[6, undefined], [9, "more frats"]]);
+    expect(saved.map((r) => [r.rating, r.scale, r.comment]).sort()).toEqual([[3, 5, undefined], [5, 5, "more frats"]]);
     expect(JSON.stringify(saved)).not.toContain("player-");
 
     await publishNewDive(await firstSeven());
     await expect(submitRating(first, { rating: 1 })).rejects.toMatchObject({ code: "rating_closed" });
-    expect(await ratingState(first)).toEqual({ open: false, rating: 9 });
+    expect(await ratingState(first)).toEqual({ open: false, rating: 5 });
   });
 
   it("rejects bad ratings and comments, unfinished runs and floods", async () => {
     const runId = await play("player-one");
-    for (const rating of [0, 11, 5.5, "7", undefined]) await expect(submitRating(runId, { rating })).rejects.toMatchObject({ code: "bad_rating" });
+    for (const rating of [0, 6, 10, 2.5, "3", undefined]) await expect(submitRating(runId, { rating })).rejects.toMatchObject({ code: "bad_rating" });
     await expect(submitRating(runId, { rating: 5, comment: "x".repeat(201) })).rejects.toMatchObject({ code: "comment_too_long" });
     expect(await getStore().listRatings(1)).toEqual([]);
 
@@ -71,13 +72,31 @@ describe.each([
     expect(limited).toBe("rate_limited");
   });
 
+  it("reads ratings saved out of 10, before the 1-5 scale, on the nearest point above", async () => {
+    const [old, fresh] = [await play("player-one"), await play("player-two")];
+    const run = (await getStore().getRun(old))!;
+    // a record as the 1-10 buttons saved it: no scale
+    await getStore().saveRating({ id: `${run.puzzleNumber}:${ratingKey(run.playerId)}`, puzzleNumber: run.puzzleNumber, playerHash: ratingKey(run.playerId), rating: 8, comment: "old one", at: T0 });
+    await submitRating(fresh, { rating: 2 }, T0 + 1);
+    expect(await ratingState(old)).toEqual({ open: true, rating: 4 });
+    const { ratings } = await diveSummary(null, T0);
+    expect([ratings.average, ratings.spread, ratings.comments.map((c) => c.rating)]).toEqual([3, [0, 1, 0, 1, 0], [4]]);
+    let csv = "";
+    for await (const chunk of (await exportRuns({ dive: null, countedOnly: false, search: "" })).lines) csv += chunk;
+    expect(csv).toContain(`"4","old one"`);
+
+    // rating again replaces the old number and marks it out of 5, keeping the comment
+    await submitRating(old, { rating: 1 }, T0 + 2);
+    expect(await getStore().getRating(`${run.puzzleNumber}:${ratingKey(run.playerId)}`)).toMatchObject({ rating: 1, scale: 5, comment: "old one" });
+  });
+
   it("gives comments to the admin only, in the stats and the CSV", async () => {
     const [a, b] = [await play("player-one"), await play("player-two")];
     await submitRating(a, { rating: 3, comment: "older" }, T0);
-    await submitRating(b, { rating: 8, comment: "=newer" }, T0 + 5);
+    await submitRating(b, { rating: 4, comment: "=newer" }, T0 + 5);
     const { ratings } = await diveSummary(null, T0);
-    expect([ratings.count, ratings.average, ratings.spread]).toEqual([2, 5.5, [0, 0, 1, 0, 0, 0, 0, 1, 0, 0]]);
-    expect(ratings.comments.map((c) => [c.comment, c.rating, c.player.length])).toEqual([["=newer", 8, 6], ["older", 3, 6]]);
+    expect([ratings.count, ratings.average, ratings.spread]).toEqual([2, 3.5, [0, 0, 1, 1, 0]]);
+    expect(ratings.comments.map((c) => [c.comment, c.rating, c.player.length])).toEqual([["=newer", 4, 6], ["older", 3, 6]]);
 
     let csv = "";
     for await (const chunk of (await exportRuns({ dive: null, countedOnly: false, search: "" })).lines) csv += chunk;

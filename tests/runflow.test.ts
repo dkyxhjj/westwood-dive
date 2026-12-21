@@ -143,7 +143,7 @@ describe("the run flow", () => {
     expect(await getStore().scoreStats((await run()).date, 1)).toEqual({ count: 1, total: (await run()).totalScore });
     expect(readStreak().current).toBe(1);
     expect(saved.has(resultKey((await run()).date))).toBe(true);
-    await expect(submitRating((await run()).id, { rating: 8 })).resolves.toBeTruthy();
+    await expect(submitRating((await run()).id, { rating: 4 })).resolves.toBeTruthy();
   });
 
   it("counts it the moment the last prompt times out", async () => {
