@@ -70,15 +70,6 @@ export function MarginDoodle() {
   );
 }
 
-/** A wobbly hand-drawn line, for the blank in the answer box. */
-export function BlankDoodle() {
-  return (
-    <svg aria-hidden className="pointer-events-none absolute bottom-3 left-5 right-16 h-2" viewBox="0 0 200 8" preserveAspectRatio="none">
-      <path d="M1 4.5 C 30 2.5, 55 6, 85 4 S 140 2.5, 170 5 S 192 4, 199 3.5" fill="none" stroke="#0b1b33" strokeOpacity="0.55" strokeWidth="1.6" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
-    </svg>
-  );
-}
-
 /** A pencil, for the submit button. */
 export function PencilIcon() {
   return (
@@ -94,7 +85,7 @@ export function TriedChips({ tried }: { tried: string[] }) {
   if (!tried.length) return <p className="pq-hint">Think rarer for a better grade ✎</p>;
   return (
     <div className="flex flex-wrap items-center gap-1.5">
-      <span className="font-hand text-lg leading-none text-[#fff8e7]">Tried:</span>
+      <span className="text-sm font-semibold leading-none text-[#fff8e7]">Tried:</span>
       <ul className="contents" aria-label="Tried">
         {tried.map((t) => (
           <li key={t} className="pq-tried">

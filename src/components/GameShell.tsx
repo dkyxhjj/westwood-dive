@@ -10,7 +10,7 @@ import { CountdownRing } from "./CountdownRing";
 import { AnswerSheet, DepthGauge } from "./DepthGauge";
 import { DoneHome, type PublicStats } from "./DoneHome";
 import { NoDive } from "./NoDive";
-import { BlankDoodle, CoffeeRing, GradingKey, MarginDoodle, PencilIcon, PlayMascot, ScorePill, TriedChips, WritingLines } from "./PlayBits";
+import { CoffeeRing, GradingKey, MarginDoodle, PencilIcon, PlayMascot, ScorePill, TriedChips, WritingLines } from "./PlayBits";
 import { QuitDialog } from "./QuitDialog";
 import { Wave } from "./pool";
 import { ResultsSummary } from "./ResultsSummary";
@@ -48,20 +48,14 @@ function AnswerInput({ inputRef, value, onChange, open, hidden, school, onFocusC
   open: boolean;
   /** Behind a result card. */
   hidden: boolean;
-  /** The Report Card's plain cream field. */
+  /** The Report Card's cream field. */
   school: boolean;
   /** Whether the box has focus, so a phone can fit the screen above its keyboard. */
   onFocusChange: (focused: boolean) => void;
 }) {
   return (
     <div className="relative">
-      {school && (
-        <label htmlFor="answer" className="pq-label">
-          Your answer:
-        </label>
-      )}
       <input
-        id="answer"
         ref={inputRef}
         autoFocus
         value={value}
@@ -81,7 +75,6 @@ function AnswerInput({ inputRef, value, onChange, open, hidden, school, onFocusC
         aria-label="Your answer"
         className={`field w-full py-4 pl-5 pr-16 text-lg font-semibold placeholder:text-muted ${school ? "rc-field" : "!rounded-full"}`}
       />
-      {school && <BlankDoodle />}
       {/* pressing it must not take focus from the input, or the phone keyboard closes */}
       <button
         type="submit"
@@ -383,7 +376,7 @@ export function GameShell() {
           )}
           {p &&
             (rc ? (
-              // a pop quiz sheet: the quiz number and category top-left, the timer floated top-right (a long
+              // a quiz sheet: the dive number and category top-left, the timer floated top-right (a long
               // category stops with an ellipsis before it, the prompt wraps around it), the key bottom-right
               <div className="relative flow-root px-4 pb-3 pt-4 sm:px-5">
                 {g.phase === "answering" && (
@@ -391,7 +384,7 @@ export function GameShell() {
                     <CountdownRing end={p.deadline} serverNow={g.serverNow} school accent={accent} />
                   </div>
                 )}
-                <p className="pq-title">Pop quiz #{p.index + 1}</p>
+                <p className="pq-title">{g.run.counted ? `Dive #${g.run.puzzleNumber}` : "Practice dive"}</p>
                 <p className="mt-1 flex items-center gap-1.5 overflow-hidden text-[12px] font-bold uppercase leading-4 tracking-[0.06em] text-muted">
                   <span aria-hidden className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: accent }} />
                   <span className="truncate">{categoryLabel(p.category)}</span>

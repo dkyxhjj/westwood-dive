@@ -103,12 +103,16 @@
 @keyframes rc-score-fade { 0%, 70% { opacity: 1; } 100% { opacity: 0; } }
 
 /*
- * The pop quiz sheet (play screen). Playful, kept sparse: a hand-lettered title, paper lines drawn
- * behind the prompt, a grading key in the corner, a handwritten label over the answer, the
- * guesses tried so far, one mascot at the bottom right and a faint coffee ring on the page.
+ * The quiz sheet (play screen). Playful, kept sparse: the dive number as a title, paper lines
+ * drawn behind the prompt, a grading key in the corner, the guesses tried so far, one mascot at the
+ * bottom right and a faint coffee ring on the page. Two fonts only: the display font for the
+ * prompt, title, timer and points (grade letters included), the plain font for the rest.
  */
+.rc-play { --font-grade: var(--font-display); }
+.rc-play .chunk { font-family: var(--font-sans); font-weight: 700; }
+
 .pq-title {
-  display: inline-block; rotate: -2deg; transform-origin: left center;
+  display: inline-block;
   font-family: var(--font-display); font-size: 1.125rem; font-weight: 700; line-height: 1.2;
   letter-spacing: 0.04em; text-transform: uppercase; color: var(--color-navy);
 }
@@ -123,12 +127,6 @@
   display: inline-flex; gap: 6px; padding: 4px 6px; rotate: 2deg;
   border: 1.5px dashed color-mix(in srgb, var(--color-navy) 60%, transparent); border-radius: 8px;
   background: #fff8e7;
-}
-
-/* "Your answer:" in handwriting, above the box */
-.pq-label {
-  display: block; margin: 0 0 2px 10px; rotate: -1.5deg; transform-origin: left center;
-  font-family: var(--font-hand); font-size: 1.3rem; line-height: 1.1; color: #fff8e7;
 }
 
 /* a guess the list turned down, struck through in red */
@@ -155,18 +153,18 @@
 /* peeking out from under the card's lower-left edge */
 .pq-stain { position: absolute; left: -12px; top: 14.5rem; width: 104px; height: 104px; opacity: 0.18; rotate: 18deg; pointer-events: none; }
 
-/* with the keyboard up: no room under the box, so the foot row and the label go; tried shows above the box */
+/* with the keyboard up: no room under the box, so the foot row goes; tried shows above the box */
 .play-tried-kb { display: none; }
 .play.typing .play-tried-kb { display: block; }
 .play.typing .play-foot, .play.typing .pq-stain { display: none; }
-/* a short phone (iPhone SE) with the keyboard up and guesses to show: the lines, key and label step aside */
+/* a short phone (iPhone SE) with the keyboard up and guesses to show: the lines and key step aside */
 @media (max-height: 700px) {
-  .play.typing:has(.play-tried-kb) :is(.play-sub, .pq-label) { display: none; }
+  .play.typing:has(.play-tried-kb) .play-sub { display: none; }
 }
 /* the struck-through chip already shows a turned-down guess; the bigger graphic has no room */
 .rc-play.typing .play-nope { display: none; }
 /* keyboard up and "Did you mean" showing: the least room of all, so the extras step aside for it */
-.play.typing:has(.dym) :is(.pq-label, .pq-title, .play-tried-kb, .play-help) { display: none; }
+.play.typing:has(.dym) :is(.pq-title, .play-tried-kb, .play-help) { display: none; }
 
 @media (prefers-reduced-motion: reduce) {
   .pq-mascot, .pq-mascot[data-mood="happy"], .pq-mascot[data-mood="nervous"] .rc-mascot, .pq-sweat { animation: none; }
