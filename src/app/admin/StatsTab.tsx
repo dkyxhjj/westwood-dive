@@ -109,7 +109,8 @@ const YELLOW = "#F2C94C";
 const ORANGE = "#E8833A";
 const RED = "#D64545";
 const BLUE = "#2774AE";
-const GOLD = "#FFD100";
+// the Report Card's own A+ pink, so it stands apart from C's yellow
+const PINK = "#FF5FAE";
 const pct = (n: number, of: number) => (of > 0 ? Math.round((n / of) * 100) : 0);
 
 /** Players still there at each prompt, coloured by the share of Prompt 1 kept; the biggest drop is tagged. */
@@ -140,7 +141,7 @@ const SPREAD_GRADES: { grade: string; color: string; ink?: string }[] = [
   { grade: "C", color: YELLOW },
   { grade: "B", color: GREEN },
   { grade: "A", color: BLUE, ink: "#fff8e7" },
-  { grade: "A+", color: GOLD },
+  { grade: "A+", color: PINK },
 ];
 
 function spreadRows(spread: number[]): BarRow[] {
