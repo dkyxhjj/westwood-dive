@@ -14,6 +14,7 @@ import { ScheduleTab } from "./ScheduleTab";
 import { StatsTab } from "./StatsTab";
 import { TierChip } from "./Tier";
 import { TierThemeToggle } from "./TierThemeToggle";
+import { ReferralsToggle } from "./ReferralsToggle";
 import { ApiError, btn, call, card, post, primary, danger, dangerOutline } from "./shared";
 import { TIERS } from "@/lib/scoring";
 import type { PreviewRow, Problem } from "@/lib/importAnswers";
@@ -79,6 +80,7 @@ export function AdminPanel() {
         </dl>
       )}
       <TierThemeToggle onMsg={setMsg} />
+      <ReferralsToggle onMsg={setMsg} />
       <nav className="paper flex flex-wrap justify-between !rounded-full py-1.5 pl-1.5 pr-2 text-sm">
         {(["review", "reports", "stats", "prompts", "schedule", "import"] as Tab[]).map((t) => (
           <button key={t} onClick={() => setTab(t)} className={`flex-auto whitespace-nowrap px-0.5 py-1.5 capitalize text-navy ${tab === t ? "chunk bg-gold" : "tab"}`}>

@@ -7,7 +7,7 @@ import { applyPatch, MAJORS, type PromptPatch } from "@/content/patches";
 import { applyTiers, RETIER } from "@/content/retier";
 import { upgrade } from "./local";
 import { MIGRATIONS } from "./migrations";
-import type { PromptRemoval, PromptUsage, RunPage, Store } from "./types";
+import type { PromptRemoval, PromptUsage, Referral, RunPage, Store } from "./types";
 
 /** One parameterised statement. Neon in production, PGlite in tests. */
 export type Query = (text: string, params?: unknown[]) => Promise<Record<string, unknown>[]>;
@@ -101,9 +101,16 @@ export class PgStore implements Store {
   }
 
   private async setUp() {
-    for (const statement of [...SCHEMA, ...MIGRATIONS.flatMap((m) => m.up)]) {
+    for (const statement of [...SCHEMA, ...MIGRATIONS.filter((m) => !m.optional).flatMap((m) => m.up)]) {
       // two instances starting together can both try to create a table; the second try sees it
       await this.query(statement).catch(() => this.query(statement));
+    }
+    for (const m of MIGRATIONS.filter((x) => x.optional)) {
+      try {
+        for (const statement of m.up) await this.query(statement).catch(() => this.query(statement));
+      } catch (e) {
+        console.error(`[store] migration ${m.id} failed; the game goes on without it`, e);
+      }
     }
     const [{ n }] = await this.query(`select count(*)::int as n from wd_prompts`);
     if (n === 0) {
@@ -476,6 +483,57 @@ export class PgStore implements Store {
   }
   async listRatings(puzzleNumber: number) {
     return this.records<Rating>(`select data from wd_ratings where dive = $1`, [puzzleNumber]);
+  }
+
+  async referralCodeOf(playerId: string) {
+    const [row] = await this.run(`select code from wd_referral_codes where player_id = $1`, [playerId]);
+    return row?.code as string | undefined;
+  }
+  async addReferralCode(playerId: string, code: string, now: number) {
+    const [row] = await this.run(
+      `with ins as (insert into wd_referral_codes (code, player_id, created_at) values ($1, $2, $3) on conflict do nothing returning code)
+       select code from ins union all select code from wd_referral_codes where player_id = $2 limit 1`,
+      [code, playerId, now],
+    );
+    return row?.code as string | undefined;
+  }
+  async referralCodeOwner(code: string) {
+    const [row] = await this.run(`select player_id from wd_referral_codes where code = $1`, [code]);
+    return row?.player_id as string | undefined;
+  }
+  async countReferralOpen(code: string) {
+    await this.run(`insert into wd_referral_opens (code, opens) values ($1, 1) on conflict (code) do update set opens = wd_referral_opens.opens + 1`, [code]);
+  }
+  async openReferral(r: Pick<Referral, "inviteeId" | "referrerId" | "code" | "openedAt">, staleBefore: number) {
+    const rows = await this.run(
+      `insert into wd_referrals (invitee_id, referrer_id, code, opened_at) values ($1, $2, $3, $4)
+       on conflict (invitee_id) do update set referrer_id = excluded.referrer_id, code = excluded.code, opened_at = excluded.opened_at
+       where wd_referrals.counted_at is null and wd_referrals.opened_at < $5
+       returning invitee_id`,
+      [r.inviteeId, r.referrerId, r.code, r.openedAt, staleBefore],
+    );
+    return rows.length === 1;
+  }
+  async creditReferral(inviteeId: string, run: { id: string; startedAt: number; finishedAt: number }, ttl: number) {
+    const [row] = await this.run(
+      `update wd_referrals set counted_at = $4, run_id = $2
+       where invitee_id = $1 and counted_at is null and opened_at <= $3 and $4::bigint <= opened_at + $5::bigint
+       returning referrer_id`,
+      [inviteeId, run.id, run.startedAt, run.finishedAt, ttl],
+    );
+    return row?.referrer_id as string | undefined;
+  }
+  async getReferral(inviteeId: string) {
+    const [row] = await this.run(`select * from wd_referrals where invitee_id = $1`, [inviteeId]);
+    if (!row) return undefined;
+    const r: Referral = { inviteeId: row.invitee_id as string, referrerId: row.referrer_id as string, code: row.code as string, openedAt: Number(row.opened_at) };
+    if (row.counted_at != null) r.countedAt = Number(row.counted_at);
+    if (row.run_id != null) r.runId = row.run_id as string;
+    return r;
+  }
+  async countReferrals(referrerId: string) {
+    const [row] = await this.run(`select count(*)::int as n from wd_referrals where referrer_id = $1 and counted_at is not null`, [referrerId]);
+    return Number(row.n);
   }
 
   async getSetting(key: string) {

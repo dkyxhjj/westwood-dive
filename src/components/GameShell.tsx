@@ -122,6 +122,39 @@ function DidYouMean({ suggestion, onPick, onEdit }: { suggestion: Suggestion; on
 }
 
 /** The finished screen as the home page shows it. */
+const INVITED_KEY = "wd:invited";
+
+/**
+ * /?r=CODE: tells the server (which decides whether it counts), takes the code out of the address
+ * and says whether to show the invited line. Any failure just means no line.
+ */
+function useInvite(): boolean {
+  const [invited, setInvited] = useState(false);
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    const code = url.searchParams.get("r");
+    if (code === null) {
+      setInvited(sessionStorage.getItem(INVITED_KEY) === "1");
+      return;
+    }
+    url.searchParams.delete("r");
+    window.history.replaceState(null, "", url.pathname + url.search + url.hash);
+    fetch("/api/referral/open", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code }) })
+      .then((r) => (r.ok ? (r.json() as Promise<{ invited?: boolean }>) : null))
+      .then((r) => {
+        if (!r?.invited) return;
+        sessionStorage.setItem(INVITED_KEY, "1");
+        setInvited(true);
+      })
+      .catch(() => {});
+  }, []);
+  return invited;
+}
+
+function InvitedLine() {
+  return <p className="text-center text-sm font-semibold text-[#fff8e7]">A friend invited you to Bruin Dive.</p>;
+}
+
 function DoneScreen(props: React.ComponentProps<typeof DoneHome>) {
   return (
     <div className="flex flex-col gap-3">
@@ -171,6 +204,8 @@ export function GameShell() {
   const nextRef = useRef<HTMLButtonElement>(null);
   // /?start=1 (How to play's button) starts a run once the page knows there's nothing to resume
   const [wantStart] = useState(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).has("start"));
+
+  const invited = useInvite();
 
   useEffect(() => {
     fetch("/api/stats/public")
@@ -489,6 +524,7 @@ export function GameShell() {
   return (
     <div className="pool -mt-4 flex flex-col gap-6">
       <BetaBanner />
+      {invited && <InvitedLine />}
       <TitleScreen
         dive={today?.puzzleNumber ?? null}
         nextAt={today?.nextAt}

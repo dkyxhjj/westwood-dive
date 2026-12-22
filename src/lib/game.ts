@@ -11,7 +11,7 @@ import { activeAnswers, editionKey, type Daily, type Prompt, type PromptSlot, ty
 
 const MAX_POINTS = TIERS[0].points;
 
-function siteUrl(): string {
+export function siteUrl(): string {
   // Vercel sets the second one itself, so share links work without extra setup
   const vercel = process.env.VERCEL_PROJECT_PRODUCTION_URL;
   return process.env.NEXT_PUBLIC_SITE_URL ?? (vercel ? `https://${vercel}` : "http://localhost:3000");

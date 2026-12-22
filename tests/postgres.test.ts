@@ -77,6 +77,34 @@ describe.each([
     expect((await store.getPrompt("past"))?.answers).toEqual(base.answers.map((a) => expect.objectContaining({ id: a.id })));
   });
 
+  it("keeps referrals to their rules: one code each, one referrer each, counted once", async () => {
+    const store = make();
+    expect(await store.addReferralCode("amy-00000001", "AAAAAA", T0)).toBe("AAAAAA");
+    expect(await store.addReferralCode("amy-00000001", "BBBBBB", T0)).toBe("AAAAAA"); // keeps the one she has
+    expect(await store.addReferralCode("bob-00000001", "AAAAAA", T0)).toBeUndefined(); // taken
+    expect(await store.addReferralCode("bob-00000001", "BBBBBB", T0)).toBe("BBBBBB");
+    expect(await store.referralCodeOwner("AAAAAA")).toBe("amy-00000001");
+    expect(await store.referralCodeOf("bob-00000001")).toBe("BBBBBB");
+
+    const from = (referrerId: string, code: string, openedAt: number) => ({ inviteeId: "cat-00000001", referrerId, code, openedAt });
+    expect(await store.openReferral(from("amy-00000001", "AAAAAA", T0), T0 - 100)).toBe(true);
+    expect(await store.openReferral(from("bob-00000001", "BBBBBB", T0 + 1), T0 - 100)).toBe(false); // first wins
+    expect(await store.openReferral(from("bob-00000001", "BBBBBB", T0 + 200), T0 + 50)).toBe(true); // the first went stale
+    expect(await store.openReferral({ inviteeId: "dan-00000001", referrerId: "dan-00000001", code: "AAAAAA", openedAt: T0 }, 0).catch(() => false)).toBe(false);
+
+    const ttl = 1000;
+    expect(await store.creditReferral("cat-00000001", { id: "r1", startedAt: T0 + 100, finishedAt: T0 + 150 }, ttl)).toBeUndefined(); // started before it was opened
+    expect(await store.creditReferral("cat-00000001", { id: "r2", startedAt: T0 + 300, finishedAt: T0 + 2000 }, ttl)).toBeUndefined(); // too late
+    const runs = [1, 2, 3].map((i) => store.creditReferral("cat-00000001", { id: `r${i}`, startedAt: T0 + 300, finishedAt: T0 + 400 }, ttl));
+    expect((await Promise.all(runs)).filter(Boolean)).toEqual(["bob-00000001"]);
+    expect(await store.getReferral("cat-00000001")).toMatchObject({ referrerId: "bob-00000001", countedAt: T0 + 400 });
+    expect(await store.countReferrals("bob-00000001")).toBe(1);
+    expect(await store.countReferrals("amy-00000001")).toBe(0);
+    // a counted referral is never replaced
+    expect(await store.openReferral(from("amy-00000001", "AAAAAA", T0 + 9999), T0 + 9000)).toBe(false);
+    await store.countReferralOpen("AAAAAA");
+  });
+
   it("saves a run only while it is as it was read", async () => {
     const store = make();
     const open: Run = { ...run("cas"), slots: [{ promptId: "x", status: "open" }] };
@@ -241,6 +269,31 @@ describe("postgres store", () => {
     await new PgStore(query).listPrompts();
     expect(await column()).toBe(1);
     expect((await db.query(`select id, data from wd_prompts order by id`)).rows).toEqual(before);
+  });
+
+  it("starts and plays without the referral tables when their migration fails", async () => {
+    const failing: Query = async (text, params) => {
+      if (/wd_referral/.test(text)) throw new Error("permission denied");
+      return query(text, params);
+    };
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const store = new PgStore(failing);
+    expect((await store.listPrompts()).length).toBeGreaterThan(0);
+    await expect(store.countReferrals("x")).rejects.toThrow();
+    vi.mocked(console.error).mockRestore();
+  });
+
+  it("enforces the referral rules in the tables themselves", async () => {
+    await new PgStore(query).listPrompts();
+    await expect(db.query(`insert into wd_referrals (invitee_id, referrer_id, code, opened_at) values ('a', 'a', 'AAAAAA', 1)`)).rejects.toThrow(/check/);
+    await db.query(`insert into wd_referrals (invitee_id, referrer_id, code, opened_at) values ('a', 'b', 'AAAAAA', 1)`);
+    await expect(db.query(`insert into wd_referrals (invitee_id, referrer_id, code, opened_at) values ('a', 'c', 'CCCCCC', 2)`)).rejects.toThrow(/duplicate|unique/);
+    await db.query(`insert into wd_referral_codes values ('AAAAAA', 'b', 1)`);
+    await expect(db.query(`insert into wd_referral_codes values ('BBBBBB', 'b', 1)`)).rejects.toThrow(/duplicate|unique/);
+    // and the migration's way back drops only these tables
+    await new PgStore(query).migrateDown("2026-12-22-referrals");
+    expect((await db.query(`select tablename from pg_tables where tablename like 'wd\\_referral%'`)).rows).toEqual([]);
+    expect((await db.query(`select count(*)::int as n from wd_prompts`)).rows[0]).toEqual({ n: expect.any(Number) });
   });
 
   it("runs a dive end to end: publish, play, report, replace, publish, reveal", async () => {

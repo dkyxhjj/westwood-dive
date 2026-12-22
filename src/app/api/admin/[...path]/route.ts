@@ -11,6 +11,7 @@ import { byUse, pickable, playerCount, PROMPTS_PER_DIVE, cancelScheduledDive, pu
 import { TIERS } from "@/lib/scoring";
 import { savedTheme, THEME_SETTING } from "@/lib/activeTheme";
 import { TIER_THEMES } from "@/lib/tierThemes";
+import { REFERRALS_SETTING, referralsOn } from "@/lib/referrals";
 import { ADMIN_COOKIE, adminConfigured, checkAdminPassword, makeAdminSession } from "@/lib/security";
 import { dismissEverywhere, dismissInputs, dismissOneOffs, restoreInputs, reviewItem, reviewQueue, undoDismissal } from "@/lib/review";
 import { openReports, resolveReport, type ReportAction } from "@/lib/reports";
@@ -127,6 +128,9 @@ async function GETx(req: Request, ctx: Ctx) {
 
   // GET /api/admin/theme  the preset players see, and the ones there are
   if (section === "theme" && path.length === 1) return json({ theme: (await savedTheme()).id, themes: TIER_THEMES.map(({ id, name }) => ({ id, name })) });
+
+  // GET /api/admin/referrals  whether players see the referral screens
+  if (section === "referrals" && path.length === 1) return json({ enabled: await referralsOn() });
 
   if (section === "session") return json({ configured: adminConfigured() });
   throw new GameError("not_found", 404);
@@ -330,6 +334,13 @@ async function PUTx(req: Request, ctx: Ctx) {
     const { theme } = await body<{ theme?: unknown }>(req);
     if (!TIER_THEMES.some((t) => t.id === theme)) throw new GameError("bad_theme");
     await getStore().setSetting(THEME_SETTING, theme as string);
+    return json({ ok: true });
+  }
+  // PUT /api/admin/referrals { enabled }  off hides the invite card, the closet and the invited line, and stops counting
+  if (path[0] === "referrals" && path.length === 1) {
+    const { enabled } = await body<{ enabled?: unknown }>(req);
+    if (typeof enabled !== "boolean") throw new GameError("bad_body");
+    await getStore().setSetting(REFERRALS_SETTING, enabled ? "on" : "off");
     return json({ ok: true });
   }
   // PUT /api/admin/prompts/{id}/guesses { text }  replaces the prompt's extra test inputs

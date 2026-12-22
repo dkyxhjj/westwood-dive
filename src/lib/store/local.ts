@@ -5,7 +5,7 @@ import { afterMiss, isActive, isDone, reached, slotOutcome } from "../runState";
 import { stampRankTiers } from "../scoring";
 import { playerTag } from "../security";
 import type { ScheduledDive, Answer, Daily, FinalCounts, Prompt, Rating, Report, ReportStatus, PromptSlot, ReviewMark, Run, Submission, UnmatchedInput } from "../types";
-import type { PromptRemoval, PromptUsage, RunGroup, RunPage, SlotGroup, Store } from "./types";
+import type { PromptRemoval, PromptUsage, Referral, RunGroup, RunPage, SlotGroup, Store } from "./types";
 
 interface Data {
   prompts: Record<string, Prompt>;
@@ -26,12 +26,17 @@ interface Data {
   scheduled: ScheduledDive | null;
   adminEpoch: number;
   settings: Record<string, string>;
+  /** Referral codes by code. */
+  referralCodes: Record<string, { playerId: string; createdAt: number }>;
+  /** By invited player. */
+  referrals: Record<string, Referral>;
+  referralOpens: Record<string, number>;
 }
 
 function empty(): Data {
   const prompts: Record<string, Prompt> = {};
   for (const p of SEED_PROMPTS) prompts[p.id] = stampRankTiers(structuredClone(p));
-  return { prompts, deletedPrompts: {}, dailies: {}, runs: {}, played: {}, counts: {}, submissions: [], finals: {}, unmatched: {}, reports: {}, tallied: {}, totals: {}, marks: {}, ratings: {}, scheduled: null, adminEpoch: 0, settings: {} };
+  return { prompts, deletedPrompts: {}, dailies: {}, runs: {}, played: {}, counts: {}, submissions: [], finals: {}, unmatched: {}, reports: {}, tallied: {}, totals: {}, marks: {}, ratings: {}, scheduled: null, adminEpoch: 0, settings: {}, referralCodes: {}, referrals: {}, referralOpens: {} };
 }
 
 /** Brings a prompt saved by an earlier version up to date. Hand-set tiers are kept. */
@@ -385,6 +390,47 @@ export class LocalStore implements Store {
   }
   async listRatings(puzzleNumber: number) {
     return Object.values(this.data.ratings).filter((r) => r.puzzleNumber === puzzleNumber);
+  }
+
+  async referralCodeOf(playerId: string) {
+    return Object.entries(this.data.referralCodes).find(([, c]) => c.playerId === playerId)?.[0];
+  }
+  async addReferralCode(playerId: string, code: string, now: number) {
+    const mine = Object.entries(this.data.referralCodes).find(([, c]) => c.playerId === playerId)?.[0];
+    if (mine) return mine;
+    if (Object.hasOwn(this.data.referralCodes, code)) return undefined;
+    this.data.referralCodes[code] = { playerId, createdAt: now };
+    this.persist();
+    return code;
+  }
+  async referralCodeOwner(code: string) {
+    return Object.hasOwn(this.data.referralCodes, code) ? this.data.referralCodes[code].playerId : undefined;
+  }
+  async countReferralOpen(code: string) {
+    this.data.referralOpens[code] = (this.data.referralOpens[code] ?? 0) + 1;
+    this.persist();
+  }
+  async openReferral(r: Pick<Referral, "inviteeId" | "referrerId" | "code" | "openedAt">, staleBefore: number) {
+    // nothing is awaited between the check and the change
+    if (r.inviteeId === r.referrerId) return false;
+    const had = this.data.referrals[r.inviteeId];
+    if (had && (had.countedAt !== undefined || had.openedAt >= staleBefore)) return false;
+    this.data.referrals[r.inviteeId] = { ...r };
+    this.persist();
+    return true;
+  }
+  async creditReferral(inviteeId: string, run: { id: string; startedAt: number; finishedAt: number }, ttl: number) {
+    const r = this.data.referrals[inviteeId];
+    if (!r || r.countedAt !== undefined || r.openedAt > run.startedAt || run.finishedAt > r.openedAt + ttl) return undefined;
+    this.data.referrals[inviteeId] = { ...r, countedAt: run.finishedAt, runId: run.id };
+    this.persist();
+    return r.referrerId;
+  }
+  async getReferral(inviteeId: string) {
+    return this.data.referrals[inviteeId];
+  }
+  async countReferrals(referrerId: string) {
+    return Object.values(this.data.referrals).filter((r) => r.referrerId === referrerId && r.countedAt !== undefined).length;
   }
 
   async getSetting(key: string) {

@@ -58,6 +58,17 @@ export interface PromptUsage {
 
 export type PromptRemoval = "deleted" | "archived" | "blocked" | "not_found";
 
+/** An invited player and who invited them (see referrals.ts). */
+export interface Referral {
+  inviteeId: string;
+  referrerId: string;
+  code: string;
+  openedAt: number;
+  /** When it counted: the invited player finished a counted dive in time. */
+  countedAt?: number;
+  runId?: string;
+}
+
 export interface RunPage {
   countedOnly: boolean;
   /** The start of a player tag (see playerTag); "" for everyone. */
@@ -181,6 +192,26 @@ export interface Store {
   saveRating(r: Rating): Promise<void>;
   getRating(id: string): Promise<Rating | undefined>;
   listRatings(puzzleNumber: number): Promise<Rating[]>;
+
+  // Referrals. These may throw (a table missing, say): referrals.ts catches, so the game never waits on them.
+  referralCodeOf(playerId: string): Promise<string | undefined>;
+  /** The player's code: the one they have, or else this one. Undefined if another player has this code. */
+  addReferralCode(playerId: string, code: string, now: number): Promise<string | undefined>;
+  referralCodeOwner(code: string): Promise<string | undefined>;
+  countReferralOpen(code: string): Promise<void>;
+  /**
+   * In one step: saves the referral unless the player already has one that counted or was opened
+   * at or after `staleBefore`. Returns whether it was saved.
+   */
+  openReferral(r: Pick<Referral, "inviteeId" | "referrerId" | "code" | "openedAt">, staleBefore: number): Promise<boolean>;
+  /**
+   * In one step: counts the player's referral for this run, if it hasn't counted, was opened by the
+   * time the run started and the run finished within `ttl` of that. Returns the referrer if it counted now.
+   */
+  creditReferral(inviteeId: string, run: { id: string; startedAt: number; finishedAt: number }, ttl: number): Promise<string | undefined>;
+  getReferral(inviteeId: string): Promise<Referral | undefined>;
+  /** Referrals by this player that counted. */
+  countReferrals(referrerId: string): Promise<number>;
 
   // Settings changed from the admin, as text by key
   getSetting(key: string): Promise<string | undefined>;
