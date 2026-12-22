@@ -14,14 +14,15 @@ import { RESULTS } from "./theme/parts";
 import { useTierTheme } from "./theme/TierThemeProvider";
 import { isReportCard, shareFor, styleOf } from "@/lib/tierThemes";
 import { ShareButton } from "./ShareButton";
+import { useReferral } from "./referral/useReferral";
 import { Countdown } from "./Countdown";
 
 /**
  * The share text, made now rather than taken from the saved result, so it follows the preset.
- * The address is the saved text's last line.
+ * The address is the player's referral link if they have one, else the saved text's last line.
  */
-export const shareOf = (theme: Parameters<typeof shareFor>[0], s: FinishSummary) =>
-  shareFor(theme, { puzzle: s.puzzleNumber, total: s.totalScore, max: s.maxScore, tiers: s.slots.map((x) => x.tier), url: s.share.split("\n").at(-1) ?? "" });
+export const shareOf = (theme: Parameters<typeof shareFor>[0], s: FinishSummary, link?: string | null) =>
+  shareFor(theme, { puzzle: s.puzzleNumber, total: s.totalScore, max: s.maxScore, tiers: s.slots.map((x) => x.tier), url: link || (s.share.split("\n").at(-1) ?? "") });
 
 /** Typed misses and, once the reveal is open, pick shares. The page works without them. */
 export function useDetails(runId: string, token?: string): SlotDetail[] {
@@ -60,6 +61,7 @@ export function ResultsSummary({ summary, onReplay, revealOpen, nextAt }: { summ
   const results = RESULTS[theme.results];
   const { Head, Tally, Corner } = results;
   const rank = useRank(summary.runId, summary.token);
+  const referral = useReferral();
   const details = useDetails(summary.runId, summary.token);
   const rarest = summary.slots
     .flatMap((s) => s.rarestFound.map((r) => ({ ...r, prompt: s.prompt })))
@@ -101,7 +103,7 @@ export function ResultsSummary({ summary, onReplay, revealOpen, nextAt }: { summ
 
       <div className="flex flex-col items-center gap-2">
         <div className="w-full">
-          <ShareButton text={shareOf(theme, summary)} />
+          <ShareButton text={shareOf(theme, summary, referral?.link)} />
         </div>
         {revealOpen && (
           <a href="#reveal" className="text-sm text-link underline underline-offset-4">

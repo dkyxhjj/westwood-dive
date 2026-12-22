@@ -8,6 +8,9 @@ import { FullDiveBadge } from "./FullDiveBadge";
 import { RankLine, useRank } from "./RankLine";
 import { RateDive } from "./RateDive";
 import { Countdown } from "./Countdown";
+import { InviteCard } from "./referral/InviteCard";
+import { refreshReferral, useReferral } from "./referral/useReferral";
+import type { MyReferral } from "@/lib/referrals";
 import { shareOf, useDetails, YourAnswers } from "./ResultsSummary";
 import { tierLine } from "./ScoreSquares";
 import { RESULTS } from "./theme/parts";
@@ -83,6 +86,7 @@ export function DoneView({
   mine,
   runs,
   betterThan = null,
+  referral = null,
   nextAt,
   copy,
   onShare,
@@ -97,6 +101,8 @@ export function DoneView({
   copy: "idle" | "copied" | "failed";
   onShare: () => void;
   onPractice: () => void;
+  /** Loaded after the page shows; null hides the invite card. */
+  referral?: MyReferral | null;
 }) {
   const theme = useTierTheme();
   const results = RESULTS[theme.results];
@@ -122,6 +128,7 @@ export function DoneView({
         {copy === "copied" ? "Copied" : "Share result"}
       </button>
       {copy === "failed" && <p className="text-sm">Couldn&apos;t copy. Open See answers and copy the text there.</p>}
+      {referral && <InviteCard me={referral} />}
     </>
   );
   return (
@@ -187,6 +194,9 @@ export function DoneHome({ played, streak, nextAt, onPractice }: { played: Finis
 
   const theme = useTierTheme();
   const { betterThan } = useRank(played.runId, played.token);
+  // a run just finished may have brought a code or a friend: ask fresh
+  useState(refreshReferral);
+  const referral = useReferral();
 
   useEffect(() => {
     void getJson<MyStats>("/api/stats/me").then(setMine);
@@ -195,7 +205,7 @@ export function DoneHome({ played, streak, nextAt, onPractice }: { played: Finis
 
   /** The phone's share sheet where there is one, else the clipboard, as ShareButton does. */
   async function share() {
-    const text = shareOf(theme, played);
+    const text = shareOf(theme, played, referral?.link);
     try {
       if (navigator.share) {
         await navigator.share({ text });
@@ -215,5 +225,5 @@ export function DoneHome({ played, streak, nextAt, onPractice }: { played: Finis
     }
   }
 
-  return <DoneView nextAt={nextAt} played={played} streak={streak} mine={mine} runs={runs} betterThan={betterThan} copy={copy} onShare={share} onPractice={onPractice} />;
+  return <DoneView nextAt={nextAt} played={played} streak={streak} mine={mine} runs={runs} betterThan={betterThan} referral={referral} copy={copy} onShare={share} onPractice={onPractice} />;
 }
