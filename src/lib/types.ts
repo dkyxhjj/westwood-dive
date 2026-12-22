@@ -41,6 +41,11 @@ export interface Prompt {
   completeSet?: boolean;
   /** Extra inputs the matching check tries, pasted by the admin. */
   guesses?: Guess[];
+  /**
+   * ms epoch it was archived: deleted by the admin after it had been in a dive. It stays stored so
+   * past runs, reveals and stats read it as before, but is left out of picking and the Prompts list.
+   */
+  archivedAt?: number;
 }
 
 export interface Guess {

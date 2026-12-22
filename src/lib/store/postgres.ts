@@ -6,7 +6,8 @@ import type { Daily, FinalCounts, Prompt, Rating, ScheduledDive, Report, ReportS
 import { applyPatch, MAJORS, type PromptPatch } from "@/content/patches";
 import { applyTiers, RETIER } from "@/content/retier";
 import { upgrade } from "./local";
-import type { RunPage, Store } from "./types";
+import { MIGRATIONS } from "./migrations";
+import type { PromptRemoval, PromptUsage, RunPage, Store } from "./types";
 
 /** One parameterised statement. Neon in production, PGlite in tests. */
 export type Query = (text: string, params?: unknown[]) => Promise<Record<string, unknown>[]>;
@@ -40,6 +41,27 @@ export const SCHEMA = [
   `create index if not exists wd_submissions_run on wd_submissions (run_id)`,
   `create index if not exists wd_submissions_prompt on wd_submissions (date, (data->>'promptId'))`,
 ];
+
+/**
+ * How prompt $1 is used (see PromptUsage). With `lock`, the prompt row and the scheduled dive are
+ * held until the statement ends, so an edit or a reschedule waits for the delete.
+ */
+const promptUsage = (lock: boolean) => `target as (select id from wd_prompts where id = $1${lock ? " for update" : ""}),
+  dives as (select (data->>'puzzleNumber')::int as n, (data->>'publishedAt')::bigint as at, data->'promptIds' ? $1 as has from wd_dailies),
+  live as (select n as "puzzleNumber", at, false as scheduled from dives where has and n = (select max(n) from dives)),
+  sched as (select (data->>'puzzleNumber')::int as "puzzleNumber", (data->>'at')::bigint as at, true as scheduled
+    from wd_scheduled where id = 'next' and data->'promptIds' ? $1${lock ? " for update" : ""}),
+  blocker as (select * from live union all select * from sched limit 1),
+  used as (select 1 from dives where has
+    union all select 1 from wd_runs r where exists (select 1 from jsonb_array_elements(r.data->'slots') s where s->>'promptId' = $1)
+    limit 1)`;
+const USAGE_COLUMNS = `exists (select 1 from target) as found, exists (select 1 from used) as used,
+  (select count(*)::int from dives where has) as dives, (select row_to_json(blocker) from blocker) as "blockedBy"`;
+
+const toUsage = (row: Record<string, unknown>): PromptUsage => {
+  const b = row.blockedBy as { puzzleNumber: number; at: number | string; scheduled: boolean } | null;
+  return { found: !!row.found, used: !!row.used, dives: Number(row.dives), blockedBy: b && { puzzleNumber: Number(b.puzzleNumber), at: Number(b.at), scheduled: !!b.scheduled } };
+};
 
 /** One dive version's runs ($1 dive, $2 version). */
 const OF_VERSION = `date = $1 and coalesce((data->>'version')::int, 1) = $2`;
@@ -79,7 +101,7 @@ export class PgStore implements Store {
   }
 
   private async setUp() {
-    for (const statement of SCHEMA) {
+    for (const statement of [...SCHEMA, ...MIGRATIONS.flatMap((m) => m.up)]) {
       // two instances starting together can both try to create a table; the second try sees it
       await this.query(statement).catch(() => this.query(statement));
     }
@@ -140,6 +162,34 @@ export class PgStore implements Store {
   }
   async savePrompt(p: Prompt) {
     await this.run(`insert into wd_prompts (id, data) values ($1, $2::jsonb) on conflict (id) do update set data = excluded.data`, [p.id, JSON.stringify(stampRankTiers(p))]);
+  }
+
+  async promptUsage(id: string) {
+    return toUsage((await this.run(`with ${promptUsage(false)} select ${USAGE_COLUMNS}`, [id]))[0]);
+  }
+  async removePrompt(id: string, now: number) {
+    // one statement is one transaction: the check and the change can't be told apart from outside
+    const [row] = await this.run(
+      `with ${promptUsage(true)},
+       gone as (delete from wd_prompts where id in (select id from target)
+         and not exists (select 1 from blocker) and not exists (select 1 from used) returning id),
+       archived as (update wd_prompts set data = data || jsonb_build_object('archivedAt', coalesce((data->>'archivedAt')::bigint, $2::bigint))
+         where id in (select id from target) and not exists (select 1 from blocker) and exists (select 1 from used) returning id)
+       select ${USAGE_COLUMNS}, exists (select 1 from gone) as deleted, exists (select 1 from archived) as archived`,
+      [id, now],
+    );
+    const usage = toUsage(row);
+    const result: PromptRemoval = row.deleted ? "deleted" : row.archived ? "archived" : !usage.found ? "not_found" : "blocked";
+    return { result, usage };
+  }
+  async restorePrompt(id: string) {
+    return (await this.run(`update wd_prompts set data = data - 'archivedAt' where id = $1 and archived_at is not null returning id`, [id])).length === 1;
+  }
+  /** Undoes one migration by id (see migrations.ts). Records are never touched. */
+  async migrateDown(id: string) {
+    const m = MIGRATIONS.find((x) => x.id === id);
+    if (!m) throw new Error(`no migration ${id}`);
+    for (const statement of m.down) await this.query(statement);
   }
 
   async getDaily(date: string) {

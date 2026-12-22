@@ -30,4 +30,5 @@ const small = "chunk px-3 py-1 text-xs font-semibold disabled:opacity-40";
 export const btn = `${small} bg-cream`;
 export const primary = `${small} bg-gold text-navy`;
 export const danger = `${small} danger`;
+export const dangerOutline = `${small} danger-outline`;
 export const card = "paper p-4";
