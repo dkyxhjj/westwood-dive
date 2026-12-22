@@ -8,7 +8,8 @@
     "start": "next start",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "check:prompts": "node tools/check-prompts.mjs"
+    "check:prompts": "node tools/check-prompts.mjs",
+    "db:migrate": "node tools/migrate.mjs"
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.2.2",

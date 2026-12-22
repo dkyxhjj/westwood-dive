@@ -43,6 +43,14 @@
   color: var(--wd-ink);
 }
 
+/* a destructive button that starts it, not the one that does it: red outline on the card colour */
+.admin .chunk.danger-outline {
+  background-color: var(--wd-card);
+  border-color: #c62828;
+  box-shadow: 2px 2px 0 #c62828;
+  color: #c62828;
+}
+
 /* warnings and successes are filled, so the text on them stays navy */
 .admin .text-error,
 .admin .text-success {

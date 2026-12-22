@@ -53,9 +53,12 @@ export function PromptToast({ toast, onView, onClose }: { toast: Toast; onView: 
               {toast.warnings} matching {toast.warnings === 1 ? "warning" : "warnings"}: see the prompt
             </p>
           )}
-          <button type="button" className="mt-1 text-sm font-semibold underline" onClick={() => onView(toast.promptId)}>
-            View
-          </button>
+          {/* a deleted prompt has nothing left to open */}
+          {toast.kind !== "deleted" && (
+            <button type="button" className="mt-1 text-sm font-semibold underline" onClick={() => onView(toast.promptId)}>
+              View
+            </button>
+          )}
         </div>
         <button type="button" aria-label="Close" className="-mr-1 shrink-0 px-1 text-sm font-semibold" onClick={onClose}>
           ✕

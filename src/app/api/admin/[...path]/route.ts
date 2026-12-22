@@ -7,7 +7,7 @@ import { parseImport, slug } from "@/lib/importAnswers";
 import { addAlias, deleteAnswer, getPromptOr404, withEditedAnswer, withNewAnswer, type EditAnswerInput, type NewAnswerInput } from "@/lib/content";
 import { compileMatcher } from "@/lib/matcher";
 import { normalize } from "@/lib/normalize";
-import { byUse, playerCount, PROMPTS_PER_DIVE, cancelScheduledDive, publishNewDive, publishScheduledNow, replaceCurrentDive, rescheduleDive, scheduleDive, useCounts } from "@/lib/schedule";
+import { byUse, pickable, playerCount, PROMPTS_PER_DIVE, cancelScheduledDive, publishNewDive, publishScheduledNow, removePrompt, replaceCurrentDive, rescheduleDive, restorePrompt, scheduleDive, useCounts } from "@/lib/schedule";
 import { TIERS } from "@/lib/scoring";
 import { savedTheme, THEME_SETTING } from "@/lib/activeTheme";
 import { TIER_THEMES } from "@/lib/tierThemes";
@@ -51,6 +51,11 @@ async function GETx(req: Request, ctx: Ctx) {
 
   // GET /api/admin/prompts/{id}/misses  what players typed on it and had turned down
   if (section === "prompts" && path[2] === "misses" && path.length === 3) return json(await promptMisses(path[1]));
+  // GET /api/admin/prompts/{id}/usage  what Delete would do to it (see PromptUsage)
+  if (section === "prompts" && path[2] === "usage" && path.length === 3) {
+    const p = await getPromptOr404(path[1]);
+    return json({ ...(await store.promptUsage(p.id)), answers: activeAnswers(p).length });
+  }
 
   if (section === "prompts") {
     const prompts = await store.listPrompts();
@@ -101,7 +106,7 @@ async function GETx(req: Request, ctx: Ctx) {
     const prompts = (await store.listPrompts()).sort(byUse(useCounts(dailies)));
     const recent = dailies.slice(-3);
     const approved = prompts
-      .filter((p) => p.status === "approved")
+      .filter(pickable)
       .map((p) => ({
         id: p.id,
         text: p.text,
@@ -179,6 +184,12 @@ async function POSTx(req: Request, ctx: Ctx) {
       return checkPrompt(p, all);
     });
     return json({ reports });
+  }
+
+  // POST /api/admin/prompts/{id}/restore  brings an archived prompt back
+  if (path[0] === "prompts" && path[2] === "restore" && path.length === 3) {
+    await restorePrompt(path[1]);
+    return json({ ok: true });
   }
 
   // POST /api/admin/prompts/{id}/aliases  { answerId, alias }
@@ -351,6 +362,8 @@ async function DELETEx(req: Request, ctx: Ctx) {
     await cancelScheduledDive();
     return json({ ok: true });
   }
+  // DELETE /api/admin/prompts/{id}  deletes it if never used, archives it if used before
+  if (path[0] === "prompts" && path[1] && path.length === 2) return json({ ok: true, ...(await removePrompt(path[1])) });
   // DELETE /api/admin/prompts/{id}/answers/{answerId}?confirmed=1
   if (path[0] === "prompts" && path[2] === "answers" && path.length === 4) {
     const confirmed = new URL(req.url).searchParams.get("confirmed") === "1";

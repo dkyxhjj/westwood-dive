@@ -16,7 +16,7 @@ export async function main({ all = false } = {}): Promise<number> {
     resetStore(new PgStore((text, params = []) => sql.query(text, params) as Promise<Record<string, unknown>[]>, { readOnly: true }));
   }
   console.log(`Checking ${url ? "the database" : "the local store"}\n`);
-  const prompts = (await getStore().listPrompts()).filter((p) => p.status === "approved").sort(byPosition);
+  const prompts = (await getStore().listPrompts()).filter((p) => p.status === "approved" && !p.archivedAt).sort(byPosition);
   let failed = 0;
   for (const p of prompts) {
     const r = checkPrompt(p, prompts);

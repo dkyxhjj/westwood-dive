@@ -5,10 +5,12 @@ import { afterMiss, isActive, isDone, reached, slotOutcome } from "../runState";
 import { stampRankTiers } from "../scoring";
 import { playerTag } from "../security";
 import type { ScheduledDive, Answer, Daily, FinalCounts, Prompt, Rating, Report, ReportStatus, PromptSlot, ReviewMark, Run, Submission, UnmatchedInput } from "../types";
-import type { RunGroup, RunPage, SlotGroup, Store } from "./types";
+import type { PromptRemoval, PromptUsage, RunGroup, RunPage, SlotGroup, Store } from "./types";
 
 interface Data {
   prompts: Record<string, Prompt>;
+  /** Ids of deleted prompts, so a seed prompt deleted by the admin isn't brought back on load. */
+  deletedPrompts: Record<string, true>;
   dailies: Record<string, Daily>;
   runs: Record<string, Run>;
   played: Record<string, true>;
@@ -29,7 +31,7 @@ interface Data {
 function empty(): Data {
   const prompts: Record<string, Prompt> = {};
   for (const p of SEED_PROMPTS) prompts[p.id] = stampRankTiers(structuredClone(p));
-  return { prompts, dailies: {}, runs: {}, played: {}, counts: {}, submissions: [], finals: {}, unmatched: {}, reports: {}, tallied: {}, totals: {}, marks: {}, ratings: {}, scheduled: null, adminEpoch: 0, settings: {} };
+  return { prompts, deletedPrompts: {}, dailies: {}, runs: {}, played: {}, counts: {}, submissions: [], finals: {}, unmatched: {}, reports: {}, tallied: {}, totals: {}, marks: {}, ratings: {}, scheduled: null, adminEpoch: 0, settings: {} };
 }
 
 /** Brings a prompt saved by an earlier version up to date. Hand-set tiers are kept. */
@@ -62,6 +64,7 @@ export class LocalStore implements Store {
       try {
         const loaded = JSON.parse(fs.readFileSync(file, "utf8")) as Partial<Data>;
         this.data = { ...empty(), ...loaded, prompts: { ...empty().prompts, ...(loaded.prompts ?? {}) } };
+        for (const id of Object.keys(this.data.deletedPrompts)) delete this.data.prompts[id];
         for (const [id, p] of Object.entries(this.data.prompts)) this.data.prompts[id] = upgrade(p);
         // runs saved before every run was counted (a run counts once, so this is safe to repeat)
         for (const r of Object.values(this.data.runs)) this.tally(r.id, r.date);
@@ -96,7 +99,51 @@ export class LocalStore implements Store {
   }
   async savePrompt(p: Prompt) {
     this.data.prompts[p.id] = stampRankTiers(p);
+    delete this.data.deletedPrompts[p.id];
     this.persist();
+  }
+
+  async promptUsage(id: string) {
+    return this.usageOf(id);
+  }
+  private usageOf(id: string): PromptUsage {
+    const dailies = Object.values(this.data.dailies);
+    const live = dailies.reduce<Daily | undefined>((a, d) => (!a || d.puzzleNumber > a.puzzleNumber ? d : a), undefined);
+    const s = this.data.scheduled;
+    const blockedBy = live?.promptIds.includes(id)
+      ? { puzzleNumber: live.puzzleNumber, at: live.publishedAt, scheduled: false }
+      : s?.promptIds.includes(id)
+        ? { puzzleNumber: s.puzzleNumber, at: s.at, scheduled: true }
+        : null;
+    const dives = dailies.filter((d) => d.promptIds.includes(id)).length;
+    const used = dives > 0 || Object.values(this.data.runs).some((r) => r.slots.some((x) => x.promptId === id));
+    return { found: Object.hasOwn(this.data.prompts, id), used, dives, blockedBy };
+  }
+  async removePrompt(id: string, now: number) {
+    // nothing is awaited between the check and the change
+    const usage = this.usageOf(id);
+    let result: PromptRemoval = "blocked";
+    if (!usage.found) result = "not_found";
+    else if (usage.blockedBy) result = "blocked";
+    else if (usage.used) {
+      const p = this.data.prompts[id];
+      this.data.prompts[id] = { ...p, archivedAt: p.archivedAt ?? now };
+      result = "archived";
+    } else {
+      delete this.data.prompts[id];
+      this.data.deletedPrompts[id] = true;
+      result = "deleted";
+    }
+    this.persist();
+    return { result, usage };
+  }
+  async restorePrompt(id: string) {
+    const p = this.data.prompts[id];
+    if (!p?.archivedAt) return false;
+    const { archivedAt: _, ...rest } = p;
+    this.data.prompts[id] = rest;
+    this.persist();
+    return true;
   }
 
   async getDaily(date: string) {

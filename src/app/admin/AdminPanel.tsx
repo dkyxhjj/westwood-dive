@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { AnswerDialog } from "./AnswerDialog";
 import { AnswerList } from "./AnswerList";
+import { DeletePromptDialog } from "./DeletePromptDialog";
 import { SearchBar } from "./SearchBar";
 import { promptMatches } from "@/lib/adminSearch";
 import { statusSave } from "@/lib/promptToast";
@@ -13,7 +14,7 @@ import { ScheduleTab } from "./ScheduleTab";
 import { StatsTab } from "./StatsTab";
 import { TierChip } from "./Tier";
 import { TierThemeToggle } from "./TierThemeToggle";
-import { ApiError, btn, call, card, post, primary, danger } from "./shared";
+import { ApiError, btn, call, card, post, primary, danger, dangerOutline } from "./shared";
 import { TIERS } from "@/lib/scoring";
 import type { PreviewRow, Problem } from "@/lib/importAnswers";
 import type { Prompt } from "@/lib/types";
@@ -94,7 +95,7 @@ export function AdminPanel() {
       {tab === "review" && <ReviewTab onMsg={setMsg} />}
       {tab === "reports" && <Reports onMsg={setMsg} onCount={setReportCount} />}
       {tab === "stats" && <StatsTab onMsg={setMsg} />}
-      {tab === "prompts" && <Prompts onMsg={setMsg} onSaved={showToast} view={viewing} onViewed={viewed} />}
+      {tab === "prompts" && <Prompts onMsg={setMsg} onSaved={showToast} view={viewing} onViewed={viewed} onSchedule={() => setTab("schedule")} />}
       {tab === "schedule" && <ScheduleTab onMsg={setMsg} />}
       {tab === "import" && <Import onMsg={setMsg} onSaved={showToast} />}
       {toast && (
@@ -295,8 +296,23 @@ function CompleteSetBox({ checked, min, onChange }: { checked: boolean; min?: nu
 
 type AdminPrompt = Prompt & { warnings: string[]; minAnswers: number; timesUsed: number };
 
-function Prompts({ onMsg, onSaved, view, onViewed }: { onMsg: (m: string) => void; onSaved: (t: Toast) => void; view: string | null; onViewed: () => void }) {
+function Prompts({
+  onMsg,
+  onSaved,
+  view,
+  onViewed,
+  onSchedule,
+}: {
+  onMsg: (m: string) => void;
+  onSaved: (t: Toast) => void;
+  view: string | null;
+  onViewed: () => void;
+  onSchedule: () => void;
+}) {
   const [prompts, setPrompts] = useState<AdminPrompt[] | null>(null);
+  const [deleting, setDeleting] = useState<AdminPrompt | null>(null);
+  /** Lists only archived prompts (deleted after being played), each with Restore. */
+  const [showArchived, setShowArchived] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
   const [adding, setAdding] = useState<AdminPrompt | null>(null);
   const [normalMin, setNormalMin] = useState<number>();
@@ -316,6 +332,7 @@ function Prompts({ onMsg, onSaved, view, onViewed }: { onMsg: (m: string) => voi
   useEffect(() => {
     if (!view || !loaded) return;
     setQuery("");
+    setShowArchived(!!prompts?.find((p) => p.id === view)?.archivedAt);
     setOpen(view);
     onViewed();
     requestAnimationFrame(() => document.getElementById(`prompt-${view}`)?.scrollIntoView({ block: "start" }));
@@ -341,16 +358,35 @@ function Prompts({ onMsg, onSaved, view, onViewed }: { onMsg: (m: string) => voi
       });
     });
   }
+  const toast = (p: AdminPrompt, kind: Toast["kind"]) =>
+    onSaved({ kind, promptId: p.id, text: p.text, category: p.category, tiers: p.answers.map((a) => a.tier ?? a.rankTier) });
+  function restore(p: AdminPrompt) {
+    void run(async () => {
+      await call(`/api/admin/prompts/${p.id}/restore`, { method: "POST" });
+      toast(p, "restored");
+    });
+  }
   if (!prompts) return null;
-  const shown = new Set(prompts.filter((p) => promptMatches(p, query)).map((p) => p.id));
+  const archivedCount = prompts.filter((p) => p.archivedAt).length;
+  const listed = prompts.filter((p) => !!p.archivedAt === showArchived);
+  const shown = new Set(listed.filter((p) => promptMatches(p, query)).map((p) => p.id));
   return (
     <ul className="flex flex-col gap-2">
       <li>
-        <SearchBar value={query} onChange={setQuery} label="Search prompts by text or category" shown={shown.size} total={prompts.length} noun="prompts" />
+        <SearchBar value={query} onChange={setQuery} label="Search prompts by text or category" shown={shown.size} total={listed.length} noun="prompts" />
       </li>
-      {shown.size === 0 && prompts.length > 0 && <li className="text-xs text-muted">No prompts match.</li>}
-      <li className="text-xs text-muted">Sorted by how many dives each prompt has been in, fewest first, then A to Z.</li>
-      {prompts.map((p) => (
+      <li>
+        <label className="flex items-center gap-2 text-xs font-semibold">
+          <input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} />
+          Show archived ({archivedCount})
+        </label>
+      </li>
+      {shown.size === 0 && listed.length > 0 && <li className="text-xs text-muted">No prompts match.</li>}
+      {showArchived && listed.length === 0 && <li className="text-xs text-muted">No archived prompts.</li>}
+      <li className="text-xs text-muted">
+        {showArchived ? "Archived prompts were deleted after being in a dive. Past results still use them." : "Sorted by how many dives each prompt has been in, fewest first, then A to Z."}
+      </li>
+      {listed.map((p) => (
         <li key={p.id} id={`prompt-${p.id}`} className={card} hidden={!shown.has(p.id)}>
           <div className="flex items-start justify-between gap-2">
             <button className="flex-1 text-left" onClick={() => setOpen(open === p.id ? null : p.id)}>
@@ -377,6 +413,18 @@ function Prompts({ onMsg, onSaved, view, onViewed }: { onMsg: (m: string) => voi
                 <span className={`text-xs ${p.answers.length < p.minAnswers ? "text-error" : "text-muted"}`}>
                   {p.answers.length} {p.answers.length === 1 ? "answer" : "answers"}
                 </span>
+              )}
+              {p.archivedAt ? (
+                <>
+                  <span className="text-xs text-muted">Archived {new Date(p.archivedAt).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "America/Los_Angeles" })}</span>
+                  <button className={btn} onClick={() => restore(p)}>
+                    Restore
+                  </button>
+                </>
+              ) : (
+                <button className={dangerOutline} aria-label={`Delete “${p.text}”`} onClick={() => setDeleting(p)}>
+                  Delete
+                </button>
               )}
             </div>
           </div>
@@ -418,6 +466,24 @@ function Prompts({ onMsg, onSaved, view, onViewed }: { onMsg: (m: string) => voi
           )}
         </li>
       ))}
+      {deleting && (
+        <DeletePromptDialog
+          prompt={deleting}
+          onClose={() => setDeleting(null)}
+          onSwap={() => {
+            setDeleting(null);
+            onSchedule();
+          }}
+          onDone={(result) => {
+            const p = deleting;
+            setDeleting(null);
+            if (open === p.id) setOpen(null);
+            // the list changes straight away; the next load agrees with it
+            setPrompts((all) => (result === "deleted" ? all!.filter((x) => x.id !== p.id) : all!.map((x) => (x.id === p.id ? { ...x, archivedAt: Date.now() } : x))));
+            toast(p, result);
+          }}
+        />
+      )}
       {adding && (
         <AnswerDialog
           prompt={adding}

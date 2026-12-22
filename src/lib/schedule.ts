@@ -28,14 +28,19 @@ export function byUse(uses: Map<string, number>) {
     (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 }
 
+/** Can go in a dive: approved and not archived. */
+export const pickable = (p: Prompt) => p.status === "approved" && !p.archivedAt;
+
 async function checkPrompts(promptIds: unknown): Promise<string[]> {
-  const approved = (await getStore().listPrompts()).filter((p) => p.status === "approved");
+  const all = await getStore().listPrompts();
+  const approved = all.filter(pickable);
   if (approved.length === 0) throw new GameError("no_approved_prompts");
   // picked by hand, a dive is always full
   if (!Array.isArray(promptIds) || promptIds.length !== PROMPTS_PER_DIVE || new Set(promptIds).size !== PROMPTS_PER_DIVE) {
     throw new GameError("wrong_dive_size", 400, { count: PROMPTS_PER_DIVE });
   }
   for (const id of promptIds) {
+    if (all.some((p) => p.id === id && p.archivedAt)) throw new GameError(`prompt_archived:${id}`);
     if (!approved.some((p) => p.id === id)) throw new GameError(`not_approved:${id}`);
   }
   return promptIds as string[];
@@ -108,6 +113,26 @@ export async function rescheduleDive(local: unknown, now = Date.now()) {
 export async function cancelScheduledDive(now = Date.now()) {
   await goLive(now);
   if (!(await getStore().removeScheduled())) throw new GameError("not_scheduled", 409);
+}
+
+/**
+ * The admin's Delete on a prompt. Never used: gone for good. Used before: archived, so past
+ * results stay as they were. In the live or scheduled dive: refused until it's swapped out.
+ */
+export async function removePrompt(id: string, now = Date.now()) {
+  await goLive(now); // a scheduled dive that is due is the live one now
+  const { result, usage } = await getStore().removePrompt(id, now);
+  if (result === "not_found") throw new GameError("prompt_not_found", 404);
+  if (result === "blocked") {
+    const b = usage.blockedBy!;
+    throw new GameError(`${b.scheduled ? "prompt_in_scheduled_dive" : "prompt_in_live_dive"}:${b.puzzleNumber}`, 409);
+  }
+  return { result, usage };
+}
+
+export async function restorePrompt(id: string) {
+  if (!(await getStore().getPrompt(id))) throw new GameError("prompt_not_found", 404);
+  if (!(await getStore().restorePrompt(id))) throw new GameError("not_archived", 409);
 }
 
 export async function publishScheduledNow(now = Date.now()): Promise<Daily> {

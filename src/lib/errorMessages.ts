@@ -60,6 +60,7 @@ const MESSAGES: Record<string, string> = {
   suggested_too_long: "The suggested answer is too long.",
   typed_too_long: "The typed answer is too long.",
   typed_too_short: "The typed answer is too short.",
+  not_archived: "That prompt isn't archived.",
   unauthorized: "Your admin session has ended. Reload the page and sign in again.",
   wrong_password: "Wrong password.",
 };
@@ -96,5 +97,8 @@ export function errorMessage({ error = "", count, min }: ErrorBody): string {
   if (code === "alias_adds_nothing") return `That already matches ${detail}.`;
   if (code === "already_matches") return `That already matches the answer "${detail}".`;
   if (code === "not_approved") return `The prompt "${detail}" isn't approved.`;
+  if (code === "prompt_archived") return `The prompt "${detail}" is archived. Restore it first.`;
+  if (code === "prompt_in_live_dive") return `This prompt is in the live Dive #${detail}. Swap it out first.`;
+  if (code === "prompt_in_scheduled_dive") return `This prompt is in the scheduled Dive #${detail}. Swap it out first.`;
   return Object.hasOwn(MESSAGES, code) ? MESSAGES[code] : FALLBACK_MESSAGE;
 }

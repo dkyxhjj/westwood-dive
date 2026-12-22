@@ -3,12 +3,15 @@ import { TIERS } from "./scoring";
 import type { TierTheme } from "./tierThemes";
 import type { TierName } from "./types";
 
-export type PromptSave = "draft" | "published" | "updated";
+export type PromptSave = "draft" | "published" | "updated" | "deleted" | "archived" | "restored";
 
 export const TOAST_TITLES: Record<PromptSave, string> = {
   draft: "Prompt saved as draft",
   published: "Prompt published",
   updated: "Prompt updated",
+  deleted: "Prompt deleted",
+  archived: "Prompt archived",
+  restored: "Prompt restored",
 };
 
 /** What a status change counts as: approving publishes. */

@@ -35,6 +35,29 @@ export interface SlotGroup {
   points: number;
 }
 
+/** A dive that uses a prompt, so it can't be deleted: the live dive or the scheduled one. */
+export interface BlockingDive {
+  puzzleNumber: number;
+  /** When it went live, or goes live if scheduled (ms epoch). */
+  at: number;
+  scheduled: boolean;
+}
+
+/**
+ * What deleting a prompt does. Never in a dive or a run: it goes, answers and all. Played before:
+ * archived. In the live or scheduled dive: refused.
+ */
+export interface PromptUsage {
+  found: boolean;
+  /** Any published dive or any run (a replaced version's included) has had it. */
+  used: boolean;
+  /** Published dives it has been in. */
+  dives: number;
+  blockedBy: BlockingDive | null;
+}
+
+export type PromptRemoval = "deleted" | "archived" | "blocked" | "not_found";
+
 export interface RunPage {
   countedOnly: boolean;
   /** The start of a player tag (see playerTag); "" for everyone. */
@@ -53,6 +76,14 @@ export interface Store {
   listPrompts(): Promise<Prompt[]>;
   getPrompt(id: string): Promise<Prompt | undefined>;
   savePrompt(p: Prompt): Promise<void>;
+  promptUsage(id: string): Promise<PromptUsage>;
+  /**
+   * In one step, so nothing can start using it in between: checks the prompt's usage, then deletes
+   * it, archives it (archivedAt = now, kept if already set) or refuses, as PromptUsage says.
+   */
+  removePrompt(id: string, now: number): Promise<{ result: PromptRemoval; usage: PromptUsage }>;
+  /** Clears archivedAt. False if it isn't archived. */
+  restorePrompt(id: string): Promise<boolean>;
 
   // Schedule
   getDaily(date: string): Promise<Daily | undefined>;

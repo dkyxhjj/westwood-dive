@@ -47,6 +47,36 @@ describe.each([
     expect(await store.getSetting("tierTheme")).toBe("report-card");
   });
 
+  it("deletes an unused prompt, archives a used one, refuses one in the live or scheduled dive", async () => {
+    const store = make();
+    const base = (await store.listPrompts())[0];
+    const prompt = (id: string): Prompt => ({ ...base, id, archivedAt: undefined });
+    for (const id of ["unused", "past", "played", "live", "soon"]) await store.savePrompt(prompt(id));
+    await store.saveDaily({ date: "dive-1", puzzleNumber: 1, promptIds: ["past"], publishedAt: T0 });
+    await store.saveDaily({ date: "dive-2", puzzleNumber: 2, promptIds: ["live"], publishedAt: T0 + 1 });
+    await store.addScheduled({ puzzleNumber: 3, at: T0 + 9, promptIds: ["soon"] });
+    await store.saveRun({ ...run("r-played"), slots: [{ promptId: "played", status: "answered" }] });
+
+    expect(await store.removePrompt("unused", T0)).toMatchObject({ result: "deleted", usage: { used: false, dives: 0, blockedBy: null } });
+    expect(await store.getPrompt("unused")).toBeUndefined();
+    expect(await store.removePrompt("past", T0)).toMatchObject({ result: "archived", usage: { used: true, dives: 1 } });
+    expect(await store.removePrompt("played", T0)).toMatchObject({ result: "archived", usage: { used: true, dives: 0 } });
+    expect((await store.getPrompt("past"))?.archivedAt).toBe(T0);
+    expect(await store.removePrompt("live", T0)).toMatchObject({ result: "blocked", usage: { blockedBy: { puzzleNumber: 2, at: T0 + 1, scheduled: false } } });
+    expect(await store.removePrompt("soon", T0)).toMatchObject({ result: "blocked", usage: { blockedBy: { puzzleNumber: 3, at: T0 + 9, scheduled: true } } });
+    expect(await store.getPrompt("live")).toMatchObject({ id: "live" });
+    expect((await store.getPrompt("soon"))?.archivedAt).toBeUndefined();
+    expect(await store.removePrompt("nope", T0)).toMatchObject({ result: "not_found" });
+
+    // archiving twice keeps the first time; restoring clears it, once
+    await store.removePrompt("past", T0 + 5);
+    expect((await store.getPrompt("past"))?.archivedAt).toBe(T0);
+    expect(await store.restorePrompt("past")).toBe(true);
+    expect(await store.restorePrompt("past")).toBe(false);
+    expect((await store.getPrompt("past"))?.archivedAt).toBeUndefined();
+    expect((await store.getPrompt("past"))?.answers).toEqual(base.answers.map((a) => expect.objectContaining({ id: a.id })));
+  });
+
   it("saves a run only while it is as it was read", async () => {
     const store = make();
     const open: Run = { ...run("cas"), slots: [{ promptId: "x", status: "open" }] };
@@ -193,6 +223,24 @@ describe("postgres store", () => {
     const second = new PgStore(query); // as a cold start would
     expect((await second.listPrompts()).some((p) => p.id === seeds[0].id)).toBe(false);
     expect(await second.getPrompt("mine")).toBeDefined();
+  });
+
+  it("adds archived_at as a column read from the record, and takes it away again without touching data", async () => {
+    const store = new PgStore(query);
+    const [first] = await store.listPrompts();
+    await store.savePrompt({ ...first, archivedAt: T0 });
+    const column = async () => (await db.query(`select 1 from information_schema.columns where table_name = 'wd_prompts' and column_name = 'archived_at'`)).rows.length;
+    expect(await column()).toBe(1);
+    expect((await db.query<{ archived_at: number }>(`select archived_at from wd_prompts where id = $1`, [first.id])).rows[0].archived_at).toBe(T0);
+    const before = (await db.query(`select id, data from wd_prompts order by id`)).rows;
+
+    await store.migrateDown("2026-12-21-prompt-archived-at");
+    expect(await column()).toBe(0);
+    expect((await db.query(`select id, data from wd_prompts order by id`)).rows).toEqual(before);
+    // and up again, as the next server start does
+    await new PgStore(query).listPrompts();
+    expect(await column()).toBe(1);
+    expect((await db.query(`select id, data from wd_prompts order by id`)).rows).toEqual(before);
   });
 
   it("runs a dive end to end: publish, play, report, replace, publish, reveal", async () => {
