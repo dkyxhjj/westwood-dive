@@ -5,7 +5,7 @@ import { afterMiss, isActive, isDone, reached, slotOutcome } from "../runState";
 import { stampRankTiers } from "../scoring";
 import { playerTag } from "../security";
 import type { ScheduledDive, Answer, Daily, FinalCounts, Prompt, Rating, Report, ReportStatus, PromptSlot, ReviewMark, Run, Submission, UnmatchedInput } from "../types";
-import type { PromptRemoval, PromptUsage, Referral, RunGroup, RunPage, SlotGroup, Store } from "./types";
+import type { PromptRemoval, PromptUsage, Referral, ReferralStats, RunGroup, RunPage, SlotGroup, Store } from "./types";
 
 interface Data {
   prompts: Record<string, Prompt>;
@@ -31,12 +31,13 @@ interface Data {
   /** By invited player. */
   referrals: Record<string, Referral>;
   referralOpens: Record<string, number>;
+  reportColors: Record<string, { color: string; announced: string }>;
 }
 
 function empty(): Data {
   const prompts: Record<string, Prompt> = {};
   for (const p of SEED_PROMPTS) prompts[p.id] = stampRankTiers(structuredClone(p));
-  return { prompts, deletedPrompts: {}, dailies: {}, runs: {}, played: {}, counts: {}, submissions: [], finals: {}, unmatched: {}, reports: {}, tallied: {}, totals: {}, marks: {}, ratings: {}, scheduled: null, adminEpoch: 0, settings: {}, referralCodes: {}, referrals: {}, referralOpens: {} };
+  return { prompts, deletedPrompts: {}, dailies: {}, runs: {}, played: {}, counts: {}, submissions: [], finals: {}, unmatched: {}, reports: {}, tallied: {}, totals: {}, marks: {}, ratings: {}, scheduled: null, adminEpoch: 0, settings: {}, referralCodes: {}, referrals: {}, referralOpens: {}, reportColors: {} };
 }
 
 /** Brings a prompt saved by an earlier version up to date. Hand-set tiers are kept. */
@@ -431,6 +432,45 @@ export class LocalStore implements Store {
   }
   async countReferrals(referrerId: string) {
     return Object.values(this.data.referrals).filter((r) => r.referrerId === referrerId && r.countedAt !== undefined).length;
+  }
+
+  async getReportColor(playerId: string) {
+    return this.data.reportColors[playerId];
+  }
+  async saveReportColor(playerId: string, color: string) {
+    this.data.reportColors[playerId] = { announced: this.data.reportColors[playerId]?.announced ?? "", color };
+    this.persist();
+  }
+  async announceColor(playerId: string, newest: string) {
+    if (this.data.reportColors[playerId]?.announced === newest) return false;
+    this.data.reportColors[playerId] = { color: newest, announced: newest };
+    this.persist();
+    return true;
+  }
+  async referralStats(): Promise<ReferralStats> {
+    const runs = Object.values(this.data.runs);
+    const counted = Object.values(this.data.referrals).filter((r) => r.countedAt !== undefined);
+    const ref = counted.map((r) => ({ invitee: r.inviteeId, n: this.data.runs[r.runId!]?.puzzleNumber })).filter((r) => r.n !== undefined);
+    const launch = Math.min(...Object.values(this.data.referralCodes).map((c) => c.createdAt));
+    const firsts = new Map<string, number>();
+    for (const r of runs) if (r.counted && r.finishedAt !== undefined) firsts.set(r.playerId, Math.min(firsts.get(r.playerId) ?? Infinity, r.startedAt));
+    const latest = Math.max(0, ...Object.values(this.data.dailies).map((d) => d.puzzleNumber));
+    const codes = Object.keys(this.data.referralCodes).map((code) => ({
+      code,
+      opens: this.data.referralOpens[code] ?? 0,
+      joined: counted.filter((r) => r.code === code).length,
+    }));
+    return {
+      opens: Object.values(this.data.referralOpens).reduce((a, b) => a + b, 0),
+      joined: ref.length,
+      newPlayers: [...firsts.values()].filter((s) => s >= launch).length,
+      canReturn: ref.filter((r) => r.n! < latest).length,
+      returned: ref.filter((r) => runs.some((x) => x.playerId === r.invitee && x.puzzleNumber === r.n! + 1)).length,
+      top: codes
+        .filter((c) => c.opens > 0 || c.joined > 0)
+        .sort((a, b) => b.joined - a.joined || b.opens - a.opens || (a.code < b.code ? -1 : 1))
+        .slice(0, 10),
+    };
   }
 
   async getSetting(key: string) {

@@ -8,7 +8,7 @@ import { FullDiveBadge } from "./FullDiveBadge";
 import { RankLine, useRank } from "./RankLine";
 import { RateDive } from "./RateDive";
 import { Countdown } from "./Countdown";
-import { InviteCard } from "./referral/InviteCard";
+import { cardColor, FriendsInvited, InviteCard } from "./referral/InviteCard";
 import { refreshReferral, useReferral } from "./referral/useReferral";
 import type { MyReferral } from "@/lib/referrals";
 import { shareOf, useDetails, YourAnswers } from "./ResultsSummary";
@@ -87,6 +87,7 @@ export function DoneView({
   runs,
   betterThan = null,
   referral = null,
+  onColor = () => {},
   nextAt,
   copy,
   onShare,
@@ -103,6 +104,7 @@ export function DoneView({
   onPractice: () => void;
   /** Loaded after the page shows; null hides the invite card. */
   referral?: MyReferral | null;
+  onColor?: (id: string) => void;
 }) {
   const theme = useTierTheme();
   const results = RESULTS[theme.results];
@@ -128,7 +130,7 @@ export function DoneView({
         {copy === "copied" ? "Copied" : "Share result"}
       </button>
       {copy === "failed" && <p className="text-sm">Couldn&apos;t copy. Open See answers and copy the text there.</p>}
-      {referral && <InviteCard me={referral} />}
+      {referral && <InviteCard me={referral} onColor={onColor} />}
     </>
   );
   return (
@@ -136,10 +138,11 @@ export function DoneView({
       <div className={`relative w-full ${Corner ? "mt-8" : "mt-3"}`}>
         <DiveTab dive={played.puzzleNumber} />
         {Corner && <Corner total={played.totalScore} max={played.maxScore} />}
-        <section className={`paper pool-card relative w-full overflow-hidden ${results.bare ? results.card : "px-3 pb-8 pt-5"}`}>
+        <section className={`paper pool-card relative w-full overflow-hidden ${results.bare ? results.card : "px-3 pb-8 pt-5"}`} style={cardColor(referral, rc)}>
           {results.wave && <Wave />}
           <div className="relative flex flex-col items-center gap-2">
             <Head slots={played.slots} total={played.totalScore} max={played.maxScore} average={mine?.average ?? null} />
+            {rc && <FriendsInvited me={referral} />}
             <Tally slots={played.slots} />
             {!results.bare && (
               <>
@@ -196,7 +199,7 @@ export function DoneHome({ played, streak, nextAt, onPractice }: { played: Finis
   const { betterThan } = useRank(played.runId, played.token);
   // a run just finished may have brought a code or a friend: ask fresh
   useState(refreshReferral);
-  const referral = useReferral();
+  const { me: referral, setColor } = useReferral();
 
   useEffect(() => {
     void getJson<MyStats>("/api/stats/me").then(setMine);
@@ -225,5 +228,5 @@ export function DoneHome({ played, streak, nextAt, onPractice }: { played: Finis
     }
   }
 
-  return <DoneView nextAt={nextAt} played={played} streak={streak} mine={mine} runs={runs} betterThan={betterThan} referral={referral} copy={copy} onShare={share} onPractice={onPractice} />;
+  return <DoneView nextAt={nextAt} played={played} streak={streak} mine={mine} runs={runs} betterThan={betterThan} referral={referral} onColor={setColor} copy={copy} onShare={share} onPractice={onPractice} />;
 }

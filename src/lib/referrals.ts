@@ -5,7 +5,8 @@
  * no referral.
  */
 import { randomInt } from "node:crypto";
-import { siteUrl } from "./game";
+import { GameError, siteUrl } from "./game";
+import { colorById, DEFAULT_COLOR, isUnlocked, newestColor } from "./reportColors";
 import { getStore } from "./store";
 
 /** A link counts if the invited player finishes a counted dive within this long of opening it. */
@@ -113,9 +114,13 @@ export interface MyReferral {
   friends: number;
   /** This player came through someone's link and finished a counted dive. */
   invited: boolean;
+  /** Their report card colour's id (reportColors.ts); always one they've unlocked. */
+  color: string;
+  /** A colour that unlocked since they last looked, by name, once: "New color unlocked: Mint". */
+  newColor: string | null;
 }
 
-const OFF: MyReferral = { enabled: false, code: null, link: null, friends: 0, invited: false };
+const OFF: MyReferral = { enabled: false, code: null, link: null, friends: 0, invited: false, color: DEFAULT_COLOR.id, newColor: null };
 
 /** What the invite card shows. Settles first, so it's up to date. Never throws. */
 export async function myReferral(playerId: string | null, now = Date.now()): Promise<MyReferral> {
@@ -125,6 +130,53 @@ export async function myReferral(playerId: string | null, now = Date.now()): Pro
     await settleReferrals(playerId, now);
     const store = getStore();
     const [code, friends, mine] = await Promise.all([store.referralCodeOf(playerId), store.countReferrals(playerId), store.getReferral(playerId)]);
-    return { enabled: true, code: code ?? null, link: code ? referralLink(code) : null, friends, invited: mine?.countedAt !== undefined && !!mine };
+    const colors = await reportColor(playerId, friends).catch(quietly("colour", { color: DEFAULT_COLOR.id, newColor: null }));
+    return { enabled: true, code: code ?? null, link: code ? referralLink(code) : null, friends, invited: mine?.countedAt !== undefined && !!mine, ...colors };
   })().catch(quietly("read", OFF));
+}
+
+/** The player's colour; the newest one unlocked takes over (and is announced) the first time it's seen. */
+async function reportColor(playerId: string, friends: number): Promise<{ color: string; newColor: string | null }> {
+  const store = getStore();
+  const newest = newestColor(friends);
+  const saved = await store.getReportColor(playerId);
+  if (newest.friends > 0 && saved?.announced !== newest.id && (await store.announceColor(playerId, newest.id))) {
+    return { color: newest.id, newColor: newest.name };
+  }
+  // read again: a request sent alongside may have just announced (and applied) a newer colour
+  const now = newest.friends > 0 && saved?.announced !== newest.id ? await store.getReportColor(playerId) : saved;
+  const chosen = colorById(now?.color);
+  return { color: chosen && isUnlocked(chosen, friends) ? chosen.id : DEFAULT_COLOR.id, newColor: null };
+}
+
+/** The player picks a report card colour. Only an unlocked one, checked here. */
+export async function chooseColor(playerId: string | null, id: unknown): Promise<void> {
+  if (!(await referralsOn())) throw new GameError("referrals_off", 404);
+  const color = typeof id === "string" ? colorById(id) : undefined;
+  if (!color) throw new GameError("bad_color");
+  const friends = playerId ? await getStore().countReferrals(playerId) : 0;
+  if (!playerId || !isUnlocked(color, friends)) throw new GameError("color_locked", 403);
+  await getStore().saveReportColor(playerId, color.id);
+}
+
+/** The admin's referral card. A missing table shows as zeros rather than breaking the Stats tab. */
+export async function referralReport() {
+  const empty = { opens: 0, joined: 0, newPlayers: 0, canReturn: 0, returned: 0, top: [] };
+  const s = await getStore().referralStats().catch((e) => {
+    console.error("referral stats failed", e);
+    return empty;
+  });
+  const pct = (a: number, b: number) => (b === 0 ? null : Math.round((a / b) * 100));
+  return {
+    enabled: await referralsOn(),
+    opens: s.opens,
+    joined: s.joined,
+    /** Of players whose first finished counted dive came after referrals began. */
+    fromReferrals: pct(s.joined, s.newPlayers),
+    newPlayers: s.newPlayers,
+    /** Of joined players whose next dive is out. */
+    cameBack: pct(s.returned, s.canReturn),
+    canReturn: s.canReturn,
+    top: s.top,
+  };
 }

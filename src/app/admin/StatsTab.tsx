@@ -3,6 +3,7 @@
 import { Fragment, useCallback, useEffect, useState } from "react";
 import { pacificTime } from "@/lib/time";
 import { ReviewActions } from "./ReviewActions";
+import { ReferralCard } from "./ReferralCard";
 import { btn, call, card } from "./shared";
 import { TierChip } from "./Tier";
 import { CLASSIC } from "@/lib/tierThemes";
@@ -58,6 +59,7 @@ export function StatsTab({ onMsg }: { onMsg: OnMsg }) {
         </select>
       )}
       {data && <SummaryView key={`summary-${data.dive}`} data={data} onMsg={onMsg} />}
+      <ReferralCard onMsg={onMsg} />
       {shown !== null && <Runs key={`runs-${shown}`} dive={shown} onMsg={onMsg} />}
     </div>
   );

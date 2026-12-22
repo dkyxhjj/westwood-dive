@@ -7,7 +7,7 @@ import { applyPatch, MAJORS, type PromptPatch } from "@/content/patches";
 import { applyTiers, RETIER } from "@/content/retier";
 import { upgrade } from "./local";
 import { MIGRATIONS } from "./migrations";
-import type { PromptRemoval, PromptUsage, Referral, RunPage, Store } from "./types";
+import type { PromptRemoval, PromptUsage, Referral, ReferralStats, RunPage, Store } from "./types";
 
 /** One parameterised statement. Neon in production, PGlite in tests. */
 export type Query = (text: string, params?: unknown[]) => Promise<Record<string, unknown>[]>;
@@ -534,6 +534,51 @@ export class PgStore implements Store {
   async countReferrals(referrerId: string) {
     const [row] = await this.run(`select count(*)::int as n from wd_referrals where referrer_id = $1 and counted_at is not null`, [referrerId]);
     return Number(row.n);
+  }
+
+  async getReportColor(playerId: string) {
+    const [row] = await this.run(`select color, announced from wd_report_colors where player_id = $1`, [playerId]);
+    return row ? { color: row.color as string, announced: row.announced as string } : undefined;
+  }
+  async saveReportColor(playerId: string, color: string) {
+    await this.run(`insert into wd_report_colors (player_id, color) values ($1, $2) on conflict (player_id) do update set color = excluded.color`, [playerId, color]);
+  }
+  async announceColor(playerId: string, newest: string) {
+    const rows = await this.run(
+      `insert into wd_report_colors (player_id, color, announced) values ($1, $2, $2)
+       on conflict (player_id) do update set color = excluded.color, announced = excluded.announced where wd_report_colors.announced <> excluded.announced
+       returning player_id`,
+      [playerId, newest],
+    );
+    return rows.length === 1;
+  }
+  async referralStats(): Promise<ReferralStats> {
+    const [row] = await this.run(
+      `with ref as (select r.invitee_id, (x.data->>'puzzleNumber')::int as n from wd_referrals r join wd_runs x on x.id = r.run_id where r.counted_at is not null),
+       launch as (select min(created_at) as t from wd_referral_codes),
+       firsts as (select data->>'playerId' as p, min((data->>'startedAt')::bigint) as s from wd_runs
+         where (data->>'counted')::boolean and data->>'finishedAt' is not null group by 1),
+       latest as (select max((data->>'puzzleNumber')::int) as m from wd_dailies)
+       select (select coalesce(sum(opens), 0)::int from wd_referral_opens) as opens,
+         (select count(*)::int from ref) as joined,
+         (select count(*)::int from firsts, launch where firsts.s >= launch.t) as new_players,
+         (select count(*)::int from ref, latest where ref.n < latest.m) as can_return,
+         (select count(*)::int from ref where exists (select 1 from wd_runs y where y.data->>'playerId' = ref.invitee_id and (y.data->>'puzzleNumber')::int = ref.n + 1)) as returned`,
+    );
+    const top = await this.run(
+      `select c.code, coalesce(o.opens, 0)::int as opens, (count(r.invitee_id) filter (where r.counted_at is not null))::int as joined
+       from wd_referral_codes c left join wd_referral_opens o on o.code = c.code left join wd_referrals r on r.code = c.code
+       group by c.code, o.opens having coalesce(o.opens, 0) > 0 or count(r.invitee_id) filter (where r.counted_at is not null) > 0
+       order by joined desc, opens desc, c.code limit 10`,
+    );
+    return {
+      opens: Number(row.opens),
+      joined: Number(row.joined),
+      newPlayers: Number(row.new_players),
+      canReturn: Number(row.can_return),
+      returned: Number(row.returned),
+      top: top.map((t) => ({ code: t.code as string, opens: Number(t.opens), joined: Number(t.joined) })),
+    };
   }
 
   async getSetting(key: string) {

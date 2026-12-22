@@ -1,0 +1,16 @@
+/* Tally marks: groups of four upright lines with a slash through the fifth */
+.tally { display: inline-flex; align-items: center; gap: 8px; }
+.tally-group { position: relative; display: inline-flex; gap: 3px; height: 18px; padding: 0 1px; }
+.tally-line { width: 2.5px; height: 100%; border-radius: 2px; background: currentColor; }
+.tally-group[data-five]::after {
+  content: ""; position: absolute; left: -3px; right: -3px; top: 50%; height: 2.5px; border-radius: 2px;
+  background: currentColor; rotate: -24deg;
+}
+
+/* the report card colour row */
+.swatch { display: flex; flex-direction: column; align-items: center; justify-content: center; min-width: 48px; min-height: 48px; gap: 2px; }
+.swatch-dot { width: 32px; height: 32px; border-radius: 9999px; border: 2px solid var(--color-navy); }
+.swatch[aria-pressed="true"] .swatch-dot { box-shadow: 0 0 0 3px #fff8e7, 0 0 0 6px var(--color-navy); }
+.swatch:disabled .swatch-dot { opacity: 0.35; border-style: dashed; }
+.swatch-count { font-size: 12px; font-weight: 700; line-height: 1; color: var(--color-muted); min-height: 12px; }
+.swatch:focus-visible { outline: 3px solid var(--color-navy); outline-offset: 2px; border-radius: 12px; }

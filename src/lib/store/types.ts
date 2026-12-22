@@ -69,6 +69,20 @@ export interface Referral {
   runId?: string;
 }
 
+export interface ReferralStats {
+  /** Times a real code's link was opened. */
+  opens: number;
+  /** Invited players who finished a counted dive. */
+  joined: number;
+  /** Players whose first finished counted run came after the first code was made. */
+  newPlayers: number;
+  /** Joined players whose next dive is out, and of them those who played it. */
+  canReturn: number;
+  returned: number;
+  /** Most joined first, then most opened; at most 10, only codes that were opened or brought someone. */
+  top: { code: string; opens: number; joined: number }[];
+}
+
 export interface RunPage {
   countedOnly: boolean;
   /** The start of a player tag (see playerTag); "" for everyone. */
@@ -212,6 +226,17 @@ export interface Store {
   getReferral(inviteeId: string): Promise<Referral | undefined>;
   /** Referrals by this player that counted. */
   countReferrals(referrerId: string): Promise<number>;
+
+  /** The player's report card colour and the newest colour already announced to them. */
+  getReportColor(playerId: string): Promise<{ color: string; announced: string } | undefined>;
+  saveReportColor(playerId: string, color: string): Promise<void>;
+  /**
+   * In one step: unless `newest` was already announced, makes it the player's colour and marks it
+   * announced. Returns whether it did, so the announcement shows once.
+   */
+  announceColor(playerId: string, newest: string): Promise<boolean>;
+  /** For the admin's referral card. Player ids never leave it: codes only. */
+  referralStats(): Promise<ReferralStats>;
 
   // Settings changed from the admin, as text by key
   getSetting(key: string): Promise<string | undefined>;

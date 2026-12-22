@@ -61,6 +61,9 @@ const MESSAGES: Record<string, string> = {
   typed_too_long: "The typed answer is too long.",
   typed_too_short: "The typed answer is too short.",
   not_archived: "That prompt isn't archived.",
+  bad_color: "That color doesn't exist.",
+  color_locked: "That color isn't unlocked yet.",
+  referrals_off: "Referrals are turned off.",
   unauthorized: "Your admin session has ended. Reload the page and sign in again.",
   wrong_password: "Wrong password.",
 };

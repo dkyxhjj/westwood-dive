@@ -105,6 +105,56 @@ describe.each([
     await store.countReferralOpen("AAAAAA");
   });
 
+  it("saves a report card colour, and announces each newest one once, even when asked together", async () => {
+    const store = make();
+    expect(await store.getReportColor("amy-00000001")).toBeUndefined();
+    expect((await Promise.all([1, 2, 3].map(() => store.announceColor("amy-00000001", "blue")))).filter(Boolean)).toHaveLength(1);
+    expect(await store.getReportColor("amy-00000001")).toEqual({ color: "blue", announced: "blue" });
+    await store.saveReportColor("amy-00000001", "cream");
+    expect(await store.getReportColor("amy-00000001")).toEqual({ color: "cream", announced: "blue" }); // the choice stays
+    expect(await store.announceColor("amy-00000001", "blue")).toBe(false);
+    expect(await store.announceColor("amy-00000001", "mint")).toBe(true);
+    expect(await store.getReportColor("amy-00000001")).toEqual({ color: "mint", announced: "mint" });
+    await store.saveReportColor("bob-00000001", "cream"); // a choice before any announcement
+    expect(await store.getReportColor("bob-00000001")).toEqual({ color: "cream", announced: "" });
+  });
+
+  it("counts referrals for the admin by code, never by player", async () => {
+    const store = make();
+    await store.saveDaily({ date: "dive-1", puzzleNumber: 1, promptIds: [], publishedAt: T0 });
+    await store.saveDaily({ date: "dive-2", puzzleNumber: 2, promptIds: [], publishedAt: T0 + 50 });
+    const finished = (id: string, playerId: string, puzzleNumber: number, startedAt: number): Run => ({ ...run(id), playerId, puzzleNumber, startedAt, finishedAt: startedAt + 5 });
+    await store.saveRun(finished("old", "old-00000001", 1, T0 - 10)); // played before codes existed
+    await store.addReferralCode("amy-00000001", "AAAAAA", T0);
+    await store.addReferralCode("bob-00000001", "BBBBBB", T0);
+    await store.addReferralCode("cat-00000001", "CCCCCC", T0); // never shared
+    for (let i = 0; i < 3; i++) await store.countReferralOpen("AAAAAA");
+    await store.countReferralOpen("BBBBBB");
+    for (const [invitee, code, referrer] of [["inv-00000001", "AAAAAA", "amy-00000001"], ["inv-00000002", "AAAAAA", "amy-00000001"], ["inv-00000003", "BBBBBB", "bob-00000001"]]) {
+      await store.openReferral({ inviteeId: invitee, referrerId: referrer, code, openedAt: T0 + 1 }, 0);
+    }
+    await store.saveRun(finished("i1", "inv-00000001", 1, T0 + 2));
+    await store.saveRun(finished("i1b", "inv-00000001", 2, T0 + 60)); // came back for the next dive
+    await store.saveRun(finished("i2", "inv-00000002", 1, T0 + 2));
+    await store.saveRun(finished("i3", "inv-00000003", 2, T0 + 60)); // next dive isn't out yet
+    await store.saveRun(finished("amy", "amy-00000001", 1, T0 + 2));
+    await store.creditReferral("inv-00000001", { id: "i1", startedAt: T0 + 2, finishedAt: T0 + 7 }, 1000);
+    await store.creditReferral("inv-00000002", { id: "i2", startedAt: T0 + 2, finishedAt: T0 + 7 }, 1000);
+    await store.creditReferral("inv-00000003", { id: "i3", startedAt: T0 + 60, finishedAt: T0 + 65 }, 1000);
+
+    expect(await store.referralStats()).toEqual({
+      opens: 4,
+      joined: 3,
+      newPlayers: 4, // three invited and amy; not old
+      canReturn: 2,
+      returned: 1,
+      top: [
+        { code: "AAAAAA", opens: 3, joined: 2 },
+        { code: "BBBBBB", opens: 1, joined: 1 },
+      ],
+    });
+  });
+
   it("saves a run only while it is as it was read", async () => {
     const store = make();
     const open: Run = { ...run("cas"), slots: [{ promptId: "x", status: "open" }] };

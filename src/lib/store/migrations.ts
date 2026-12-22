@@ -36,4 +36,11 @@ export const MIGRATIONS: Migration[] = [
     ],
     down: [`drop table if exists wd_referral_opens`, `drop table if exists wd_referrals`, `drop table if exists wd_referral_codes`],
   },
+  {
+    // the report card colour a player picked (reportColors.ts), and the newest one already announced
+    id: "2026-12-22-report-colors",
+    optional: true,
+    up: [`create table if not exists wd_report_colors (player_id text primary key, color text not null, announced text not null default '')`],
+    down: [`drop table if exists wd_report_colors`],
+  },
 ];

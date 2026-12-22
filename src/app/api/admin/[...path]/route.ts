@@ -11,7 +11,7 @@ import { byUse, pickable, playerCount, PROMPTS_PER_DIVE, cancelScheduledDive, pu
 import { TIERS } from "@/lib/scoring";
 import { savedTheme, THEME_SETTING } from "@/lib/activeTheme";
 import { TIER_THEMES } from "@/lib/tierThemes";
-import { REFERRALS_SETTING, referralsOn } from "@/lib/referrals";
+import { referralReport, REFERRALS_SETTING, referralsOn } from "@/lib/referrals";
 import { ADMIN_COOKIE, adminConfigured, checkAdminPassword, makeAdminSession } from "@/lib/security";
 import { dismissEverywhere, dismissInputs, dismissOneOffs, restoreInputs, reviewItem, reviewQueue, undoDismissal } from "@/lib/review";
 import { openReports, resolveReport, type ReportAction } from "@/lib/reports";
@@ -131,6 +131,8 @@ async function GETx(req: Request, ctx: Ctx) {
 
   // GET /api/admin/referrals  whether players see the referral screens
   if (section === "referrals" && path.length === 1) return json({ enabled: await referralsOn() });
+  // GET /api/admin/referrals/stats  all-time numbers and the top 10 codes (codes only, never players)
+  if (section === "referrals" && path[1] === "stats" && path.length === 2) return json(await referralReport());
 
   if (section === "session") return json({ configured: adminConfigured() });
   throw new GameError("not_found", 404);
@@ -336,7 +338,7 @@ async function PUTx(req: Request, ctx: Ctx) {
     await getStore().setSetting(THEME_SETTING, theme as string);
     return json({ ok: true });
   }
-  // PUT /api/admin/referrals { enabled }  off hides the invite card, the closet and the invited line, and stops counting
+  // PUT /api/admin/referrals { enabled }  off hides the invite card, tally, colours and the invited line, and stops counting
   if (path[0] === "referrals" && path.length === 1) {
     const { enabled } = await body<{ enabled?: unknown }>(req);
     if (typeof enabled !== "boolean") throw new GameError("bad_body");

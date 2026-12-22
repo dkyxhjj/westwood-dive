@@ -15,6 +15,7 @@ import { useTierTheme } from "./theme/TierThemeProvider";
 import { isReportCard, shareFor, styleOf } from "@/lib/tierThemes";
 import { ShareButton } from "./ShareButton";
 import { useReferral } from "./referral/useReferral";
+import { cardColor, FriendsInvited } from "./referral/InviteCard";
 import { Countdown } from "./Countdown";
 
 /**
@@ -61,7 +62,7 @@ export function ResultsSummary({ summary, onReplay, revealOpen, nextAt }: { summ
   const results = RESULTS[theme.results];
   const { Head, Tally, Corner } = results;
   const rank = useRank(summary.runId, summary.token);
-  const referral = useReferral();
+  const { me: referral } = useReferral();
   const details = useDetails(summary.runId, summary.token);
   const rarest = summary.slots
     .flatMap((s) => s.rarestFound.map((r) => ({ ...r, prompt: s.prompt })))
@@ -74,10 +75,11 @@ export function ResultsSummary({ summary, onReplay, revealOpen, nextAt }: { summ
       <div className={`relative text-center ${Corner ? "mt-8" : "mt-3"}`}>
         <DiveTab dive={summary.puzzleNumber} />
         {Corner && <Corner total={summary.totalScore} max={summary.maxScore} />}
-        <section className={`paper pool-card relative overflow-hidden ${results.card}`}>
+        <section className={`paper pool-card relative overflow-hidden ${results.card}`} style={cardColor(referral, rc)}>
           {results.wave && <Wave />}
           <div className="relative flex flex-col items-center gap-3">
             <Head slots={summary.slots} total={summary.totalScore} max={summary.maxScore} average={rank.average} />
+            {rc && <FriendsInvited me={referral} />}
             <div className="flex w-full flex-wrap items-center justify-center gap-2 empty:hidden">
               {!results.bare && (
                 <>

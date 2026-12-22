@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { POST as finishRoute } from "@/app/api/run/[runId]/finish/route";
 import { finishRun, getRunPrompt, startRun, submitAnswer } from "@/lib/game";
-import { CODE_ALPHABET, cleanCode, myReferral, newCode, openReferral, REFERRAL_TTL, REFERRALS_SETTING, settleReferrals } from "@/lib/referrals";
+import { chooseColor, CODE_ALPHABET, referralReport, cleanCode, myReferral, newCode, openReferral, REFERRAL_TTL, REFERRALS_SETTING, settleReferrals } from "@/lib/referrals";
 import { publishNewDive } from "@/lib/schedule";
 import { runToken } from "@/lib/security";
 import { getStore, resetStore } from "@/lib/store";
@@ -186,5 +186,100 @@ describe("referrals", () => {
     await settleReferrals("invited-000001");
     expect(invited.summary!.totalScore).toBe(plain.summary!.totalScore);
     expect(invited.summary!.slots.map((s) => [s.tier, s.points])).toEqual(plain.summary!.slots.map((s) => [s.tier, s.points]));
+  });
+});
+
+/** Brings `n` friends in through this code, each finishing a counted dive. */
+async function friends(code: string, n: number, from = 0) {
+  for (let i = from; i < from + n; i++) {
+    const id = `pal-${String(i).padStart(10, "0")}`;
+    await openReferral(id, code, T0 + 1);
+    await play(id, T0 + 2);
+    await settleReferrals(id, T0 + 3);
+  }
+}
+
+describe("report card colours", () => {
+  it("unlock at 1, 3, 5 and 10 friends, each taking over once with one announcement", async () => {
+    const code = await referrer();
+    expect(await myReferral("referrer-000001")).toMatchObject({ friends: 0, color: "cream", newColor: null });
+    const steps: [number, string, string][] = [
+      [1, "blue", "Blue"],
+      [3, "mint", "Mint"],
+      [5, "peach", "Peach"],
+      [10, "gold", "Gold"],
+    ];
+    let have = 0;
+    for (const [n, id, name] of steps) {
+      await friends(code, n - 1 - have + 1, have);
+      have = n;
+      expect(await myReferral("referrer-000001")).toMatchObject({ friends: n, color: id, newColor: name });
+      // said once: the next look has no announcement and keeps the colour
+      expect(await myReferral("referrer-000001")).toMatchObject({ color: id, newColor: null });
+    }
+  }, 30_000);
+
+  it("agree when two pages ask at once right after an unlock", async () => {
+    const code = await referrer();
+    await friends(code, 1);
+    await myReferral("referrer-000001");
+    await friends(code, 2, 1);
+    const both = await Promise.all([myReferral("referrer-000001"), myReferral("referrer-000001")]);
+    expect(both.map((r) => r.color)).toEqual(["mint", "mint"]);
+    expect(both.filter((r) => r.newColor === "Mint")).toHaveLength(1);
+  });
+
+  it("refuse a colour that isn't unlocked, or doesn't exist", async () => {
+    const code = await referrer();
+    await friends(code, 1);
+    await expect(chooseColor("referrer-000001", "mint")).rejects.toThrow("color_locked");
+    await expect(chooseColor("referrer-000001", "purple")).rejects.toThrow("bad_color");
+    await expect(chooseColor(null, "blue")).rejects.toThrow("color_locked");
+    expect((await myReferral("referrer-000001")).color).toBe("blue");
+  });
+
+  it("save the player's choice, and keep it until a newer colour unlocks", async () => {
+    const code = await referrer();
+    await friends(code, 1);
+    await myReferral("referrer-000001"); // Blue is announced and applied
+    await chooseColor("referrer-000001", "cream");
+    expect((await myReferral("referrer-000001")).color).toBe("cream");
+    await chooseColor("referrer-000001", "blue");
+    expect((await myReferral("referrer-000001")).color).toBe("blue");
+    await chooseColor("referrer-000001", "cream");
+    await friends(code, 2, 1); // Mint unlocks and takes over
+    expect(await myReferral("referrer-000001")).toMatchObject({ color: "mint", newColor: "Mint" });
+  });
+
+  it("are off with the rest of referrals", async () => {
+    const code = await referrer();
+    await friends(code, 1);
+    await getStore().setSetting(REFERRALS_SETTING, "off");
+    expect(await myReferral("referrer-000001")).toMatchObject({ enabled: false, color: "cream", newColor: null, friends: 0 });
+    await expect(chooseColor("referrer-000001", "blue")).rejects.toThrow("referrals_off");
+  });
+
+  it("change no score: a player with every colour scores what they would have", async () => {
+    const code = await referrer();
+    await friends(code, 10);
+    await myReferral("referrer-000001");
+    const before = await play("plain-00000002", T0 + 4);
+    const after = await play("referrer-000001", T0 + 4); // a practice run now; same answers
+    expect(after.summary!.slots.map((s) => [s.tier, s.points])).toEqual(before.summary!.slots.map((s) => [s.tier, s.points]));
+    expect(after.summary!.totalScore).toBe(before.summary!.totalScore);
+  }, 30_000);
+});
+
+describe("the admin's referral card", () => {
+  it("counts opens and friends who joined, by code", async () => {
+    const code = await referrer();
+    await friends(code, 2);
+    expect(await referralReport()).toMatchObject({ enabled: true, opens: 2, joined: 2, top: [{ code, opens: 2, joined: 2 }] });
+  });
+
+  it("shows zeros, not an error, when the referral tables are missing", async () => {
+    vi.spyOn(getStore(), "referralStats").mockRejectedValue(new Error("relation does not exist"));
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(await referralReport()).toMatchObject({ opens: 0, joined: 0, fromReferrals: null, cameBack: null, top: [] });
   });
 });

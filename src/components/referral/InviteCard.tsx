@@ -4,12 +4,31 @@ import { useState } from "react";
 import { useTierTheme } from "../theme/TierThemeProvider";
 import { isReportCard } from "@/lib/tierThemes";
 import { GAME_NAME } from "@/lib/share";
+import { isUnlocked, REPORT_COLORS, tallyGroups } from "@/lib/reportColors";
 import type { MyReferral } from "@/lib/referrals";
+import "./referral.css";
 
 const friendsLine = (n: number) => (n === 0 ? "No friends joined yet" : `${n} ${n === 1 ? "friend" : "friends"} joined`);
 
-/** "Invite a Bruin": the player's link to copy or share, and how many friends it brought. */
-export function InviteCard({ me }: { me: MyReferral }) {
+/** Tally marks for up to 10; past that the number says it alone. */
+export function Tally({ n }: { n: number }) {
+  const groups = tallyGroups(n);
+  if (!groups || groups.length === 0) return null;
+  return (
+    <span aria-hidden className="tally">
+      {groups.map((g, i) => (
+        <span key={i} className="tally-group" data-five={g === 5 ? "" : undefined}>
+          {Array.from({ length: Math.min(g, 4) }, (_, k) => (
+            <span key={k} className="tally-line" />
+          ))}
+        </span>
+      ))}
+    </span>
+  );
+}
+
+/** "Invite a Bruin": the player's link to copy or share, friends so far, and (Report Card) the card colours they unlock. */
+export function InviteCard({ me, onColor }: { me: MyReferral; onColor: (id: string) => void }) {
   const rc = isReportCard(useTierTheme());
   const [copied, setCopied] = useState<"idle" | "copied" | "failed">("idle");
   if (!me.link) return null;
@@ -39,12 +58,41 @@ export function InviteCard({ me }: { me: MyReferral }) {
   const button = "chunk flex min-h-12 flex-1 items-center justify-center px-4 font-semibold text-navy";
   return (
     <section aria-labelledby="invite-title" className={`paper flex w-full flex-col gap-3 p-4 text-left ${rc ? "rc-panel" : ""}`}>
-      <div className="flex items-baseline justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
         <h2 id="invite-title" className={rc ? "font-grade text-xl font-extrabold tracking-tight text-navy" : "text-xl font-medium text-heading"}>
           Invite a Bruin
         </h2>
-        <p className="text-sm font-semibold text-muted tabular-nums">{friendsLine(me.friends)}</p>
+        <p className="flex items-center gap-2 text-sm font-semibold tabular-nums text-muted">
+          <Tally n={me.friends} />
+          {friendsLine(me.friends)}
+        </p>
       </div>
+      {rc && me.newColor && (
+        <p role="status" className="text-sm font-semibold">
+          New color unlocked: {me.newColor}
+        </p>
+      )}
+      {rc && (
+        <div role="group" aria-label="Report card color" className="flex justify-between">
+          {REPORT_COLORS.map((c) => {
+            const open = isUnlocked(c, me.friends);
+            return (
+              <button
+                key={c.id}
+                type="button"
+                className="swatch"
+                disabled={!open}
+                aria-pressed={me.color === c.id}
+                aria-label={open ? `${c.name} report card` : `${c.name}: unlocks at ${c.friends} ${c.friends === 1 ? "friend" : "friends"}`}
+                onClick={() => me.color !== c.id && onColor(c.id)}
+              >
+                <span className="swatch-dot" style={{ background: c.color }} />
+                <span className="swatch-count">{open ? "" : c.friends}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
       <div className="flex gap-3">
         <button type="button" onClick={copy} className={`${button} bg-[#fff8e7]`} aria-live="polite">
           {copied === "copied" ? "Copied" : "Copy link"}
@@ -56,4 +104,16 @@ export function InviteCard({ me }: { me: MyReferral }) {
       {copied === "failed" && <p className="select-all break-all text-sm">{link}</p>}
     </section>
   );
+}
+
+/** The report card's background for the player's colour; nothing (cream as before) when off or loading. */
+export function cardColor(me: MyReferral | null, rc: boolean): React.CSSProperties | undefined {
+  const c = rc && me ? REPORT_COLORS.find((x) => x.id === me.color) : undefined;
+  return c && c.friends > 0 ? { backgroundColor: c.color } : undefined;
+}
+
+/** "Friends invited: 3" on the report card, once a friend has joined. */
+export function FriendsInvited({ me }: { me: MyReferral | null }) {
+  if (!me || me.friends === 0) return null;
+  return <p className="w-full text-left text-sm">Friends invited: {me.friends}</p>;
 }
