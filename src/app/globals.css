@@ -382,8 +382,10 @@
   background-color: var(--color-blue);
 }
 /* the prompt never gives up room; only the messages above the answer box do */
-.play.typing .play-card {
+.play.typing .card-stack {
   flex-shrink: 0;
+}
+.play.typing .play-card {
   min-height: 0;
 }
 .play.typing .play-bottom {
@@ -418,4 +420,82 @@
 }
 .play.typing:has(.dym) .play-card > div {
   padding-bottom: 12px;
+}
+
+/*
+ * Moving from card to card: a stack of quiz papers. On Next the graded card (a copy, `.card-leave`)
+ * slides off to the left with a slight tilt and fades; under it is a blank sheet, and the new
+ * question settles in when it arrives (`.q-enter`, readable from its first frame). The diver
+ * glides to its next box. Transform and opacity only.
+ */
+.card-leave {
+  pointer-events: none;
+  z-index: 30;
+  transform-origin: 50% 100%;
+  animation: card-leave 220ms ease-in both;
+}
+/* the copy shows each part's last frame: nothing in it stamps, counts or pops again */
+.card-leave *,
+.card-leave *::before,
+.card-leave *::after {
+  animation: none !important;
+  transition: none !important;
+}
+.card-leave > .play-card {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  margin: 0;
+}
+@keyframes card-leave {
+  to {
+    translate: -115% 0;
+    rotate: -4deg;
+    opacity: 0;
+  }
+}
+/* a tilted corner must never make the page scroll sideways */
+:root:has(.card-leave) body {
+  overflow-x: clip;
+}
+
+.q-enter {
+  animation: q-enter 180ms ease-out both;
+}
+@keyframes q-enter {
+  from {
+    opacity: 0.6;
+    translate: 0 8px;
+  }
+}
+
+.diver-glide {
+  transition: translate 250ms ease-in-out;
+}
+
+/* the results after "See results" */
+.results-enter {
+  animation: results-enter 200ms ease-out both;
+}
+@keyframes results-enter {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card-leave {
+    animation: card-fade 120ms linear both;
+  }
+  .q-enter {
+    animation: none;
+  }
+  .diver-glide {
+    transition: none;
+  }
+}
+@keyframes card-fade {
+  to {
+    opacity: 0;
+  }
 }

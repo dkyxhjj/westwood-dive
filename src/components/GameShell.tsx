@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { flushSync } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import { liveStreak, onLastCard, readStreak, resultKey, useGame, type FinishSummary, type Streak, type Suggestion } from "@/store/game";
 import { categoryLabel } from "@/lib/categoryLabel";
 import { categoryColor } from "@/lib/categoryColor";
@@ -188,6 +188,38 @@ function useTypingViewport(typing: boolean) {
   return area;
 }
 
+/** A copy of the graded card as it was when Next sent its request, sliding off (`.card-leave`). */
+interface Leaving {
+  id: number;
+  html: string;
+  top: number;
+  left: number;
+  width: number;
+  height: number;
+  /** "See results": the play screen is gone, so the copy goes over the page instead. */
+  toDone: boolean;
+}
+
+/** How long a leaving card may stay if its animation never reports its end. */
+const LEAVE_FALLBACK_MS = 450;
+
+/**
+ * The leaving card. Only a picture: no focus, no clicks, nothing announced, and its parts show their
+ * last frame (see `.card-leave`), so the stamp, count-up and vibration don't happen again.
+ */
+function LeavingCard({ leaving, onDone, style }: { leaving: Leaving; onDone: () => void; style: React.CSSProperties }) {
+  return (
+    <div
+      aria-hidden
+      inert
+      className="card-leave"
+      style={style}
+      onAnimationEnd={(e) => e.target === e.currentTarget && onDone()}
+      dangerouslySetInnerHTML={{ __html: leaving.html }}
+    />
+  );
+}
+
 export function GameShell() {
   const g = useGame();
   const theme = useTierTheme();
@@ -202,6 +234,8 @@ export function GameShell() {
   const inputRef = useRef<HTMLInputElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
   const nextRef = useRef<HTMLButtonElement>(null);
+  const cardRef = useRef<HTMLDivElement>(null);
+  const [leaving, setLeaving] = useState<Leaving | null>(null);
   // /?start=1 (How to play's button) starts a run once the page knows there's nothing to resume
   const [wantStart] = useState(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).has("start"));
 
@@ -253,7 +287,31 @@ export function GameShell() {
     if (g.phase === "feedback") nextRef.current?.focus();
   }, [g.phase, g.prompt?.index, g.run]);
 
-  useEffect(() => setText(""), [g.prompt?.index, g.run]);
+  // a new run starts with an empty box; Next empties it itself, so what's typed while the next
+  // prompt loads stays
+  useEffect(() => setText(""), [g.run]);
+
+  // The moment a result card's request goes out (Next, or after a timeout's wait), copy the card
+  // as it is, before this render blanks it. Subscribed to the store so it runs in the same tick.
+  useEffect(
+    () =>
+      useGame.subscribe((s, prev) => {
+        if (prev.phase !== "feedback" || (s.phase !== "loading" && s.phase !== "done")) return;
+        const el = cardRef.current;
+        if (!el) return;
+        const r = el.getBoundingClientRect();
+        const copy: Leaving = { id: Date.now(), html: el.outerHTML, top: r.top, left: r.left, width: r.width, height: r.height, toDone: s.phase === "done" };
+        // in the same frame as the blank sheet, even when sent from a timer rather than the press
+        flushSync(() => setLeaving(copy));
+      }),
+    [],
+  );
+
+  useEffect(() => {
+    if (!leaving) return;
+    const t = setTimeout(() => setLeaving(null), LEAVE_FALLBACK_MS);
+    return () => clearTimeout(t);
+  }, [leaving]);
 
   // restart the shake animation without remounting the input (keeps the keyboard open)
   useEffect(() => {
@@ -312,6 +370,7 @@ export function GameShell() {
   }
 
   const inRun = g.run && ["loading", "answering", "feedback"].includes(g.phase);
+  const rc = isReportCard(theme);
 
   if (g.phase === "error") {
     return (
@@ -330,15 +389,42 @@ export function GameShell() {
   const shown = streak && { ...streak, current: today?.puzzleNumber ? liveStreak(streak, today.puzzleNumber) : streak.current };
 
   if (g.phase === "done" && g.summary) {
-    // a counted run lands on the finished screen; a practice run shows what it scored
-    if (g.summary.counted) return <DoneScreen nextAt={today?.nextAt} played={g.summary} streak={shown} onPractice={() => g.start()} />;
-    return <ResultsSummary summary={g.summary} onReplay={() => g.start()} nextAt={today?.nextAt} />;
+    return (
+      <>
+        <div className="results-enter">
+          {/* a counted run lands on the finished screen; a practice run shows what it scored */}
+          {g.summary.counted ? (
+            <DoneScreen nextAt={today?.nextAt} played={g.summary} streak={shown} onPractice={() => g.start()} />
+          ) : (
+            <ResultsSummary summary={g.summary} onReplay={() => g.start()} nextAt={today?.nextAt} />
+          )}
+        </div>
+        {leaving?.toDone &&
+          createPortal(
+            // the card's own look comes from rules under these
+            <div className={`pool ${rc ? "rc-play" : ""}`}>
+              <LeavingCard
+                key={leaving.id}
+                leaving={leaving}
+                onDone={() => setLeaving(null)}
+                style={{ position: "fixed", top: leaving.top, left: leaving.left, width: leaving.width, height: leaving.height }}
+              />
+            </div>,
+            document.body,
+          )}
+      </>
+    );
   }
 
   if (inRun && g.run) {
     const p = g.prompt;
     const fb = g.feedback;
-    const rc = isReportCard(theme);
+    // between Next and the new prompt: a blank sheet, never the old prompt
+    const blank = g.phase === "loading";
+    const answering = g.phase === "answering";
+    // the counter and diver move on to the next prompt as soon as Next is pressed
+    const moving = g.advancing && (g.phase === "feedback" || blank);
+    const at = p ? (moving && p.index + 1 < g.run.promptCount ? p.index + 1 : p.index) : 0;
     const score = g.results.reduce((s, r) => s + (r.points ?? 0), 0);
     const accent = p ? categoryColor(p.category) : undefined;
     return (
@@ -348,7 +434,7 @@ export function GameShell() {
           <div className="flex items-center justify-between gap-3 text-sm font-semibold tabular-nums text-muted">
             <span className="flex items-center gap-2">
               <span>
-                {rc ? "Question" : "Prompt"} {(p?.index ?? 0) + 1} of {g.run.promptCount}
+                {rc ? "Question" : "Prompt"} {at + 1} of {g.run.promptCount}
               </span>
               {!g.run.counted &&
                 (rc ? (
@@ -368,9 +454,9 @@ export function GameShell() {
           </div>
           <div className="flex items-center gap-3">
             {rc ? (
-              <AnswerSheet count={g.run.promptCount} colors={g.results.map((r) => styleOf(theme, r.timeout || !r.tier ? null : r.tier).color)} current={p?.index ?? 0} />
+              <AnswerSheet count={g.run.promptCount} colors={g.results.map((r) => styleOf(theme, r.timeout || !r.tier ? null : r.tier).color)} current={at} />
             ) : (
-              <DepthGauge count={g.run.promptCount} done={g.results.length} current={p?.index ?? 0} />
+              <DepthGauge count={g.run.promptCount} done={g.results.length} current={at} />
             )}
             {/* after the last prompt the run is over: nothing left to quit */}
             {!(g.phase === "feedback" && p?.index === g.run.promptCount - 1) && (
@@ -395,55 +481,65 @@ export function GameShell() {
           />
         )}
 
-        {/* as tall as its prompt; the result card that covers it needs the room */}
-        <div key={p?.index} className={`play-card paper relative ${rc ? "rc-sheet" : "pool-card"} ${!rc || g.phase === "feedback" ? "min-h-72" : ""}`}>
-          {!rc && (
-            <div className="absolute inset-0 overflow-hidden rounded-[14px]">
-              <Wave />
-            </div>
-          )}
-          {rc && p && (
-            <>
-              {/* the category's colour along the top edge, inside the outline */}
-              <span aria-hidden className="absolute inset-x-0 top-0 h-1.5 rounded-t-[14px]" style={{ background: accent }} />
-              <MarginDoodle />
-            </>
-          )}
-          {p &&
-            (rc ? (
-              // a quiz sheet: the dive number and category top-left, the timer floated top-right (a long
-              // category stops with an ellipsis before it, the prompt wraps around it), the key bottom-right
-              <div className="relative flow-root px-4 pb-3 pt-4 sm:px-5">
-                {g.phase === "answering" && (
-                  <div className="float-right ml-3">
-                    <CountdownRing end={p.deadline} serverNow={g.serverNow} school accent={accent} />
+        {/*
+          One height for the prompt, the blank sheet and the result card that covers it (with the
+          keyboard up, `.play.typing` lets it shrink to its prompt). The leaving copy sits on top.
+        */}
+        <div className="card-stack relative">
+          <div ref={cardRef} key={p?.index} className={`play-card paper relative min-h-72 ${rc ? "rc-sheet" : "pool-card"}`}>
+            {!rc && (
+              <div className="absolute inset-0 overflow-hidden rounded-[14px]">
+                <Wave />
+              </div>
+            )}
+            {rc && (
+              <>
+                {/* the category's colour along the top edge, inside the outline */}
+                {p && !blank && <span aria-hidden className="q-enter absolute inset-x-0 top-0 h-1.5 rounded-t-[14px]" style={{ background: accent }} />}
+                <MarginDoodle />
+              </>
+            )}
+            {p && (
+              // On the blank sheet the last prompt is kept, unseen and unread, only to hold the
+              // sheet's size; the new one mounts fresh and settles in.
+              <div key={blank ? "blank" : "prompt"} className={blank ? "invisible" : "q-enter"} aria-hidden={blank || undefined}>
+                {rc ? (
+                  // a quiz sheet: the dive number and category top-left, the timer floated top-right (a long
+                  // category stops with an ellipsis before it, the prompt wraps around it), the key bottom-right
+                  <div className="relative flow-root px-4 pb-3 pt-4 sm:px-5">
+                    {/* the timer's room is kept when it's gone, so the prompt wraps the same */}
+                    <div className="float-right ml-3">{answering ? <CountdownRing end={p.deadline} serverNow={g.serverNow} school accent={accent} /> : <div className="h-13 w-13 sm:h-16 sm:w-16" />}</div>
+                    <p className="pq-title">{g.run.counted ? `Dive #${g.run.puzzleNumber}` : "Practice dive"}</p>
+                    <p className="mt-1 flex items-center gap-1.5 overflow-hidden text-[12px] font-bold uppercase leading-4 tracking-[0.06em] text-muted">
+                      <span aria-hidden className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: accent }} />
+                      <span className="truncate">{categoryLabel(p.category)}</span>
+                    </p>
+                    <h2 className="play-prompt mt-2 font-medium leading-snug text-heading">{p.text}</h2>
+                    <div className="play-sub relative mt-1 flex min-h-12 items-end justify-end">
+                      <WritingLines />
+                      {answering && <GradingKey />}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="relative p-5 pb-9">
+                    <div className="mb-3 flex h-22 items-start justify-between gap-4">
+                      <span className="rounded-full bg-tint/10 px-3 py-0.5 text-sm font-bold">{categoryLabel(p.category)}</span>
+                      {answering && <CountdownRing end={p.deadline} serverNow={g.serverNow} />}
+                    </div>
+                    <h2 className="play-prompt font-medium leading-snug text-heading">{p.text}</h2>
+                    <p className={`play-sub mt-2 text-sm text-muted ${answering ? "" : "invisible"}`}>Rarer correct answers score more.</p>
                   </div>
                 )}
-                <p className="pq-title">{g.run.counted ? `Dive #${g.run.puzzleNumber}` : "Practice dive"}</p>
-                <p className="mt-1 flex items-center gap-1.5 overflow-hidden text-[12px] font-bold uppercase leading-4 tracking-[0.06em] text-muted">
-                  <span aria-hidden className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: accent }} />
-                  <span className="truncate">{categoryLabel(p.category)}</span>
-                </p>
-                <h2 className="play-prompt mt-2 font-medium leading-snug text-heading">{p.text}</h2>
-                <div className="play-sub relative mt-1 flex min-h-12 items-end justify-end">
-                  <WritingLines />
-                  {g.phase === "answering" && <GradingKey />}
-                </div>
               </div>
-            ) : (
-              <div className="relative p-5 pb-9">
-                <div className="mb-3 flex h-22 items-start justify-between gap-4">
-                  <span className="rounded-full bg-tint/10 px-3 py-0.5 text-sm font-bold">{categoryLabel(p.category)}</span>
-                  {g.phase === "answering" && <CountdownRing end={p.deadline} serverNow={g.serverNow} />}
-                </div>
-                <h2 className="play-prompt font-medium leading-snug text-heading">{p.text}</h2>
-                <p className="play-sub mt-2 text-sm text-muted">{g.phase === "answering" && "Rarer correct answers score more."}</p>
+            )}
+            {g.phase === "feedback" && fb && (
+              <div className="absolute -inset-0.5 z-10">
+                <TierGraphic key={p?.index} timeout={fb.timeout} tier={fb.tier} answer={fb.answer} points={fb.points} prompt={p?.text} />
               </div>
-            ))}
-          {g.phase === "feedback" && fb && (
-            <div className="absolute -inset-0.5 z-10">
-              <TierGraphic key={p?.index} timeout={fb.timeout} tier={fb.tier} answer={fb.answer} points={fb.points} prompt={p?.text} />
-            </div>
+            )}
+          </div>
+          {leaving && !leaving.toDone && (
+            <LeavingCard key={leaving.id} leaving={leaving} onDone={() => setLeaving(null)} style={{ position: "absolute", top: 0, left: 0, width: leaving.width, height: leaving.height }} />
           )}
         </div>
         <p className="sr-only" role="status">
@@ -463,7 +559,8 @@ export function GameShell() {
               disabled={g.advancing}
               className="chunk w-full bg-gold px-6 py-4 text-xl font-medium text-navy disabled:opacity-60"
             >
-              {p && p.index === g.run.promptCount - 1 ? "See results" : "Next"}
+              {/* after a timeout the server needs a moment before it moves on */}
+              {g.advancing ? "One sec…" : p && p.index === g.run.promptCount - 1 ? "See results" : "Next"}
             </button>
           </div>
         )}
