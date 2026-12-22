@@ -425,6 +425,7 @@ export function GameShell() {
     // the counter and diver move on to the next prompt as soon as Next is pressed
     const moving = g.advancing && (g.phase === "feedback" || blank);
     const at = p ? (moving && p.index + 1 < g.run.promptCount ? p.index + 1 : p.index) : 0;
+    const questionOf = `Question ${at + 1} of ${g.run.promptCount}`;
     const score = g.results.reduce((s, r) => s + (r.points ?? 0), 0);
     const accent = p ? categoryColor(p.category) : undefined;
     return (
@@ -433,15 +434,17 @@ export function GameShell() {
         <div className="relative flex flex-col gap-2">
           <div className="flex items-center justify-between gap-3 text-sm font-semibold tabular-nums text-muted">
             <span className="flex items-center gap-2">
-              <span>
-                {rc ? "Question" : "Prompt"} {at + 1} of {g.run.promptCount}
-              </span>
-              {!g.run.counted &&
-                (rc ? (
-                  <span className="text-xs font-semibold opacity-75">Practice</span>
-                ) : (
-                  <span className="rounded-full border-2 border-navy bg-cream px-2 text-xs font-bold leading-5 text-navy">Practice</span>
-                ))}
+              {rc ? (
+                // the dive; the card itself says which question
+                <span>{g.run.counted ? `Dive #${g.run.puzzleNumber}` : "Practice dive"}</span>
+              ) : (
+                <>
+                  <span>
+                    Prompt {at + 1} of {g.run.promptCount}
+                  </span>
+                  {!g.run.counted && <span className="rounded-full border-2 border-navy bg-cream px-2 text-xs font-bold leading-5 text-navy">Practice</span>}
+                </>
+              )}
             </span>
             {rc ? (
               <ScorePill score={score} />
@@ -509,7 +512,8 @@ export function GameShell() {
                   <div className="relative flow-root px-4 pb-3 pt-4 sm:px-5">
                     {/* the timer's room is kept when it's gone, so the prompt wraps the same */}
                     <div className="float-right ml-3">{answering ? <CountdownRing end={p.deadline} serverNow={g.serverNow} school accent={accent} /> : <div className="h-13 w-13 sm:h-16 sm:w-16" />}</div>
-                    <p className="pq-title">{g.run.counted ? `Dive #${g.run.puzzleNumber}` : "Practice dive"}</p>
+                    {/* room for the question number, which is drawn over it (below) */}
+                    <p aria-hidden className="pq-title invisible">{questionOf}</p>
                     <p className="mt-1 flex items-center gap-1.5 overflow-hidden text-[12px] font-bold uppercase leading-4 tracking-[0.06em] text-muted">
                       <span aria-hidden className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: accent }} />
                       <span className="truncate">{categoryLabel(p.category)}</span>
@@ -531,6 +535,12 @@ export function GameShell() {
                   </div>
                 )}
               </div>
+            )}
+            {rc && p && (
+              // The question number, outside the prompt that waits for the server: on Next the
+              // blank sheet shows the new number at once, and it stays put when the prompt arrives.
+              // Kept clear of the timer's room on the right.
+              <p className="pq-title pq-number absolute left-4 top-4 sm:left-5">{questionOf}</p>
             )}
             {g.phase === "feedback" && fb && (
               <div className="absolute -inset-0.5 z-10">

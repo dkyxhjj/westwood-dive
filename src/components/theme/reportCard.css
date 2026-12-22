@@ -116,6 +116,9 @@
   font-family: var(--font-display); font-size: 1.125rem; font-weight: 700; line-height: 1.2;
   letter-spacing: 0.04em; text-transform: uppercase; color: var(--color-navy);
 }
+/* the card's question number, over its own room in the sheet: one line, short of the timer */
+.pq-number { white-space: nowrap; max-width: calc(100% - 2rem - 3.25rem - 0.75rem); overflow: hidden; text-overflow: ellipsis; }
+@media (min-width: 40rem) { .pq-number { max-width: calc(100% - 2.5rem - 4rem - 0.75rem); } }
 
 /* the paper: writing lines under the prompt, a short red margin doodle on the left, behind the text */
 .pq-lines { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
