@@ -58,6 +58,8 @@ export interface PromptUsage {
 
 export type PromptRemoval = "deleted" | "archived" | "blocked" | "not_found";
 
+export type PromptOverwrite = "saved" | "stale" | "archived" | "live" | "not_found";
+
 /** An invited player and who invited them (see referrals.ts). */
 export interface Referral {
   inviteeId: string;
@@ -109,6 +111,14 @@ export interface Store {
   removePrompt(id: string, now: number): Promise<{ result: PromptRemoval; usage: PromptUsage }>;
   /** Clears archivedAt. False if it isn't archived. */
   restorePrompt(id: string): Promise<boolean>;
+  /** A fingerprint of the prompt as stored (raw, before any upgrade); undefined if there's none. */
+  promptStamp(id: string): Promise<string | undefined>;
+  /**
+   * In one step, for an import that overwrites a prompt: saves `p` over the stored one only if its
+   * stamp is still `stamp`, it isn't archived and it isn't in the live (highest-numbered) dive.
+   * Checked in that order; `live` is that dive's number.
+   */
+  overwritePrompt(p: Prompt, stamp: string): Promise<{ result: PromptOverwrite; live?: number }>;
 
   // Schedule
   getDaily(date: string): Promise<Daily | undefined>;

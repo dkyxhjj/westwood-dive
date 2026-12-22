@@ -61,6 +61,8 @@ const MESSAGES: Record<string, string> = {
   typed_too_long: "The typed answer is too long.",
   typed_too_short: "The typed answer is too short.",
   not_archived: "That prompt isn't archived.",
+  overwrite_archived: "That prompt is archived. Restore it on the Prompts tab, then import again.",
+  prompt_changed: "That prompt changed since the preview. Here's a fresh one: check it, then overwrite again.",
   bad_color: "That color doesn't exist.",
   color_locked: "That color isn't unlocked yet.",
   referrals_off: "Referrals are turned off.",
@@ -86,6 +88,9 @@ export function errorMessage({ error = "", count, min }: ErrorBody): string {
   if (code === "drop_below_min") {
     return `This prompt would drop to ${count} ${count === 1 ? "answer" : "answers"}. Add one first or mark it as a complete set.`;
   }
+  if (code === "overwrite_too_few") {
+    return `After this import the prompt would have ${count} ${count === 1 ? "answer" : "answers"}. An approved prompt needs ${min}.`;
+  }
   if (code === "wrong_dive_size") return `Pick ${count} different prompts.`;
   if (code === "alias_belongs_to") return `That alias already belongs to "${detail}".`;
   if (code === "bad_time") return "Pick a date and time that exists on a Pacific clock.";
@@ -102,6 +107,7 @@ export function errorMessage({ error = "", count, min }: ErrorBody): string {
   if (code === "not_approved") return `The prompt "${detail}" isn't approved.`;
   if (code === "prompt_archived") return `The prompt "${detail}" is archived. Restore it first.`;
   if (code === "prompt_in_live_dive") return `This prompt is in the live Dive #${detail}. Swap it out first.`;
+  if (code === "overwrite_in_live_dive") return `This prompt is in the live Dive #${detail}, so players are scored on its list. Wait until the next dive is out, then import again.`;
   if (code === "prompt_in_scheduled_dive") return `This prompt is in the scheduled Dive #${detail}. Swap it out first.`;
   return Object.hasOwn(MESSAGES, code) ? MESSAGES[code] : FALLBACK_MESSAGE;
 }

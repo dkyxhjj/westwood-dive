@@ -7,7 +7,7 @@ import { applyPatch, MAJORS, type PromptPatch } from "@/content/patches";
 import { applyTiers, RETIER } from "@/content/retier";
 import { upgrade } from "./local";
 import { MIGRATIONS } from "./migrations";
-import type { PromptRemoval, PromptUsage, Referral, ReferralStats, RunPage, Store } from "./types";
+import type { PromptOverwrite, PromptRemoval, PromptUsage, Referral, ReferralStats, RunPage, Store } from "./types";
 
 /** One parameterised statement. Neon in production, PGlite in tests. */
 export type Query = (text: string, params?: unknown[]) => Promise<Record<string, unknown>[]>;
@@ -44,9 +44,11 @@ export const SCHEMA = [
 
 /**
  * How prompt $1 is used (see PromptUsage). With `lock`, the prompt row and the scheduled dive are
- * held until the statement ends, so an edit or a reschedule waits for the delete.
+ * held until the statement ends, so an edit or a reschedule waits for the delete. `target` also
+ * carries the row's stamp (see STAMP) and whether it's archived, read from the row it locked.
  */
-const promptUsage = (lock: boolean) => `target as (select id from wd_prompts where id = $1${lock ? " for update" : ""}),
+const promptUsage = (lock: boolean) => `target as (select id, ${STAMP} as stamp, (data->>'archivedAt') is not null as archived
+    from wd_prompts where id = $1${lock ? " for update" : ""}),
   dives as (select (data->>'puzzleNumber')::int as n, (data->>'publishedAt')::bigint as at, data->'promptIds' ? $1 as has from wd_dailies),
   live as (select n as "puzzleNumber", at, false as scheduled from dives where has and n = (select max(n) from dives)),
   sched as (select (data->>'puzzleNumber')::int as "puzzleNumber", (data->>'at')::bigint as at, true as scheduled
@@ -55,6 +57,8 @@ const promptUsage = (lock: boolean) => `target as (select id from wd_prompts whe
   used as (select 1 from dives where has
     union all select 1 from wd_runs r where exists (select 1 from jsonb_array_elements(r.data->'slots') s where s->>'promptId' = $1)
     limit 1)`;
+/** A prompt's stamp: of the raw stored record, since getPrompt returns an upgraded copy. */
+const STAMP = `md5(data::text)`;
 const USAGE_COLUMNS = `exists (select 1 from target) as found, exists (select 1 from used) as used,
   (select count(*)::int from dives where has) as dives, (select row_to_json(blocker) from blocker) as "blockedBy"`;
 
@@ -188,6 +192,26 @@ export class PgStore implements Store {
     const usage = toUsage(row);
     const result: PromptRemoval = row.deleted ? "deleted" : row.archived ? "archived" : !usage.found ? "not_found" : "blocked";
     return { result, usage };
+  }
+  async promptStamp(id: string) {
+    const [row] = await this.run(`select ${STAMP} as stamp from wd_prompts where id = $1`, [id]);
+    return row?.stamp as string | undefined;
+  }
+  async overwritePrompt(p: Prompt, stamp: string): Promise<{ result: PromptOverwrite; live?: number }> {
+    // one statement is one transaction, and the row is locked: a save in between makes the stamp differ
+    const [row] = await this.run(
+      `with ${promptUsage(true)},
+       saved as (update wd_prompts set data = $3::jsonb
+         where id in (select id from target where stamp = $2::text and not archived) and not exists (select 1 from live) returning id)
+       select exists (select 1 from target) as found, (select stamp from target) as stamp, coalesce((select archived from target), false) as archived,
+         (select "puzzleNumber" from live) as live, exists (select 1 from saved) as saved`,
+      [p.id, stamp, JSON.stringify(stampRankTiers(p))],
+    );
+    if (!row.found) return { result: "not_found" };
+    if (row.stamp !== stamp) return { result: "stale" };
+    if (row.archived) return { result: "archived" };
+    if (row.live !== null && row.live !== undefined) return { result: "live", live: Number(row.live) };
+    return { result: row.saved ? "saved" : "stale" };
   }
   async restorePrompt(id: string) {
     return (await this.run(`update wd_prompts set data = data - 'archivedAt' where id = $1 and archived_at is not null returning id`, [id])).length === 1;

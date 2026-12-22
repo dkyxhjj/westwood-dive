@@ -1,9 +1,10 @@
 import { cookies } from "next/headers";
-import { MIN_ANSWERS_TO_APPROVE, MIN_COMPLETE_SET_ANSWERS, minAnswersFor } from "@/lib/approval";
+import { MIN_ANSWERS_TO_APPROVE, minAnswersFor } from "@/lib/approval";
 import { currentDive, GameError, goLive } from "@/lib/game";
 import { handle, hasAdminSession, json, rateLimit, requireAdmin } from "@/lib/http";
 import { checkPrompt, parseGuesses } from "@/lib/promptCheck";
-import { parseImport, slug } from "@/lib/importAnswers";
+import { importText } from "@/lib/importOverwrite";
+import { runImport, type ImportRequest } from "@/lib/importPrompt";
 import { addAlias, deleteAnswer, getPromptOr404, withEditedAnswer, withNewAnswer, type EditAnswerInput, type NewAnswerInput } from "@/lib/content";
 import { compileMatcher } from "@/lib/matcher";
 import { normalize } from "@/lib/normalize";
@@ -17,7 +18,7 @@ import { dismissEverywhere, dismissInputs, dismissOneOffs, restoreInputs, review
 import { openReports, resolveReport, type ReportAction } from "@/lib/reports";
 import { diveRunPage, diveSummary, exportRuns, playerHistory, promptMisses, promptPicks, runDetail } from "@/lib/stats";
 import { getStore } from "@/lib/store";
-import { isDateString, pacificDate } from "@/lib/time";
+import { isDateString } from "@/lib/time";
 import { activeAnswers, type Answer, type Prompt, type PromptStatus } from "@/lib/types";
 
 type Ctx = { params: Promise<{ path: string[] }> };
@@ -52,6 +53,13 @@ async function GETx(req: Request, ctx: Ctx) {
 
   // GET /api/admin/prompts/{id}/misses  what players typed on it and had turned down
   if (section === "prompts" && path[2] === "misses" && path.length === 3) return json(await promptMisses(path[1]));
+  // GET /api/admin/prompts/{id}/import-text  the prompt as it is now, in the import format (to undo an overwrite)
+  if (section === "prompts" && path[2] === "import-text" && path.length === 3) {
+    const p = await getPromptOr404(path[1]);
+    return new Response(importText(p), {
+      headers: { "Content-Type": "text/plain; charset=utf-8", "Content-Disposition": `attachment; filename="${p.id}.txt"`, "Cache-Control": "no-store" },
+    });
+  }
   // GET /api/admin/prompts/{id}/usage  what Delete would do to it (see PromptUsage)
   if (section === "prompts" && path[2] === "usage" && path.length === 3) {
     const p = await getPromptOr404(path[1]);
@@ -253,26 +261,10 @@ async function POSTx(req: Request, ctx: Ctx) {
     return json({ ok: true, ...(await resolveReport(await body<ReportAction>(req))) });
   }
 
-  // POST /api/admin/import { text, save?, completeSet? }  (completeSet overrides what the note says)
+  // POST /api/admin/import { text, save?, completeSet?, overwrite?, keep?, stamp? }  (see importPrompt.ts)
   // text: prompt, category, then canonical,alias1|alias2,tier lines. Without save it only previews.
-  if (path[0] === "import") {
-    const b = await body<{ text?: unknown; save?: unknown; completeSet?: unknown }>(req);
-    if (typeof b.text !== "string") throw new GameError("missing_fields");
-    const { answers, rows, problems, text, category, note, links, completeSet: noted } = parseImport(b.text);
-    const completeSet = typeof b.completeSet === "boolean" ? b.completeSet : noted;
-    const existing = await store.listPrompts();
-    if (text && existing.some((p) => normalize(p.text) === normalize(text))) {
-      problems.unshift({ line: 1, message: "A prompt with this text already exists" });
-    }
-    if (b.save !== true) return json({ text, category, note, links, completeSet, rows, problems, minAnswers: MIN_ANSWERS_TO_APPROVE, minCompleteSet: MIN_COMPLETE_SET_ANSWERS });
-    if (problems.length) return json({ error: "has_problems", problems }, 400);
-    let id = slug(text);
-    while (existing.some((p) => p.id === id)) id += "x";
-    const sourceNote = [note, links.length ? `Sources: ${links.join(" | ")}` : ""].filter(Boolean).join("\n");
-    const prompt: Prompt = { id, text, category, sourceNote, asOf: pacificDate(), status: "draft", fillers: [], answers, ...(completeSet ? { completeSet } : {}) };
-    await store.savePrompt(prompt);
-    return json({ ok: true, id, answers: answers.length, warnings: compileMatcher(prompt).warnings });
-  }
+  // overwrite: the id of an existing prompt to replace the list of; stamp: what its preview returned.
+  if (path[0] === "import") return json(await runImport(await body<ImportRequest>(req)));
 
   throw new GameError("not_found", 404);
 }

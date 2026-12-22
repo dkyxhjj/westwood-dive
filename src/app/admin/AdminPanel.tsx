@@ -18,6 +18,8 @@ import { ReferralsToggle } from "./ReferralsToggle";
 import { ApiError, btn, call, card, post, primary, danger, dangerOutline } from "./shared";
 import { TIERS } from "@/lib/scoring";
 import type { PreviewRow, Problem } from "@/lib/importAnswers";
+import type { OverwritePlan, OverwriteTarget } from "@/lib/importPrompt";
+import { OverwritePanel, PromptPicker } from "./ImportOverwrite";
 import type { Prompt } from "@/lib/types";
 
 type Tab = "review" | "reports" | "stats" | "prompts" | "schedule" | "import";
@@ -518,6 +520,14 @@ interface Preview {
   problems: Problem[];
   minAnswers: number;
   minCompleteSet: number;
+  /** Set when this overwrites a prompt that exists: its wording matches, or it was picked. */
+  existing?: OverwriteTarget;
+  /** What changes with the keep box ticked (keep) or not (exact). */
+  plans?: { keep: OverwritePlan; exact: OverwritePlan };
+  /** Why the overwrite can't be saved whichever way: live, archived, wording of another prompt. */
+  blockers?: string[];
+  /** When nothing matches: the prompts that could be overwritten instead. */
+  choices?: { id: string; text: string; status: Prompt["status"] }[];
 }
 
 function Import({ onMsg, onSaved }: { onMsg: (m: string) => void; onSaved: (t: Toast) => void }) {
@@ -526,36 +536,60 @@ function Import({ onMsg, onSaved }: { onMsg: (m: string) => void; onSaved: (t: T
   const [busy, setBusy] = useState(false);
   /** The preview checkbox; null until touched, so the note decides. */
   const [completeSet, setCompleteSet] = useState<boolean | null>(null);
+  /** "Keep answers and aliases that aren't in this file", for an overwrite. */
+  const [keep, setKeep] = useState(true);
+  /** A prompt picked to overwrite when the file's wording matches none. */
+  const [picked, setPicked] = useState<string | null>(null);
 
   function edit(next: string) {
     setText(next);
     setPreview(null); // an old preview must not enable saving changed text
     setCompleteSet(null);
+    setPicked(null);
+    setKeep(true);
   }
 
-  async function send(save: boolean) {
+  async function load(over: { picked?: string | null; completeSet?: boolean | null } = {}) {
+    const target = over.picked === undefined ? picked : over.picked;
+    const box = over.completeSet === undefined ? completeSet : over.completeSet;
+    setPreview(await call<Preview>("/api/admin/import", { method: "POST", body: JSON.stringify({ text, completeSet: box ?? undefined, overwrite: target ?? undefined }) }));
+  }
+
+  async function run(job: () => Promise<void>) {
     setBusy(true);
     try {
-      const init = { method: "POST", body: JSON.stringify({ text, save, completeSet: completeSet ?? undefined }) };
-      if (save) {
-        const r = await call<{ id: string; answers: number; warnings: string[] }>("/api/admin/import", init);
-        // Save is only offered on a preview of this same text
-        const { text: prompt, category, rows } = preview!;
-        onSaved({ kind: "draft", promptId: r.id, text: prompt, category, tiers: rows.map((row) => row.tier || undefined), warnings: r.warnings.length });
-        edit("");
-      } else {
-        setPreview(await call<Preview>("/api/admin/import", init));
-      }
+      await job();
     } catch (e) {
-      // the check can fail at save time (e.g. the prompt was added meanwhile): show why
-      if (e instanceof ApiError && e.code === "has_problems") await send(false);
-      else onMsg((e as Error).message);
+      onMsg((e as Error).message);
     } finally {
       setBusy(false);
     }
   }
 
+  async function save() {
+    // Save is only offered on a preview of this same text
+    const p = preview!;
+    const existing = p.existing;
+    const body = existing
+      ? { text, save: true, completeSet: completeSet ?? undefined, overwrite: existing.id, keep, stamp: existing.stamp }
+      : { text, save: true, completeSet: completeSet ?? undefined };
+    try {
+      const r = await call<{ id: string; answers: number; warnings: string[]; tiers?: (string | undefined)[] }>("/api/admin/import", { method: "POST", body: JSON.stringify(body) });
+      const tiers = r.tiers ?? p.rows.map((row) => row.tier || undefined);
+      onSaved({ kind: existing ? "updated" : "draft", promptId: r.id, text: p.text, category: p.category, tiers, warnings: r.warnings.length });
+      edit("");
+    } catch (e) {
+      // the check can fail at save time (the prompt changed, or was added meanwhile): show why
+      if (e instanceof ApiError && ["has_problems", "prompt_changed"].includes(e.code)) {
+        if (e.code === "prompt_changed") onMsg(e.message);
+        await load();
+      } else throw e;
+    }
+  }
+
   const previewMin = preview ? ((completeSet ?? preview.completeSet) ? preview.minCompleteSet : preview.minAnswers) : 0;
+  const plan = preview?.plans && (keep ? preview.plans.keep : preview.plans.exact);
+  const blocked = !preview || preview.problems.length > 0 || !!preview.blockers?.length || !!plan?.problems.length;
 
   return (
     <div className="flex flex-col gap-2">
@@ -592,11 +626,11 @@ function Import({ onMsg, onSaved }: { onMsg: (m: string) => void; onSaved: (t: T
         onChange={(e) => edit(e.target.value)}
       />
       <div className="flex gap-2">
-        <button className={primary} disabled={busy || !text.trim()} onClick={() => send(false)}>
+        <button className={primary} disabled={busy || !text.trim()} onClick={() => run(() => load())}>
           Preview
         </button>
-        <button className="chunk bg-gold px-4 py-2 font-medium text-navy disabled:opacity-40" disabled={busy || !preview || preview.problems.length > 0} onClick={() => send(true)}>
-          Save as draft
+        <button className="chunk bg-gold px-4 py-2 font-medium text-navy disabled:opacity-40" disabled={busy || blocked} onClick={() => run(save)}>
+          {preview?.existing ? "Overwrite prompt" : "Save as draft"}
         </button>
       </div>
       {preview && (
@@ -610,13 +644,48 @@ function Import({ onMsg, onSaved }: { onMsg: (m: string) => void; onSaved: (t: T
               ))}
             </ul>
           )}
+          {preview.existing && preview.plans && plan && (
+            <OverwritePanel
+              target={preview.existing}
+              plan={plan}
+              blockers={preview.blockers ?? []}
+              keep={keep}
+              onKeep={setKeep}
+              onUnpick={
+                preview.existing.found === "picked"
+                  ? () => {
+                      setPicked(null);
+                      void run(() => load({ picked: null }));
+                    }
+                  : undefined
+              }
+            />
+          )}
+          {!preview.existing && preview.choices && (
+            <PromptPicker
+              choices={preview.choices}
+              disabled={busy}
+              onPick={(id) => {
+                setPicked(id);
+                void run(() => load({ picked: id }));
+              }}
+            />
+          )}
           <p className="font-semibold">{preview.text || "No prompt"}</p>
           <p className="mb-2 text-xs text-muted">
             {preview.category || "No category"} · {preview.rows.length} answers
             {preview.rows.length < previewMin ? ` (needs ${previewMin} or more before it can be approved)` : ""}
           </p>
           <div className="mb-3">
-            <CompleteSetBox checked={completeSet ?? preview.completeSet} min={preview.minAnswers} onChange={setCompleteSet} />
+            <CompleteSetBox
+              checked={completeSet ?? preview.completeSet}
+              min={preview.minAnswers}
+              onChange={(checked) => {
+                setCompleteSet(checked);
+                // an overwrite's minimum depends on it, so its checks are run again
+                if (preview.existing) void run(() => load({ completeSet: checked }));
+              }}
+            />
           </div>
           {preview.note && <p className="mb-2 text-xs">{preview.note}</p>}
           {preview.links.length > 0 && <p className="mb-2 break-all text-xs text-muted">Sources: {preview.links.join(" | ")}</p>}

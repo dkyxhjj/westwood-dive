@@ -77,6 +77,43 @@ describe.each([
     expect((await store.getPrompt("past"))?.answers).toEqual(base.answers.map((a) => expect.objectContaining({ id: a.id })));
   });
 
+  it("overwrites a prompt only while it is as previewed, not archived and not in the live dive", async () => {
+    const store = make();
+    const base = (await store.listPrompts())[0];
+    const prompt = (id: string): Prompt => ({ ...base, id, archivedAt: undefined });
+    for (const id of ["free", "live", "soon", "old"]) await store.savePrompt(prompt(id));
+    await store.saveDaily({ date: "dive-1", puzzleNumber: 1, promptIds: ["old"], publishedAt: T0 });
+    await store.saveDaily({ date: "dive-2", puzzleNumber: 2, promptIds: ["live"], publishedAt: T0 + 1 });
+    await store.addScheduled({ puzzleNumber: 3, at: T0 + 9, promptIds: ["soon", "live"] });
+
+    const stamp = (await store.promptStamp("free"))!;
+    expect(stamp).toMatch(/^[0-9a-f]{32}$/);
+    expect(await store.promptStamp("free")).toBe(stamp);
+    expect(await store.promptStamp("nope")).toBeUndefined();
+
+    // changed since the preview (an alias added in another tab, say): refused, nothing saved
+    await store.savePrompt({ ...prompt("free"), fillers: ["the"] });
+    expect(await store.overwritePrompt({ ...prompt("free"), text: "New wording" }, stamp)).toEqual({ result: "stale" });
+    expect((await store.getPrompt("free"))?.text).toBe(base.text);
+
+    const fresh = (await store.promptStamp("free"))!;
+    expect(fresh).not.toBe(stamp);
+    expect(await store.overwritePrompt({ ...prompt("free"), text: "New wording" }, fresh)).toEqual({ result: "saved" });
+    expect((await store.getPrompt("free"))?.text).toBe("New wording");
+    // the save changed the record, so the old stamp no longer works
+    expect(await store.overwritePrompt({ ...prompt("free"), text: "Again" }, fresh)).toEqual({ result: "stale" });
+
+    // the scheduled dive is fine, a past dive is fine, the live one isn't (even when it's scheduled again)
+    expect((await store.overwritePrompt({ ...prompt("soon"), text: "S" }, (await store.promptStamp("soon"))!)).result).toBe("saved");
+    expect((await store.overwritePrompt({ ...prompt("old"), text: "O" }, (await store.promptStamp("old"))!)).result).toBe("saved");
+    expect(await store.overwritePrompt({ ...prompt("live"), text: "L" }, (await store.promptStamp("live"))!)).toEqual({ result: "live", live: 2 });
+    expect((await store.getPrompt("live"))?.text).toBe(base.text);
+
+    await store.removePrompt("old", T0);
+    expect(await store.overwritePrompt({ ...prompt("old"), text: "O2" }, (await store.promptStamp("old"))!)).toEqual({ result: "archived" });
+    expect(await store.overwritePrompt(prompt("nope"), stamp)).toEqual({ result: "not_found" });
+  });
+
   it("keeps referrals to their rules: one code each, one referrer each, counted once", async () => {
     const store = make();
     expect(await store.addReferralCode("amy-00000001", "AAAAAA", T0)).toBe("AAAAAA");
