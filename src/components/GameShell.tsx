@@ -436,7 +436,15 @@ export function GameShell() {
             <span className="flex items-center gap-2">
               {rc ? (
                 // the dive; the card itself says which question
-                <span>{g.run.counted ? `Dive #${g.run.puzzleNumber}` : "Practice dive"}</span>
+                <span className="pq-dive">
+                  {g.run.counted ? (
+                    <>
+                      Dive <b>#{g.run.puzzleNumber}</b>
+                    </>
+                  ) : (
+                    "Practice dive"
+                  )}
+                </span>
               ) : (
                 <>
                   <span>

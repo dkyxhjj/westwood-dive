@@ -116,6 +116,17 @@
   font-family: var(--font-display); font-size: 1.125rem; font-weight: 700; line-height: 1.2;
   letter-spacing: 0.04em; text-transform: uppercase; color: var(--color-navy);
 }
+/* the dive above the progress bar: big and bold in cream, its number in gold */
+.pq-dive {
+  display: inline-block;
+  font-family: var(--font-display); font-size: 1.625rem; font-weight: 700; line-height: 1.75rem;
+  letter-spacing: 0.01em; white-space: nowrap; color: #fff8e7;
+  text-shadow: 2px 2px 0 var(--color-navy);
+}
+.pq-dive b { font-weight: 700; color: var(--color-gold); }
+/* keyboard open: smaller, so the card keeps its room */
+.play.typing .pq-dive { font-size: 1.25rem; line-height: 1.375rem; }
+
 /* the card's question number, over its own room in the sheet: one line, short of the timer */
 .pq-number { white-space: nowrap; max-width: calc(100% - 2rem - 3.25rem - 0.75rem); overflow: hidden; text-overflow: ellipsis; }
 @media (min-width: 40rem) { .pq-number { max-width: calc(100% - 2.5rem - 4rem - 0.75rem); } }
