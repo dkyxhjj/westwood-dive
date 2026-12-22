@@ -3,7 +3,7 @@ export class GameError extends Error {
     public code: string,
     public status = 400,
     /** Extra values sent along with the code. */
-    public details: Record<string, number> = {},
+    public details: Record<string, unknown> = {},
   ) {
     super(code);
   }

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { SEED_PROMPTS } from "@/content/prompts";
@@ -5,7 +6,7 @@ import { afterMiss, isActive, isDone, reached, slotOutcome } from "../runState";
 import { stampRankTiers } from "../scoring";
 import { playerTag } from "../security";
 import type { ScheduledDive, Answer, Daily, FinalCounts, Prompt, Rating, Report, ReportStatus, PromptSlot, ReviewMark, Run, Submission, UnmatchedInput } from "../types";
-import type { PromptRemoval, PromptUsage, Referral, ReferralStats, RunGroup, RunPage, SlotGroup, Store } from "./types";
+import type { PromptOverwrite, PromptRemoval, PromptUsage, Referral, ReferralStats, RunGroup, RunPage, SlotGroup, Store } from "./types";
 
 interface Data {
   prompts: Record<string, Prompt>;
@@ -142,6 +143,24 @@ export class LocalStore implements Store {
     }
     this.persist();
     return { result, usage };
+  }
+  private stampOf(id: string) {
+    return Object.hasOwn(this.data.prompts, id) ? createHash("md5").update(JSON.stringify(this.data.prompts[id])).digest("hex") : undefined;
+  }
+  async promptStamp(id: string) {
+    return this.stampOf(id);
+  }
+  async overwritePrompt(p: Prompt, stamp: string): Promise<{ result: PromptOverwrite; live?: number }> {
+    // nothing is awaited between the checks and the change
+    const now = this.stampOf(p.id);
+    if (now === undefined) return { result: "not_found" };
+    if (now !== stamp) return { result: "stale" };
+    if (this.data.prompts[p.id].archivedAt) return { result: "archived" };
+    const blocked = this.usageOf(p.id).blockedBy;
+    if (blocked && !blocked.scheduled) return { result: "live", live: blocked.puzzleNumber };
+    this.data.prompts[p.id] = stampRankTiers(p);
+    this.persist();
+    return { result: "saved" };
   }
   async restorePrompt(id: string) {
     const p = this.data.prompts[id];
