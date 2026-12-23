@@ -13,9 +13,7 @@ import { ReviewTab } from "./ReviewTab";
 import { ScheduleTab } from "./ScheduleTab";
 import { StatsTab } from "./StatsTab";
 import { TierChip } from "./Tier";
-import { TierThemeToggle } from "./TierThemeToggle";
-import { ReferralsToggle } from "./ReferralsToggle";
-import { RemindersToggle } from "./RemindersToggle";
+import { SettingsTab } from "./SettingsTab";
 import { ApiError, btn, call, card, post, primary, danger, dangerOutline } from "./shared";
 import { TIERS } from "@/lib/scoring";
 import type { PreviewRow, Problem } from "@/lib/importAnswers";
@@ -23,7 +21,7 @@ import type { OverwritePlan, OverwriteTarget } from "@/lib/importPrompt";
 import { OverwritePanel, PromptPicker } from "./ImportOverwrite";
 import type { Prompt } from "@/lib/types";
 
-type Tab = "review" | "reports" | "stats" | "prompts" | "schedule" | "import";
+type Tab = "review" | "reports" | "stats" | "prompts" | "schedule" | "import" | "settings";
 
 export function AdminPanel() {
   const [authed, setAuthed] = useState<boolean | null>(null);
@@ -82,11 +80,9 @@ export function AdminPanel() {
           ))}
         </dl>
       )}
-      <TierThemeToggle onMsg={setMsg} />
-      <ReferralsToggle onMsg={setMsg} />
-      <RemindersToggle onMsg={setMsg} />
-      <nav className="paper flex flex-wrap justify-between !rounded-full py-1.5 pl-1.5 pr-2 text-sm">
-        {(["review", "reports", "stats", "prompts", "schedule", "import"] as Tab[]).map((t) => (
+      {/* seven tabs don't fit one row on a phone: 4 + 3 there, the one pill row from 430px */}
+      <nav className="paper grid grid-cols-4 gap-y-1 !rounded-[1.25rem] py-1.5 pl-1.5 pr-2 text-sm min-[430px]:flex min-[430px]:flex-wrap min-[430px]:justify-between min-[430px]:!rounded-full">
+        {(["review", "reports", "stats", "prompts", "schedule", "import", "settings"] as Tab[]).map((t) => (
           <button key={t} onClick={() => setTab(t)} className={`flex-auto whitespace-nowrap px-0.5 py-1.5 capitalize text-navy ${tab === t ? "chunk bg-gold" : "tab"}`}>
             {t}
             {t === "reports" && reportCount > 0 ? ` (${reportCount})` : ""}
@@ -104,6 +100,7 @@ export function AdminPanel() {
       {tab === "prompts" && <Prompts onMsg={setMsg} onSaved={showToast} view={viewing} onViewed={viewed} onSchedule={() => setTab("schedule")} />}
       {tab === "schedule" && <ScheduleTab onMsg={setMsg} />}
       {tab === "import" && <Import onMsg={setMsg} onSaved={showToast} />}
+      {tab === "settings" && <SettingsTab onMsg={setMsg} />}
       {toast && (
         <PromptToast
           key={toast.key}
