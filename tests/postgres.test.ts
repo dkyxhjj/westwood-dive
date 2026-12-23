@@ -77,6 +77,22 @@ describe.each([
     expect((await store.getPrompt("past"))?.answers).toEqual(base.answers.map((a) => expect.objectContaining({ id: a.id })));
   });
 
+  it("counts players of the dive before who came back, by player id, any version", async () => {
+    const store = make();
+    const of = (id: string, date: string, playerId: string, extra: Partial<Run> = {}) => store.saveRun({ ...run(id), date, playerId, ...extra });
+    expect(await store.cameBack("dive-1", "dive-2")).toEqual({ before: 0, back: 0 });
+    await of("a1", "dive-1", "amy");
+    await of("a1b", "dive-1", "amy", { counted: false }); // practice: same player
+    await of("b1", "dive-1", "bo", { version: 2 }); // a replaced version still counts
+    await of("c1", "dive-1", "cy");
+    await of("a2", "dive-2", "amy", { counted: false }); // any run counts as coming back
+    await of("b2", "dive-2", "bo");
+    await of("d2", "dive-2", "di"); // new player: not in either count
+    await of("c3", "dive-3", "cy"); // skipped a dive
+    expect(await store.cameBack("dive-1", "dive-2")).toEqual({ before: 3, back: 2 });
+    expect(await store.cameBack("dive-2", "dive-3")).toEqual({ before: 3, back: 0 });
+  });
+
   it("overwrites a prompt only while it is as previewed, not archived and not in the live dive", async () => {
     const store = make();
     const base = (await store.listPrompts())[0];

@@ -96,6 +96,18 @@ describe.each([
     }
   });
 
+  it("says how many players of the dive before came back, without player ids", async () => {
+    await seed();
+    expect((await get("stats/summary")).body.cameBack).toBeNull(); // first dive: a dash
+    await publishNewDive(await firstSeven(), 2, T0);
+    await play(TWO, ["slow"], T0 + 1000);
+    await play("someone-new-cookie", ["slow"], T0 + 2000);
+    const { body, text } = await get("stats/summary");
+    expect(body.cameBack).toEqual({ dive: 1, before: 3, back: 1 });
+    for (const id of [...PLAYERS, "someone-new-cookie"]) expect(text).not.toContain(id);
+    expect((await get("stats/summary?dive=1")).body.cameBack).toBeNull();
+  });
+
   it("counts the seeded runs, leaving practice out of averages and picks", async () => {
     const { scores } = await seed();
     const { body } = await get("stats/summary");

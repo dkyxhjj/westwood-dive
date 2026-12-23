@@ -20,11 +20,12 @@ const percent = (n: number, of: number) => (of ? Math.round((n / of) * 1000) / 1
 const average = (sum: number, n: number) => (n ? Math.round((sum / n) * 10) / 10 : null);
 
 /** The dive with this number, or the current one. */
-async function diveFor(number: string | null): Promise<{ daily: Daily; dives: number[] }> {
+async function diveFor(number: string | null): Promise<{ daily: Daily; dives: number[]; before?: Daily }> {
   const dailies = await getStore().listDailies();
   const daily = number ? dailies.find((d) => String(d.puzzleNumber) === number) : dailies.at(-1);
   if (!daily) throw new GameError(number ? "no_such_dive" : "no_dive", 404);
-  return { daily, dives: dailies.map((d) => d.puzzleNumber).reverse() };
+  const before = dailies.find((d) => d.puzzleNumber === daily.puzzleNumber - 1);
+  return { daily, dives: dailies.map((d) => d.puzzleNumber).reverse(), before };
 }
 
 /** The middle of scores given as sorted [score, runs] pairs. */
@@ -40,8 +41,10 @@ function median(scores: [number, number][], n: number): number | null {
 /** The newest version of one dive. Averages, scores and picks are counted runs only. */
 export async function diveSummary(number: string | null, now = Date.now()) {
   const store = getStore();
-  const { daily, dives } = await diveFor(number);
+  const { daily, dives, before } = await diveFor(number);
   const version = daily.version ?? 1;
+  // players are matched by id inside the store; only the two counts come back
+  const back = before ? { dive: before.puzzleNumber, ...(await store.cameBack(before.date, daily.date)) } : null;
   const { groups, players } = await store.diveRunGroups(daily.date, version, now);
   const sum = (keep: (g: (typeof groups)[number]) => boolean) => groups.filter(keep).reduce((n, g) => n + g.runs, 0);
 
@@ -117,6 +120,8 @@ export async function diveSummary(number: string | null, now = Date.now()) {
       abandoned: sum((g) => g.counted && !g.done && !g.quit && !g.active),
       allTime: (await store.getRunTotals(["all"])).all,
     },
+    /** Players of the dive before who started any run on this one; null on the first dive. */
+    cameBack: back,
     spread,
     dropOff,
     quitsAfterMiss: stops ? Math.round((stopped.reduce((t, g) => t + (g.afterMiss ? g.runs : 0), 0) / stops) * 100) : null,

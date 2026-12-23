@@ -226,6 +226,13 @@ function SummaryView({ data, onMsg }: { data: Summary; onMsg: OnMsg }) {
             </div>
           ))}
         </dl>
+        <div className="paper mt-2 px-3 py-2 text-center">
+          <p className="text-xs text-muted">{data.cameBack ? `Came back from Dive ${data.cameBack.dive}` : "Came back from the dive before"}</p>
+          <p className="text-lg font-semibold">
+            {data.cameBack ? `${num(data.cameBack.back)} of ${num(data.cameBack.before)} (${data.cameBack.before ? Math.round((data.cameBack.back / data.cameBack.before) * 100) : 0}%)` : "–"}
+          </p>
+          <p className="text-xs text-muted">Goes by browser: someone who switches browser or clears cookies looks new.</p>
+        </div>
         <p className="mt-2 text-xs">
           Scores, tiers and picks are counted runs only.
           {data.version > 1 && ` This dive was replaced: these numbers are for version ${data.version}.`}
