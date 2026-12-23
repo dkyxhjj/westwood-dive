@@ -11,7 +11,7 @@ import { Countdown } from "./Countdown";
 import { cardColor, FriendsInvited, InviteCard } from "./referral/InviteCard";
 import { refreshReferral, useReferral } from "./referral/useReferral";
 import type { MyReferral } from "@/lib/referrals";
-import { shareOf, useDetails, YourAnswers } from "./ResultsSummary";
+import { FriendResult, shareOf, useDetails, YourAnswers } from "./ResultsSummary";
 import { tierLine } from "./ScoreSquares";
 import { RESULTS } from "./theme/parts";
 import { useTierTheme } from "./theme/TierThemeProvider";
@@ -144,6 +144,7 @@ export function DoneView({
             <Head slots={played.slots} total={played.totalScore} max={played.maxScore} average={mine?.average ?? null} />
             {rc && <FriendsInvited me={referral} />}
             <Tally slots={played.slots} />
+            <FriendResult summary={played} />
             {!results.bare && (
               <>
                 <FullDiveBadge slots={played.slots} />

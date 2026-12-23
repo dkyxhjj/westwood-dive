@@ -1,5 +1,6 @@
 "use client";
 
+import { BEAT_EVENT, BEAT_PARAM, beatKey, parseBeat, savedBeat } from "@/lib/beat";
 import { rareText } from "@/lib/rareLine";
 import { useEffect, useRef, useState } from "react";
 import { createPortal, flushSync } from "react-dom";
@@ -29,6 +30,8 @@ interface Today {
   published: boolean;
   version: number;
   puzzleNumber: number | null;
+  /** The most a run of the current dive can score. */
+  maxScore?: number | null;
   previous: number | null;
   /** When the next dive is scheduled for, ms UTC. */
   nextAt: number | null;
@@ -152,6 +155,33 @@ function useInvite(): boolean {
   return invited;
 }
 
+/**
+ * /?beat=DIVE-SCORE from a friend's share: kept in localStorage by dive number when it is for the
+ * current dive and a valid score, and taken out of the address. Only text on this device.
+ */
+function useBeat(today: Today | null): number | null {
+  const [raw] = useState(() => (typeof window === "undefined" ? null : new URL(window.location.href).searchParams.get(BEAT_PARAM)));
+  const [score, setScore] = useState<number | null>(null);
+  useEffect(() => {
+    if (raw === null) return;
+    const url = new URL(window.location.href);
+    url.searchParams.delete(BEAT_PARAM);
+    window.history.replaceState(null, "", url.pathname + url.search + url.hash);
+  }, [raw]);
+  useEffect(() => {
+    if (!today?.puzzleNumber || !today.maxScore) return;
+    const beat = parseBeat(raw, today.puzzleNumber, today.maxScore);
+    try {
+      if (beat) {
+        localStorage.setItem(beatKey(beat.dive), String(beat.score));
+        window.dispatchEvent(new Event(BEAT_EVENT));
+      }
+    } catch {}
+    setScore(savedBeat(today.puzzleNumber, today.maxScore));
+  }, [raw, today]);
+  return score;
+}
+
 function InvitedLine() {
   return <p className="text-center text-sm font-semibold text-[#fff8e7]">A friend invited you to Bruin Dive.</p>;
 }
@@ -241,6 +271,7 @@ export function GameShell() {
   const [wantStart] = useState(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).has("start"));
 
   const invited = useInvite();
+  const friend = useBeat(today);
 
   useEffect(() => {
     fetch("/api/stats/public")
@@ -648,6 +679,7 @@ export function GameShell() {
         played={runs?.total ?? null}
         loading={g.phase === "loading"}
         disabled={!today || g.phase === "loading"}
+        friend={friend}
         onStart={() => g.start()}
       />
       {today?.previous != null && <RevealPanel dive={today.previous} />}

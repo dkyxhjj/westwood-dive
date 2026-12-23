@@ -1,4 +1,5 @@
 import { currentDive } from "@/lib/game";
+import { TIERS } from "@/lib/scoring";
 import { handle, json } from "@/lib/http";
 import { getStore } from "@/lib/store";
 
@@ -16,6 +17,8 @@ export async function GET() {
       published: !!dive,
       version: dive?.version ?? 1,
       puzzleNumber: dive?.puzzleNumber ?? null,
+      /** The most a run of it can score: what a "beat my score" link is checked against. */
+      maxScore: dive ? dive.promptIds.length * TIERS[0].points : null,
       previous: dive && dive.puzzleNumber > 1 ? dive.puzzleNumber - 1 : null,
       // only the time: nothing else about a scheduled dive is public
       nextAt: (await getStore().getScheduled())?.at ?? null,

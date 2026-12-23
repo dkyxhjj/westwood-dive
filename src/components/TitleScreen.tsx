@@ -65,6 +65,7 @@ export function TitleScreen({
   played,
   loading,
   disabled,
+  friend = null,
   onStart,
 }: {
   /** Null while the current dive is still being fetched. */
@@ -76,6 +77,8 @@ export function TitleScreen({
   played: number | null;
   loading?: boolean;
   disabled?: boolean;
+  /** A friend's score on this dive, from their "beat my score" link. */
+  friend?: number | null;
   onStart: () => void;
 }) {
   const rc = isReportCard(useTierTheme());
@@ -106,6 +109,7 @@ export function TitleScreen({
         </section>
       </div>
       <TierLadder />
+      {friend !== null && <p className="friend-target text-base font-bold text-heading">A friend scored {friend} on this dive. Can you beat it?</p>}
       <button onClick={onStart} disabled={disabled} className="chunk w-full bg-gold px-6 py-4 text-xl font-medium text-navy disabled:opacity-50">
         {loading ? "Diving…" : "Start the dive"}
       </button>
