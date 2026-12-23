@@ -1,10 +1,11 @@
 import { startRun } from "@/lib/game";
-import { clientIp, handle, json, playerId, rateLimit } from "@/lib/http";
+import { clientIp, handle, json, playerId } from "@/lib/http";
+import { limitPlayer } from "@/lib/limits";
 
 export async function POST() {
   return handle(async () => {
-    await rateLimit("start", 10);
-    const res = await startRun({ playerId: await playerId(), ip: await clientIp() });
-    return json(res);
+    const [player, ip] = [await playerId(), await clientIp()];
+    await limitPlayer("start", player, ip);
+    return json(await startRun({ playerId: player, ip }));
   });
 }

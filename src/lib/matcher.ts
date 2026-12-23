@@ -114,11 +114,13 @@ export function compileMatcher(prompt: Prompt): CompiledMatcher {
     const bareWords = words.filter((w) => !fillerSet.has(w));
     const bare = bareWords.join("");
 
-    const hits = [full, bare].filter((k) => k && exact.has(k));
-    if (hits.length) {
-      // the answer's own name, where either form is it
-      const named = hits.find((k) => own.has(k));
-      const id = exact.get(named ?? hits[0])!;
+    // What was typed, word for word, beats the same with filler words taken out: "The Young" that
+    // is one answer's alias stays that answer even when "Young" alone is another's own name.
+    const key = exact.has(full) ? full : bare && exact.has(bare) ? bare : null;
+    if (key) {
+      const id = exact.get(key)!;
+      // the answer's own name, where either form is it (for this same answer)
+      const named = own.has(key) || (key === full && !!bare && exact.get(bare) === id && own.has(bare));
       return { ok: true, answerId: id, canonical: canonicalById.get(id)!, matchedBy: "exact", normalized: full, distance: 0, alias: !named };
     }
 

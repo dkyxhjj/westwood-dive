@@ -77,3 +77,21 @@ describe("damerau-levenshtein", () => {
     expect(maxEdits(9)).toBe(2);
   });
 });
+
+describe("full input before the filler-stripped one", () => {
+  const landmark = SEED_PROMPTS.find((p) => p.id === "campus-landmark")!;
+  const m = compileMatcher(landmark);
+
+  it("keeps an alias typed in full on its own answer, as an alias", () => {
+    // "Bruin Bear" alone is another answer's own name; it used to win and score at once
+    expect(m.match("Bruin Bear Plaza")).toMatchObject({ ok: true, answerId: "bruinplaza", matchedBy: "exact", alias: true });
+    expect(m.match("Bruin Bear")).toMatchObject({ ok: true, answerId: "bear", alias: false });
+  });
+
+  it("still reads an answer's own name when only the stripped form is it", () => {
+    // "the bruin bear": the full input is no key; without "the" it is the bear's own name
+    expect(m.match("The Bruin Bear")).toMatchObject({ ok: true, answerId: "bear", alias: false });
+    // both forms the same answer: its own name wins over the alias
+    expect(m.match("The Inverted Fountain")).toMatchObject({ ok: true, answerId: "inverted", alias: false });
+  });
+});

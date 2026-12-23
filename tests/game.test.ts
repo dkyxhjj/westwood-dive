@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resetStore } from "@/lib/store";
 import { finalizeDive, finishRun, getReveal, getRunPrompt, runState, startRun, submitAnswer } from "@/lib/game";
 import { publishNewDive } from "@/lib/schedule";
-import { firstSeven } from "./helpers";
+import { firstSeven, freshSeven } from "./helpers";
 import { ANSWER_MS, GRACE_MS } from "@/lib/time";
 import { getStore } from "@/lib/store";
 
@@ -71,7 +71,7 @@ describe("dive flow", () => {
 
     // the reveal waits for the next dive
     await expect(getReveal("1", now)).rejects.toThrow("not_available_yet");
-    await publishNewDive(await firstSeven());
+    await publishNewDive(await freshSeven());
     const reveal = await getReveal("1", now);
     expect(reveal.prompts).toHaveLength(7);
     expect(reveal.prompts[0].top[0].count).toBe(1);
