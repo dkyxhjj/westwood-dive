@@ -2,7 +2,7 @@ import { OVERALL_FLOORS, overallTier } from "@/lib/reportCard";
 import { PGlite } from "@electric-sql/pglite";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { GET as adminGet, POST as adminPost } from "@/app/api/admin/[...path]/route";
-import { finishRun, getRunPrompt, startRun, submitAnswer } from "@/lib/game";
+import { finishRun, getRunPrompt, quitRun, startRun, submitAnswer } from "@/lib/game";
 import { publishNewDive } from "@/lib/schedule";
 import { playerTag } from "@/lib/security";
 import { getStore, resetStore } from "@/lib/store";
@@ -140,6 +140,53 @@ describe.each([
     );
     expect(res.status).toBe(200);
     expect((await get(`stats/answers?prompt=${second.promptId}`)).body.rejected[0].matchesNow).toBe("Zzz Qqq");
+  });
+
+  it("counts finished runs and where quit or abandoned runs stopped, leaving out runs still going", async () => {
+    await seed(); // two finished, one practice, one abandoned on prompt 1
+    const quitter = await play("quitter-cookie", ["good", "good", "bad"], T0 - HOUR + 4000);
+    await quitRun(quitter, T0 - HOUR + 5000);
+    await play("still-playing-cookie", ["good", "good"], T0 - 60_000); // seen a minute ago
+    const { body } = await get("stats/summary");
+    expect(body.finished).toBe(2);
+    expect(body.maxScore).toBe(700);
+    expect(body.leftAt).toEqual([1, 0, 1, 0, 0, 0, 0]);
+    // the run still going is in the bands but in no prompt's "left here"
+    expect(body.dropOff.slice(0, 3)).toEqual([5, 4, 3]);
+    expect(body.tiles).toMatchObject({ counted: 5, quitButton: 1, abandoned: 1 });
+
+    // a practice run that stops counts nowhere
+    await play(ONE, ["slow"], T0 - HOUR + 6000);
+    expect((await get("stats/summary")).body.leftAt).toEqual([1, 0, 1, 0, 0, 0, 0]);
+  });
+
+  it("gives players per dive for the latest eight, and who also played the dive before, without player ids", async () => {
+    await seed(); // dive 1: three players
+    let body = (await get("stats/summary")).body;
+    expect(body.history).toEqual([{ dive: 1, players: 3, back: null }]);
+    await publishNewDive(await firstSeven(), 2, T0);
+    await play(TWO, ["slow"], T0 + 1000);
+    await play("someone-new-cookie", ["slow"], T0 + 2000);
+    const { text } = await get("stats/summary");
+    body = JSON.parse(text);
+    expect(body.history).toEqual([
+      { dive: 1, players: 3, back: null },
+      { dive: 2, players: 2, back: 1 },
+    ]);
+    for (const id of [...PLAYERS, "someone-new-cookie"]) expect(text).not.toContain(id);
+    // an older dive sees the same columns
+    expect((await get("stats/summary?dive=1")).body.history).toEqual(body.history);
+
+    // eight at most: the newest eight, oldest first
+    for (let n = 3; n <= 10; n++) await publishNewDive(await firstSeven(), n, T0 + n * HOUR);
+    await play(TWO, ["slow"], T0 + 10 * HOUR + 1000);
+    const latest = (await get("stats/summary")).body.history;
+    expect(latest.map((h: { dive: number }) => h.dive)).toEqual([3, 4, 5, 6, 7, 8, 9, 10]);
+    expect(latest[0]).toEqual({ dive: 3, players: 0, back: 0 });
+    expect(latest.at(-1)).toEqual({ dive: 10, players: 1, back: 0 });
+    // a dive older than those is shown with the dive after it
+    expect((await get("stats/summary?dive=1")).body.history.map((h: { dive: number }) => h.dive)).toEqual([1, 2]);
+    expect((await get("stats/summary?dive=2")).body.history.map((h: { dive: number }) => h.dive)).toEqual([1, 2, 3]);
   });
 
   it("lists, filters, searches and pages runs under hashed player ids", async () => {

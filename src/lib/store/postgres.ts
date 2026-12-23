@@ -359,6 +359,20 @@ export class PgStore implements Store {
     );
     return { before: Number(row.before), back: Number(row.back) };
   }
+  async diveReturns(dives: { date: string; before: string | null }[]) {
+    if (!dives.length) return [];
+    const rows = await this.run(
+      `with wanted as (select * from unnest($1::text[], $2::text[]) with ordinality as w(date, before, i)),
+            p as (select distinct date, data->>'playerId' as player from wd_runs
+                  where date in (select date from wanted union select before from wanted where before is not null))
+       select w.i, (select count(*) from p where p.date = w.date)::int as players,
+         case when w.before is null then null
+              else (select count(*) from p a join p b using (player) where a.date = w.date and b.date = w.before)::int end as back
+       from wanted w order by w.i`,
+      [dives.map((d) => d.date), dives.map((d) => d.before)],
+    );
+    return rows.map((r) => ({ players: Number(r.players), back: r.back === null ? null : Number(r.back) }));
+  }
   async diveSlotGroups(date: string, version: number, now: number) {
     const rows = await this.run(
       `select s->>'promptId' as prompt_id,
