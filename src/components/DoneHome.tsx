@@ -11,11 +11,64 @@ import { Countdown } from "./Countdown";
 import { cardColor, FriendsInvited, InviteCard } from "./referral/InviteCard";
 import { refreshReferral, useReferral } from "./referral/useReferral";
 import type { MyReferral } from "@/lib/referrals";
-import { shareOf, useDetails, YourAnswers } from "./ResultsSummary";
+import { FriendResult, shareOf, useDetails, YourAnswers } from "./ResultsSummary";
 import { tierLine } from "./ScoreSquares";
 import { RESULTS } from "./theme/parts";
 import { useTierTheme } from "./theme/TierThemeProvider";
 import { isReportCard } from "@/lib/tierThemes";
+import { googleReminderLink, REMINDER } from "@/lib/reminder";
+
+const clock = (h: number, m: number) => `${h % 12 || 12}:${String(m).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`;
+
+/**
+ * "Remind me": a nightly event in the player's own calendar. iPhone and desktop get the .ics file;
+ * Android gets Google Calendar. The Google link is also a small second choice, because in-app
+ * browsers (Instagram and the like) often won't open .ics files.
+ */
+function RemindMe() {
+  const [android, setAndroid] = useState(false);
+  const [google, setGoogle] = useState<string | null>(null);
+  useEffect(() => {
+    setAndroid(/Android/i.test(navigator.userAgent));
+    setGoogle(googleReminderLink(Date.now(), window.location.origin));
+  }, []);
+  const primary = android && google ? google : "/api/reminder";
+  return (
+    <div className="remind-me flex flex-col items-center gap-1">
+      <a href={primary} {...(android ? { target: "_blank", rel: "noopener" } : {})} className="chunk bg-cream px-5 py-2 font-semibold text-navy">
+        Remind me
+      </a>
+      <p className="text-xs text-muted">
+        {clock(REMINDER.hour, REMINDER.minute)} Pacific, every night for {REMINDER.nights} nights
+        {!android && google && (
+          <>
+            {" · "}
+            <a href={google} target="_blank" rel="noopener" className="whitespace-nowrap text-link underline underline-offset-2">
+              Google Calendar
+            </a>
+          </>
+        )}
+      </p>
+    </div>
+  );
+}
+
+/** Under Share result: when the next dive is up, what it does for the streak, and the reminder. */
+function ComeBack({ dive, streak, nextAt, reminders }: { dive: number; streak: number; nextAt?: number | null; reminders: boolean }) {
+  return (
+    <div className="come-back flex flex-col items-center gap-2">
+      <p className="text-sm text-muted" aria-live="off">
+        {nextAt ? <Countdown at={nextAt} /> : "Next dive coming soon"}
+      </p>
+      {streak > 0 && (
+        <p className="streak-next text-sm font-semibold text-heading">
+          Play Dive #{dive + 1} to make it a {streak + 1}-dive streak
+        </p>
+      )}
+      {reminders && <RemindMe />}
+    </div>
+  );
+}
 
 export interface PublicStats {
   total: number | null;
@@ -89,11 +142,14 @@ export function DoneView({
   referral = null,
   onColor = () => {},
   nextAt,
+  reminders = false,
   copy,
   onShare,
   onPractice,
 }: {
   played: FinishSummary;
+  /** The admin's "Remind me" switch. */
+  reminders?: boolean;
   streak: Streak | null;
   mine: MyStats | null;
   runs: PublicStats | null;
@@ -119,9 +175,6 @@ export function DoneView({
         <Tile icon={goggles} label="Your dives" value={mine ? format(mine.dives) : "…"} />
         {runs?.total != null && <Tile icon={wave} label="Dives played" value={format(runs.total)} under={`${format(runs.dive ?? 0)} on this dive`} />}
       </div>
-      <p className="text-sm text-muted" aria-live="off">
-        {nextAt ? <Countdown at={nextAt} /> : "Next dive coming soon"}
-      </p>
     </>
   );
   const share = (
@@ -130,6 +183,7 @@ export function DoneView({
         {copy === "copied" ? "Copied" : "Share result"}
       </button>
       {copy === "failed" && <p className="text-sm">Couldn&apos;t copy. Open See answers and copy the text there.</p>}
+      <ComeBack dive={played.puzzleNumber} streak={streak?.current ?? 0} nextAt={nextAt} reminders={reminders} />
       {referral && <InviteCard me={referral} onColor={onColor} />}
     </>
   );
@@ -144,6 +198,7 @@ export function DoneView({
             <Head slots={played.slots} total={played.totalScore} max={played.maxScore} average={mine?.average ?? null} />
             {rc && <FriendsInvited me={referral} />}
             <Tally slots={played.slots} />
+            <FriendResult summary={played} />
             {!results.bare && (
               <>
                 <FullDiveBadge slots={played.slots} />
@@ -190,7 +245,7 @@ const getJson = <T,>(url: string) =>
     .then((r) => (r.ok ? (r.json() as Promise<T>) : null))
     .catch(() => null);
 
-export function DoneHome({ played, streak, nextAt, onPractice }: { played: FinishSummary; streak: Streak | null; nextAt?: number | null; onPractice: () => void }) {
+export function DoneHome({ played, streak, nextAt, reminders = false, onPractice }: { played: FinishSummary; streak: Streak | null; nextAt?: number | null; reminders?: boolean; onPractice: () => void }) {
   const [mine, setMine] = useState<MyStats | null>(null);
   const [runs, setRuns] = useState<PublicStats | null>(null);
   const [copy, setCopy] = useState<"idle" | "copied" | "failed">("idle");
@@ -228,5 +283,5 @@ export function DoneHome({ played, streak, nextAt, onPractice }: { played: Finis
     }
   }
 
-  return <DoneView nextAt={nextAt} played={played} streak={streak} mine={mine} runs={runs} betterThan={betterThan} referral={referral} onColor={setColor} copy={copy} onShare={share} onPractice={onPractice} />;
+  return <DoneView nextAt={nextAt} reminders={reminders} played={played} streak={streak} mine={mine} runs={runs} betterThan={betterThan} referral={referral} onColor={setColor} copy={copy} onShare={share} onPractice={onPractice} />;
 }

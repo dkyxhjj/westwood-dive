@@ -1,5 +1,7 @@
 "use client";
 
+import { BEAT_EVENT, BEAT_PARAM, beatKey, parseBeat, savedBeat } from "@/lib/beat";
+import { rareText } from "@/lib/rareLine";
 import { useEffect, useRef, useState } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { liveStreak, onLastCard, readStreak, resultKey, useGame, type FinishSummary, type Streak, type Suggestion } from "@/store/game";
@@ -28,6 +30,10 @@ interface Today {
   published: boolean;
   version: number;
   puzzleNumber: number | null;
+  /** The most a run of the current dive can score. */
+  maxScore?: number | null;
+  /** The admin's "Remind me" switch. */
+  reminders?: boolean;
   previous: number | null;
   /** When the next dive is scheduled for, ms UTC. */
   nextAt: number | null;
@@ -151,6 +157,33 @@ function useInvite(): boolean {
   return invited;
 }
 
+/**
+ * /?beat=DIVE-SCORE from a friend's share: kept in localStorage by dive number when it is for the
+ * current dive and a valid score, and taken out of the address. Only text on this device.
+ */
+function useBeat(today: Today | null): number | null {
+  const [raw] = useState(() => (typeof window === "undefined" ? null : new URL(window.location.href).searchParams.get(BEAT_PARAM)));
+  const [score, setScore] = useState<number | null>(null);
+  useEffect(() => {
+    if (raw === null) return;
+    const url = new URL(window.location.href);
+    url.searchParams.delete(BEAT_PARAM);
+    window.history.replaceState(null, "", url.pathname + url.search + url.hash);
+  }, [raw]);
+  useEffect(() => {
+    if (!today?.puzzleNumber || !today.maxScore) return;
+    const beat = parseBeat(raw, today.puzzleNumber, today.maxScore);
+    try {
+      if (beat) {
+        localStorage.setItem(beatKey(beat.dive), String(beat.score));
+        window.dispatchEvent(new Event(BEAT_EVENT));
+      }
+    } catch {}
+    setScore(savedBeat(today.puzzleNumber, today.maxScore));
+  }, [raw, today]);
+  return score;
+}
+
 function InvitedLine() {
   return <p className="text-center text-sm font-semibold text-[#fff8e7]">A friend invited you to Bruin Dive.</p>;
 }
@@ -240,6 +273,7 @@ export function GameShell() {
   const [wantStart] = useState(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).has("start"));
 
   const invited = useInvite();
+  const friend = useBeat(today);
 
   useEffect(() => {
     fetch("/api/stats/public")
@@ -394,7 +428,7 @@ export function GameShell() {
         <div className="results-enter">
           {/* a counted run lands on the finished screen; a practice run shows what it scored */}
           {g.summary.counted ? (
-            <DoneScreen nextAt={today?.nextAt} played={g.summary} streak={shown} onPractice={() => g.start()} />
+            <DoneScreen nextAt={today?.nextAt} reminders={!!today?.reminders} played={g.summary} streak={shown} onPractice={() => g.start()} />
           ) : (
             <ResultsSummary summary={g.summary} onReplay={() => g.start()} nextAt={today?.nextAt} />
           )}
@@ -552,7 +586,7 @@ export function GameShell() {
             )}
             {g.phase === "feedback" && fb && (
               <div className="absolute -inset-0.5 z-10">
-                <TierGraphic key={p?.index} timeout={fb.timeout} tier={fb.tier} answer={fb.answer} points={fb.points} prompt={p?.text} />
+                <TierGraphic key={p?.index} timeout={fb.timeout} tier={fb.tier} answer={fb.answer} points={fb.points} prompt={p?.text} note={fb.rare && rareText(fb.rare, fb.answer)} />
               </div>
             )}
           </div>
@@ -561,7 +595,7 @@ export function GameShell() {
           )}
         </div>
         <p className="sr-only" role="status">
-          {g.phase === "feedback" && fb ? announce(fb, theme) : ""}
+          {g.phase === "feedback" && fb ? `${announce(fb, theme)}${fb.rare ? ` ${rareText(fb.rare, fb.answer)}` : ""}` : ""}
         </p>
 
         {g.phase === "feedback" && (
@@ -633,7 +667,7 @@ export function GameShell() {
       </>
     );
 
-  if (played) return <DoneScreen nextAt={today?.nextAt} played={played} streak={shown} onPractice={() => g.start()} />;
+  if (played) return <DoneScreen nextAt={today?.nextAt} reminders={!!today?.reminders} played={played} streak={shown} onPractice={() => g.start()} />;
 
   // Home
   return (
@@ -647,6 +681,7 @@ export function GameShell() {
         played={runs?.total ?? null}
         loading={g.phase === "loading"}
         disabled={!today || g.phase === "loading"}
+        friend={friend}
         onStart={() => g.start()}
       />
       {today?.previous != null && <RevealPanel dive={today.previous} />}

@@ -350,6 +350,15 @@ export class PgStore implements Store {
       players: Number(players),
     };
   }
+  async cameBack(before: string, date: string) {
+    const [row] = await this.run(
+      `with was as (select distinct data->>'playerId' as player from wd_runs where date = $1),
+            now as (select distinct data->>'playerId' as player from wd_runs where date = $2)
+       select (select count(*) from was)::int as before, (select count(*) from was join now using (player))::int as back`,
+      [before, date],
+    );
+    return { before: Number(row.before), back: Number(row.back) };
+  }
   async diveSlotGroups(date: string, version: number, now: number) {
     const rows = await this.run(
       `select s->>'promptId' as prompt_id,

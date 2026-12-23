@@ -14,6 +14,7 @@ import { RESULTS } from "./theme/parts";
 import { useTierTheme } from "./theme/TierThemeProvider";
 import { isReportCard, shareFor, styleOf } from "@/lib/tierThemes";
 import { ShareButton } from "./ShareButton";
+import { BEAT_EVENT, beatLine, beatLink, savedBeat } from "@/lib/beat";
 import { useReferral } from "./referral/useReferral";
 import { cardColor, FriendsInvited } from "./referral/InviteCard";
 import { Countdown } from "./Countdown";
@@ -22,8 +23,26 @@ import { Countdown } from "./Countdown";
  * The share text, made now rather than taken from the saved result, so it follows the preset.
  * The address is the player's referral link if they have one, else the saved text's last line.
  */
-export const shareOf = (theme: Parameters<typeof shareFor>[0], s: FinishSummary, link?: string | null) =>
-  shareFor(theme, { puzzle: s.puzzleNumber, total: s.totalScore, max: s.maxScore, tiers: s.slots.map((x) => x.tier), url: link || (s.share.split("\n").at(-1) ?? "") });
+export function shareOf(theme: Parameters<typeof shareFor>[0], s: FinishSummary, link?: string | null): string {
+  const url = link || (s.share.split("\n").at(-1) ?? "");
+  // a counted run gives the friend a score to beat: "Beat my 430:" over the link, and beat=dive-score on it
+  const beat = s.counted ? beatLink(url, s.puzzleNumber, s.totalScore) : null;
+  return shareFor(theme, { puzzle: s.puzzleNumber, total: s.totalScore, max: s.maxScore, tiers: s.slots.map((x) => x.tier), url: beat ? `Beat my ${s.totalScore}:\n${beat}` : url });
+}
+
+/** Under a finished counted run's total: how it went against the friend whose link was opened. */
+export function FriendResult({ summary }: { summary: FinishSummary }) {
+  const [friend, setFriend] = useState<number | null>(null);
+  useEffect(() => {
+    const read = () => setFriend(summary.counted ? savedBeat(summary.puzzleNumber, summary.maxScore) : null);
+    read();
+    // a link opened on this page load is saved after this page first shows
+    window.addEventListener(BEAT_EVENT, read);
+    return () => window.removeEventListener(BEAT_EVENT, read);
+  }, [summary]);
+  if (friend === null) return null;
+  return <p className="friend-result text-sm font-bold text-heading">{beatLine(summary.totalScore, friend)}</p>;
+}
 
 /** Typed misses and, once the reveal is open, pick shares. The page works without them. */
 export function useDetails(runId: string, token?: string): SlotDetail[] {
@@ -96,6 +115,7 @@ export function ResultsSummary({ summary, onReplay, revealOpen, nextAt }: { summ
               )}
             </div>
             <Tally slots={summary.slots} />
+            <FriendResult summary={summary} />
             {!summary.counted && <p className="text-sm text-muted">Practice run: it didn&apos;t change this dive&apos;s counts.</p>}
           </div>
         </section>

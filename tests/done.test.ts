@@ -76,11 +76,37 @@ describe("the finished screen", () => {
         children: createElement(DoneView, { played: { ...played, token: "t" }, streak: null, mine: { dives: 1, average: 300 }, runs: null, copy: "idle", onShare: () => {}, onPractice: () => {} }),
       }),
     ).replace(/<!-- -->/g, "");
-    const order = ["Report card", "How was tonight", "Share result", "Streak", "Next dive", "Your answers", "See answers", "Practice run", "How to play"].map((t) => html.indexOf(t));
+    // the next dive's countdown sits right under Share result, before the stats
+    const order = ["Report card", "How was tonight", "Share result", "Next dive", "Streak", "Your answers", "See answers", "Practice run", "How to play"].map((t) => html.indexOf(t));
     expect(order).not.toContain(-1);
     expect(order).toEqual([...order].sort((a, b) => a - b));
     // everything on it turns cream
     expect(html).toContain("rc-page");
+  });
+
+  it("says what the next dive does for the streak, and leaves it out with no streak", () => {
+    const view = (current: number, reminders = false) =>
+      renderToStaticMarkup(
+        createElement(TierThemeProvider, {
+          id: "report-card",
+          children: createElement(DoneView, { played, streak: { last: played.puzzleNumber, current, best: 3 }, mine: null, runs: null, reminders, copy: "idle", onShare: () => {}, onPractice: () => {} }),
+        }),
+      ).replace(/<!-- -->/g, "");
+    const html = view(1);
+    expect(html).toContain(`Play Dive #${played.puzzleNumber + 1} to make it a 2-dive streak`);
+    expect(html.indexOf("Share result")).toBeLessThan(html.indexOf("to make it a"));
+    expect(view(4)).toContain("to make it a 5-dive streak");
+    expect(view(0)).not.toContain("to make it a");
+    expect(view(0)).not.toMatch(/keep your streak/i);
+  });
+
+  it("offers Remind me only when the admin has it on", () => {
+    const view = (reminders: boolean) =>
+      renderToStaticMarkup(createElement(TierThemeProvider, { id: "classic", children: createElement(DoneView, { played, streak: null, mine: null, runs: null, reminders, copy: "idle", onShare: () => {}, onPractice: () => {} }) }));
+    expect(view(false)).not.toContain("Remind me");
+    const on = view(true);
+    expect(on).toContain("Remind me");
+    expect(on).toContain('href="/api/reminder"');
   });
 
   it("asks for a rating on a gold card, 1 to 5, under both themes", () => {

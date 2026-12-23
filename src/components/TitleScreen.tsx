@@ -65,6 +65,7 @@ export function TitleScreen({
   played,
   loading,
   disabled,
+  friend = null,
   onStart,
 }: {
   /** Null while the current dive is still being fetched. */
@@ -76,6 +77,8 @@ export function TitleScreen({
   played: number | null;
   loading?: boolean;
   disabled?: boolean;
+  /** A friend's score on this dive, from their "beat my score" link. */
+  friend?: number | null;
   onStart: () => void;
 }) {
   const rc = isReportCard(useTierTheme());
@@ -106,12 +109,13 @@ export function TitleScreen({
         </section>
       </div>
       <TierLadder />
+      {friend !== null && <p className="friend-target text-base font-bold text-heading">A friend scored {friend} on this dive. Can you beat it?</p>}
       <button onClick={onStart} disabled={disabled} className="chunk w-full bg-gold px-6 py-4 text-xl font-medium text-navy disabled:opacity-50">
         {loading ? "Diving…" : "Start the dive"}
       </button>
       {nextAt ? <p className="text-sm text-muted">Next dive: {nextDiveTime(nextAt)}</p> : null}
       <div className="flex flex-wrap justify-center gap-2 text-[0.8125rem] font-bold text-[#0f1f3a]">
-        <p className="rounded-full border-2 border-[#0f1f3a] bg-[#ff8a5b] px-3 py-1">🔥 {streak > 0 ? `${streak}-dive streak` : "Finish to keep your streak"}</p>
+        <p className="rounded-full border-2 border-[#0f1f3a] bg-[#ff8a5b] px-3 py-1">🔥 {streak > 0 ? `${streak}-dive streak` : "Finish to start a streak"}</p>
         {played != null && (
           <p className="flex items-center gap-1 rounded-full border-2 border-[#0f1f3a] bg-[#e8f4ff] px-3 py-1">
             <Icon size={16}>{WAVE_PATH}</Icon>

@@ -7,6 +7,7 @@ import { savedTheme } from "./activeTheme";
 import { shareFor } from "./tierThemes";
 import { getStore } from "./store";
 import { ANSWER_MS, GRACE_MS, pacificDate } from "./time";
+import { rareNote, type RareNote } from "./rareLine";
 import { activeAnswers, editionKey, type Daily, type Prompt, type PromptSlot, type Run, type TierName } from "./types";
 
 const MAX_POINTS = TIERS[0].points;
@@ -253,7 +254,8 @@ export interface RunPrompt {
 }
 
 export type AnswerResponse =
-  | { valid: true; answer: string; tier: TierName; points: number; matchedBy: "exact" | "fuzzy"; done: true }
+  /** `rare`: only in this reply, on a counted run, once the prompt has enough answers (rareLine.ts). */
+  | { valid: true; answer: string; tier: TierName; points: number; matchedBy: "exact" | "fuzzy"; done: true; rare?: RareNote }
   | { valid: false; reason: string; done: boolean }
   /** An alias or typo match: nothing is scored. The player fills one in and submits its real name. */
   | { status: "suggest"; valid: false; done: false; options: { id: string; answer: string }[] };
@@ -298,13 +300,14 @@ async function accept(run: Run, slot: PromptSlot, was: PromptSlot["status"][], p
   settle(run, now);
   // Of several requests sent together only one gets to save; only that one is counted.
   if (!(await store.saveRunIf(run, was))) throw new GameError("already_done", 409);
-  // Counts feed the reveal stats only; they don't affect points.
-  if (run.counted) await store.incrementCount(editionKey(run.date, run.version), prompt.id, answerId);
+  // Counts feed the reveal stats and the rare line only; they don't affect points.
+  const counted = run.counted ? await store.incrementCount(editionKey(run.date, run.version), prompt.id, answerId) : null;
+  const rare = counted && rareNote(counted.count, counted.total);
   await store.addSubmission({
     id: newId(), runId: run.id, date: run.date, promptId: prompt.id, rawText: typed, answerId,
     matchedBy, tier: s.tier, points: s.points, counted: run.counted, submittedAt: now,
   });
-  return { valid: true, answer: canonical, tier: s.tier, points: s.points, matchedBy, done: true };
+  return { valid: true, answer: canonical, tier: s.tier, points: s.points, matchedBy, done: true, ...(rare ? { rare } : {}) };
 }
 
 export async function submitAnswer(runId: string, index: number, rawText: string, now = Date.now()): Promise<AnswerResponse> {
