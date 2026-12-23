@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { saveSwitch } from "@/app/admin/saveSwitch";
+import { FIRST_TAB, TAB_ROWS } from "@/app/admin/tabs";
 import { GET, PUT } from "@/app/api/admin/[...path]/route";
 
 // no admin cookie
@@ -31,5 +32,15 @@ describe("the settings routes", () => {
       expect((await GET(new Request("http://test/x"), ctx)).status, section).toBe(401);
       expect((await PUT(new Request("http://test/x", { method: "PUT", body: JSON.stringify({ enabled: true, theme: "classic" }) }), ctx)).status, section).toBe(401);
     }
+  });
+});
+
+describe("the admin tab bar", () => {
+  it("is two rows, four then three, with Settings last and Review first", () => {
+    expect(TAB_ROWS).toEqual([
+      ["review", "reports", "stats", "schedule"],
+      ["prompts", "import", "settings"],
+    ]);
+    expect(FIRST_TAB).toBe("review");
   });
 });
