@@ -2,6 +2,7 @@
 
 import { create } from "zustand";
 import type { TierName } from "@/lib/types";
+import type { RareNote } from "@/lib/rareLine";
 import { nextStreak, type Streak } from "@/lib/streak";
 import { GRACE_MS } from "@/lib/time";
 
@@ -33,6 +34,8 @@ export interface Feedback {
   tier?: TierName;
   points?: number;
   timeout?: boolean;
+  /** How rare the answer was on this dive; only in the reply to the answer, so a refresh drops it. */
+  rare?: RareNote;
 }
 
 export interface FinishSummary {
@@ -68,7 +71,7 @@ export interface Suggestion {
 
 type AnswerReply =
   | { status: "suggest"; options: Suggestion["options"] }
-  | { status?: undefined; valid: boolean; reason?: string; answer?: string; tier?: TierName; points?: number; done: boolean };
+  | { status?: undefined; valid: boolean; reason?: string; answer?: string; tier?: TierName; points?: number; done: boolean; rare?: RareNote };
 
 
 /** Local storage keys: the server is the source of truth, this only lets a refresh resume. */
@@ -338,7 +341,7 @@ export const useGame = create<GameState>((set, get) => {
       if (r.status === "suggest") {
         set({ suggestion: { text: typed, options: r.options }, invalidMsg: null, rejected: null });
       } else if (r.valid) {
-        const fb: Feedback = { valid: true, answer: r.answer, tier: r.tier, points: r.points };
+        const fb: Feedback = { valid: true, answer: r.answer, tier: r.tier, points: r.points, ...(r.rare ? { rare: r.rare } : {}) };
         set((s) => ({ phase: "feedback", feedback: fb, results: [...s.results, fb], invalidMsg: null, rejected: null, suggestion: null }));
         finishIfLast(prompt.index);
       } else if (r.reason === "time_up") {

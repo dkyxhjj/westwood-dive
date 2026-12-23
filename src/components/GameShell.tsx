@@ -1,5 +1,6 @@
 "use client";
 
+import { rareText } from "@/lib/rareLine";
 import { useEffect, useRef, useState } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { liveStreak, onLastCard, readStreak, resultKey, useGame, type FinishSummary, type Streak, type Suggestion } from "@/store/game";
@@ -552,7 +553,7 @@ export function GameShell() {
             )}
             {g.phase === "feedback" && fb && (
               <div className="absolute -inset-0.5 z-10">
-                <TierGraphic key={p?.index} timeout={fb.timeout} tier={fb.tier} answer={fb.answer} points={fb.points} prompt={p?.text} />
+                <TierGraphic key={p?.index} timeout={fb.timeout} tier={fb.tier} answer={fb.answer} points={fb.points} prompt={p?.text} note={fb.rare && rareText(fb.rare)} />
               </div>
             )}
           </div>
@@ -561,7 +562,7 @@ export function GameShell() {
           )}
         </div>
         <p className="sr-only" role="status">
-          {g.phase === "feedback" && fb ? announce(fb, theme) : ""}
+          {g.phase === "feedback" && fb ? `${announce(fb, theme)}${fb.rare ? ` ${rareText(fb.rare)}` : ""}` : ""}
         </p>
 
         {g.phase === "feedback" && (
