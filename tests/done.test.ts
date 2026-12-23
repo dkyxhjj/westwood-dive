@@ -64,9 +64,9 @@ describe("the finished screen", () => {
     const html = renderToStaticMarkup(
       createElement(TierThemeProvider, { id: "report-card", children: createElement(DoneView, { played: full, streak: null, mine: { dives: 1, average: 370 }, runs: null, betterThan: 62, copy: "idle", onShare: () => {}, onPractice: () => {} }) }),
     ).replace(/<!-- -->/g, "");
-    for (const text of ["Report card", "Overall grade B", "Grade A+", "/700", "Avg tonight: 370"]) expect(html, text).toContain(text);
+    for (const text of ["Report card", "Overall grade B", "Grade A+", "/700", "Avg this dive: 370"]) expect(html, text).toContain(text);
     expect(html).not.toMatch(/Full dive|Better than|You 305|Avg 370/);
-    expect(render({ dives: 1, average: null }, null, "report-card")).not.toContain("Avg tonight");
+    expect(render({ dives: 1, average: null }, null, "report-card")).not.toContain("Avg this dive");
   });
 
   it("orders a report card's page: card, rating, share, stats, answers, links", () => {
@@ -77,7 +77,7 @@ describe("the finished screen", () => {
       }),
     ).replace(/<!-- -->/g, "");
     // the next dive's countdown sits right under Share result, before the stats
-    const order = ["Report card", "How was tonight", "Share result", "Next dive", "Streak", "Your answers", "See answers", "Practice run", "How to play"].map((t) => html.indexOf(t));
+    const order = ["Report card", "How was this dive", "Share result", "Next dive", "Streak", "Your answers", "See answers", "Practice run", "How to play"].map((t) => html.indexOf(t));
     expect(order).not.toContain(-1);
     expect(order).toEqual([...order].sort((a, b) => a - b));
     // everything on it turns cream
@@ -112,7 +112,7 @@ describe("the finished screen", () => {
   it("asks for a rating on a gold card, 1 to 5, under both themes", () => {
     for (const id of ["report-card", "classic"] as const) {
       const html = renderToStaticMarkup(createElement(TierThemeProvider, { id, children: createElement(RateDive, { runId: "r", token: "t" }) })).replace(/<!-- -->/g, "");
-      for (const text of ["rate-card", "How was tonight&#x27;s dive?", "Takes 2 seconds. It decides tomorrow&#x27;s prompts.", ">meh<", ">loved it<"]) expect(html, text).toContain(text);
+      for (const text of ["rate-card", "How was this dive?", "Takes 2 seconds. It helps pick future prompts.", ">meh<", ">loved it<"]) expect(html, text).toContain(text);
       expect(html.match(/class="rate-key/g)).toHaveLength(5);
       expect(html).not.toMatch(/>(6|7|8|9|10)</);
       // no Send until a number is tapped
@@ -122,7 +122,7 @@ describe("the finished screen", () => {
 
   it("leaves Classic's page as it was, with no answers or rating", () => {
     const html = render({ dives: 1, average: 300 }, null);
-    expect(html).not.toMatch(/Your answers|How was tonight|rc-page/);
+    expect(html).not.toMatch(/Your answers|How was this dive|rc-page/);
     expect(html.indexOf("Streak")).toBeLessThan(html.indexOf("Share result"));
   });
 

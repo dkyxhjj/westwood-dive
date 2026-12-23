@@ -11,7 +11,7 @@ export const KEYS = [1, 2, 3, 4, 5];
 export const WIGGLE_AGAIN_MS = 4000;
 
 /**
- * "How was tonight's dive?": a pale gold card. A tap saves the rating at once and opens an optional
+ * "How was this dive?": a pale gold card. A tap saves the rating at once and opens an optional
  * comment; Send, with or without one, or a rating from an earlier visit, folds it to one line.
  * It wiggles when it first scrolls into view, and once more 4 seconds later if nothing is tapped yet.
  * Nothing else on the page waits for it.
@@ -88,8 +88,8 @@ export function RateDive({ runId, token }: { runId: string; token: string }) {
   return (
     <section ref={box} className={`rate-card flex w-full flex-col gap-3 p-4 text-center text-navy ${wiggles ? `rate-wiggle-${wiggles}` : ""}`}>
       <div>
-        <h2 className={`text-2xl font-extrabold leading-tight ${rc ? "font-grade" : "font-display"}`}>How was tonight&apos;s dive?</h2>
-        <p className="mt-1 text-sm font-semibold">Takes 2 seconds. It decides tomorrow&apos;s prompts.</p>
+        <h2 className={`text-2xl font-extrabold leading-tight ${rc ? "font-grade" : "font-display"}`}>How was this dive?</h2>
+        <p className="mt-1 text-sm font-semibold">Takes 2 seconds. It helps pick future prompts.</p>
       </div>
       <div>
         <div className="mx-auto grid max-w-80 grid-cols-5 gap-2" role="group" aria-label="Rating, 1 (meh) to 5 (loved it)">

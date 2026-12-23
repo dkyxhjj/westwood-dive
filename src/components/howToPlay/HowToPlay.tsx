@@ -206,7 +206,7 @@ export function Story() {
   );
 }
 
-/** Start today's dive, or a practice run once it's done; the home page starts it (`/?start=1`). */
+/** Start the dive, or a practice run once it's done; the home page starts it (`/?start=1`). */
 export function StartButton() {
   const [state, setState] = useState<"start" | "practice" | "none">("start");
   useEffect(() => {
@@ -227,7 +227,7 @@ export function StartButton() {
   }, []);
   return (
     <Link href={state === "none" ? "/" : "/?start=1"} className="chunk bg-gold px-6 py-3.5 text-center text-lg font-medium text-navy">
-      {state === "practice" ? "Practice run" : state === "none" ? "Back home" : "Start today's dive"}
+      {state === "practice" ? "Practice run" : state === "none" ? "Back home" : "Start the dive"}
     </Link>
   );
 }

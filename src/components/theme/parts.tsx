@@ -178,7 +178,7 @@ const reportCard: Results = {
             <span className="text-[3.5rem] font-extrabold tracking-tight">{total}</span>
             <span className="ml-1 text-lg font-bold text-muted">/{max}</span>
           </p>
-          {average !== null && <p className="mt-1 text-sm">Avg tonight: {average}</p>}
+          {average !== null && <p className="mt-1 text-sm">Avg this dive: {average}</p>}
         </div>
       </div>
     );

@@ -129,7 +129,7 @@ export function ResultsSummary({ summary, onReplay, revealOpen, nextAt }: { summ
         </div>
         {revealOpen && (
           <a href="#reveal" className="text-sm text-link underline underline-offset-4">
-            See today&apos;s answers
+            See the answers
           </a>
         )}
       </div>
