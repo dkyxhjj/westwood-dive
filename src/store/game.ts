@@ -263,8 +263,9 @@ export const useGame = create<GameState>((set, get) => {
       } catch (e) {
         if (replaced(e, run)) return set({ phase: "error", error: "dive_replaced", closing: false });
         if (!here()) return;
-        // the first try got in after all (or a submit just before 0 did): show what the server has
-        if ((e as Error).message === "already_done") return showSaved(prompt.index);
+        // the first try got in after all (or a submit just before 0 did): show what the server has.
+        // On the last prompt that answer finished the run, so the refusal reads run_finished.
+        if (["already_done", "run_finished"].includes((e as Error).message)) return showSaved(prompt.index);
       }
     }
     showTimeUp(prompt.index);

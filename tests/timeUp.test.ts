@@ -324,6 +324,37 @@ describe("the browser at time's up", () => {
     expect(game().results).toHaveLength(1);
   });
 
+  it.each([
+    ["Enter just before 0", false],
+    ["the time's up submit", true],
+  ])("on the last prompt, shows the accepted answer when the reply to %s is lost", async (_name, atEnd) => {
+    const last = game().run!.promptCount - 1;
+    for (let i = 0; i < last; i++) {
+      await wait(game().prompt!.deadline - Date.now());
+      game().timeUp("");
+      const next = game().advance();
+      await wait(GRACE_MS + 500);
+      await next;
+    }
+    expect([game().phase, game().prompt!.index]).toEqual(["answering", last]);
+    const r = (await getStore().getRun(game().run!.runId))!;
+    const name = (await getStore().getPrompt(r.slots[last].promptId))!.answers[0].canonical;
+    lostReplies = [true];
+    await wait(game().prompt!.deadline - Date.now() - (atEnd ? 0 : 50));
+    const sent = atEnd ? undefined : game().submit(name);
+    game().timeUp(name);
+    await sent;
+    await wait(GRACE_MS + 500);
+    // that answer finished the run, so the next submit is refused as run_finished, not already_done
+    expect(answers).toEqual([
+      { text: name, final: atEnd },
+      { text: name, final: true },
+    ]);
+    expect(game().feedback).toMatchObject({ valid: true, answer: name });
+    expect(await counted()).toHaveLength(1);
+    expect(game().results).toHaveLength(last + 1);
+  });
+
   it("with Enter pressed just before 0 on a typo, Did you mean gives way to the time's up submit", async () => {
     await wait(ANSWER_MS - 50);
     delays = [200];
