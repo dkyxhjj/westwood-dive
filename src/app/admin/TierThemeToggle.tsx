@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { call } from "./shared";
+import { saveSwitch } from "./saveSwitch";
 
 interface Setting {
   theme: string;
@@ -22,24 +23,25 @@ export function TierThemeToggle({ onMsg }: { onMsg: (m: string) => void }) {
   }, [onMsg]);
 
   async function choose(theme: string) {
+    if (!setting) return;
     setBusy(true);
-    try {
-      await call("/api/admin/theme", { method: "PUT", body: JSON.stringify({ theme }) });
-      setSetting((s) => s && { ...s, theme });
-      // the labels beside the tiers here come with the page
-      router.refresh();
-    } catch (e) {
-      onMsg((e as Error).message);
-    }
+    const put = (id: string) => setSetting((s) => s && { ...s, theme: id });
+    // the labels beside the tiers here come with the page
+    if (await saveSwitch(setting.theme, theme, put, () => call("/api/admin/theme", { method: "PUT", body: JSON.stringify({ theme }) }), onMsg)) router.refresh();
     setBusy(false);
   }
 
   if (!setting) return null;
   return (
-    <fieldset className="paper flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-sm">
+    <fieldset aria-describedby="setting-theme" className="paper flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-sm">
       <legend className="sr-only">Tier theme</legend>
-      <span aria-hidden className="font-semibold">
-        Tier theme
+      <span className="min-w-0 flex-1 basis-48">
+        <span aria-hidden className="block font-semibold">
+          Tier theme
+        </span>
+        <span id="setting-theme" className="block text-xs text-muted">
+          How grades look to players.
+        </span>
       </span>
       <span className="flex gap-2">
         {setting.themes.map((t) => (

@@ -13,9 +13,8 @@ import { ReviewTab } from "./ReviewTab";
 import { ScheduleTab } from "./ScheduleTab";
 import { StatsTab } from "./StatsTab";
 import { TierChip } from "./Tier";
-import { TierThemeToggle } from "./TierThemeToggle";
-import { ReferralsToggle } from "./ReferralsToggle";
-import { RemindersToggle } from "./RemindersToggle";
+import { SettingsTab } from "./SettingsTab";
+import { FIRST_TAB, TAB_ROWS, type Tab } from "./tabs";
 import { ApiError, btn, call, card, post, primary, danger, dangerOutline } from "./shared";
 import { TIERS } from "@/lib/scoring";
 import type { PreviewRow, Problem } from "@/lib/importAnswers";
@@ -23,11 +22,11 @@ import type { OverwritePlan, OverwriteTarget } from "@/lib/importPrompt";
 import { OverwritePanel, PromptPicker } from "./ImportOverwrite";
 import type { Prompt } from "@/lib/types";
 
-type Tab = "review" | "reports" | "stats" | "prompts" | "schedule" | "import";
+
 
 export function AdminPanel() {
   const [authed, setAuthed] = useState<boolean | null>(null);
-  const [tab, setTab] = useState<Tab>("review");
+  const [tab, setTab] = useState<Tab>(FIRST_TAB);
   const [msg, setMsg] = useState<string | null>(null);
   const [toast, setToast] = useState<(Toast & { key: number }) | null>(null);
   /** The prompt "View" asked for, until the Prompts tab has opened it. */
@@ -82,15 +81,24 @@ export function AdminPanel() {
           ))}
         </dl>
       )}
-      <TierThemeToggle onMsg={setMsg} />
-      <ReferralsToggle onMsg={setMsg} />
-      <RemindersToggle onMsg={setMsg} />
-      <nav className="paper flex flex-wrap justify-between !rounded-full py-1.5 pl-1.5 pr-2 text-sm">
-        {(["review", "reports", "stats", "prompts", "schedule", "import"] as Tab[]).map((t) => (
-          <button key={t} onClick={() => setTab(t)} className={`flex-auto whitespace-nowrap px-0.5 py-1.5 capitalize text-navy ${tab === t ? "chunk bg-gold" : "tab"}`}>
-            {t}
-            {t === "reports" && reportCount > 0 ? ` (${reportCount})` : ""}
-          </button>
+      {/* two rows, the same on every screen; tabs in a row share its width */}
+      <nav aria-label="Admin sections" className="admin-tabs paper flex flex-col gap-2 p-1.5 text-sm">
+        {TAB_ROWS.map((row) => (
+          <div key={row[0]} className={`grid gap-x-1.5 ${row.length === 4 ? "grid-cols-4" : "grid-cols-3"}`}>
+            {row.map((t) => (
+              <button key={t} onClick={() => setTab(t)} aria-current={tab === t ? "page" : undefined} className={`relative min-h-11 min-w-0 whitespace-nowrap px-0 capitalize text-navy ${tab === t ? "chunk bg-gold" : "tab"}`}>
+                {t}
+                {t === "reports" && reportCount > 0 && (
+                  <>
+                    <span className="sr-only"> ({reportCount})</span>
+                    <span aria-hidden className="admin-tab-count">
+                      {reportCount > 99 ? "99+" : reportCount}
+                    </span>
+                  </>
+                )}
+              </button>
+            ))}
+          </div>
         ))}
       </nav>
       {msg && (
@@ -104,6 +112,7 @@ export function AdminPanel() {
       {tab === "prompts" && <Prompts onMsg={setMsg} onSaved={showToast} view={viewing} onViewed={viewed} onSchedule={() => setTab("schedule")} />}
       {tab === "schedule" && <ScheduleTab onMsg={setMsg} />}
       {tab === "import" && <Import onMsg={setMsg} onSaved={showToast} />}
+      {tab === "settings" && <SettingsTab onMsg={setMsg} />}
       {toast && (
         <PromptToast
           key={toast.key}
