@@ -115,7 +115,7 @@ export function TitleScreen({
       </button>
       {nextAt ? <p className="text-sm text-muted">Next dive: {nextDiveTime(nextAt)}</p> : null}
       <div className="flex flex-wrap justify-center gap-2 text-[0.8125rem] font-bold text-[#0f1f3a]">
-        <p className="rounded-full border-2 border-[#0f1f3a] bg-[#ff8a5b] px-3 py-1">🔥 {streak > 0 ? `${streak}-dive streak` : "Finish to keep your streak"}</p>
+        <p className="rounded-full border-2 border-[#0f1f3a] bg-[#ff8a5b] px-3 py-1">🔥 {streak > 0 ? `${streak}-dive streak` : "Finish to start a streak"}</p>
         {played != null && (
           <p className="flex items-center gap-1 rounded-full border-2 border-[#0f1f3a] bg-[#e8f4ff] px-3 py-1">
             <Icon size={16}>{WAVE_PATH}</Icon>
