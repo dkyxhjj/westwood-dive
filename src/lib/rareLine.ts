@@ -19,4 +19,17 @@ export function rareNote(count: number, total: number): RareNote | null {
   return null; // a common answer gets no discouraging number
 }
 
-export const rareText = (n: RareNote) => (n.first ? "You're the first to say this!" : `Only ${n.count} of ${n.total} right answers here were this one`);
+/**
+ * Longest answer name the line uses; past it the line says "this", so the pill stays within two
+ * lines on a 320px screen. Measured in the pill at 320px with every wording and a 3-digit count:
+ * ordinary names fit to about 48 characters, all capitals to 34, a string of W and M to 27.
+ */
+export const RARE_NAME_MAX = 28;
+
+/** The count includes the player's own answer, so the line counts the others. */
+export function rareText(n: RareNote, answer?: string): string {
+  const name = answer && answer.length <= RARE_NAME_MAX ? answer : "this";
+  if (n.first) return `You're the first to say ${name}!`;
+  const others = n.count - 1;
+  return others === 1 ? `Only 1 other person said ${name}` : `Only ${others} others said ${name}`;
+}

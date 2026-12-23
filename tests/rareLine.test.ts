@@ -19,8 +19,13 @@ describe("rare line wording", () => {
     expect(rareNote(3, 59)).toBeNull(); // 5.08%
     expect(rareNote(2, 39)).toBeNull(); // 5.13%
     expect(rareNote(15, 20)).toBeNull();
-    expect(rareText({ first: true })).toBe("You're the first to say this!");
-    expect(rareText({ first: false, count: 2, total: 58 })).toBe("Only 2 of 58 right answers here were this one");
+    // the count includes the player's own answer, so the line counts the others
+    expect(rareText({ first: true }, "Anaheim")).toBe("You're the first to say Anaheim!");
+    expect(rareText({ first: false, count: 2, total: 58 }, "Anaheim")).toBe("Only 1 other person said Anaheim");
+    expect(rareText({ first: false, count: 4, total: 80 }, "Anaheim")).toBe("Only 3 others said Anaheim");
+    // a name too long for two lines at 320px, or none, says "this"
+    expect(rareText({ first: true }, "Ackerman Union Bruin Reception Hall")).toBe("You're the first to say this!");
+    expect(rareText({ first: false, count: 4, total: 80 })).toBe("Only 3 others said this");
   });
 });
 
