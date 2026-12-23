@@ -59,7 +59,7 @@ function AnswerInput({ inputRef, value, onChange, open, locked, hidden, school, 
   value: string;
   onChange: (v: string) => void;
   open: boolean;
-  /** Time's up and the box's text is on its way: it can't change, and the keyboard stays up. */
+  /** An answer, or at time's up the box's text, is on its way: it can't change, and the keyboard stays up. */
   locked: boolean;
   /** Behind a result card. */
   hidden: boolean;
@@ -267,6 +267,9 @@ export function GameShell() {
   const g = useGame();
   const theme = useTierTheme();
   const [today, setToday] = useState<Today | null>(null);
+  /** /api/daily/today failed; bumping `tries` asks again. */
+  const [todayFailed, setTodayFailed] = useState(false);
+  const [tries, setTries] = useState(0);
   const [streak, setStreak] = useState<Streak | null>(null);
   const [runs, setRuns] = useState<PublicStats | null>(null);
   const [played, setPlayed] = useState<FinishSummary | null>(null);
@@ -296,14 +299,17 @@ export function GameShell() {
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      const t = (await fetch("/api/daily/today").then((r) => r.json())) as Today;
+      const res = await fetch("/api/daily/today");
+      if (!res.ok) throw new Error(`http_${res.status}`);
+      const t = (await res.json()) as Today;
       if (cancelled) return;
+      setTodayFailed(false);
       setToday(t);
       setStreak(readStreak());
       if (wantStart) window.history.replaceState(null, "", "/");
       if (!t.date) return;
       const saved = localStorage.getItem(resultKey(t.date));
-      // a result from a version that was replaced doesn't count as having played today
+      // a result from a version that was replaced doesn't count as having played this dive
       const result = saved ? (JSON.parse(saved) as FinishSummary) : null;
       const current = !!result && (result.version ?? 1) === t.version;
       if (current) setPlayed(result);
@@ -311,11 +317,15 @@ export function GameShell() {
       const resumed = !current || onLastCard(t.date) ? await useGame.getState().resume(t.date, t.version) : false;
       // after a finished counted run this is a practice run, as the finished page's button starts
       if (wantStart && !resumed && !cancelled && t.published && ["idle", "done"].includes(useGame.getState().phase)) await useGame.getState().start();
-    })().catch(() => setToday(null));
+    })().catch(() => {
+      if (cancelled) return;
+      setToday(null);
+      setTodayFailed(true);
+    });
     return () => {
       cancelled = true;
     };
-  }, [wantStart]);
+  }, [wantStart, tries]);
 
   // answering -> time's up at the server deadline
   useEffect(() => {
@@ -331,6 +341,11 @@ export function GameShell() {
     if (g.phase === "answering" && g.run) inputRef.current?.focus();
     if (g.phase === "feedback") nextRef.current?.focus();
   }, [g.phase, g.prompt?.index, g.run]);
+
+  // a turned-down answer with time left: the box opens again, and focus stays so a phone keeps its keyboard
+  useEffect(() => {
+    if (g.phase === "answering" && !g.submitting && !g.closing) inputRef.current?.focus();
+  }, [g.submitting, g.closing, g.phase]);
 
   // a new run starts with an empty box; Next empties it itself, so what's typed while the next
   // prompt loads stays
@@ -403,7 +418,7 @@ export function GameShell() {
 
   /** A changed input is a new answer, so an offer made for the old one goes. */
   function type(value: string) {
-    if (g.closing) return;
+    if (g.closing || g.submitting) return;
     setText(value);
     if (g.suggestion) g.dismissSuggestion();
   }
@@ -612,7 +627,8 @@ export function GameShell() {
 
         {g.phase === "feedback" && (
           <div className="flex flex-col gap-2">
-            {g.run.counted && p?.index === g.run.promptCount - 1 && <p className="text-center text-sm font-semibold">Your dive is in. See how you rank today</p>}
+            {/* Report Card shows no rank */}
+            {g.run.counted && p?.index === g.run.promptCount - 1 && <p className="text-center text-sm font-semibold">{rc ? "Your dive is in." : "Your dive is in. See how you rank."}</p>}
             <button
               ref={nextRef}
               autoFocus
@@ -631,14 +647,14 @@ export function GameShell() {
 
         <div className={g.phase === "feedback" ? "sr-only" : "play-bottom flex flex-col gap-2"}>
           <form onSubmit={onSubmit} ref={formRef} className="play-form">
-            <AnswerInput inputRef={inputRef} value={text} onChange={type} open={g.phase === "answering"} locked={g.closing} hidden={g.phase === "feedback"} school={rc} onFocusChange={setTyping} />
+            <AnswerInput inputRef={inputRef} value={text} onChange={type} open={g.phase === "answering"} locked={g.closing || g.submitting} hidden={g.phase === "feedback"} school={rc} onFocusChange={setTyping} />
           </form>
           {g.phase !== "feedback" && (
             <>
               {rc ? (
                 g.suggestion && <p className="play-help text-center text-xs text-[#fff8e7]/70">Pick a suggestion to fill it in, then press Enter.</p>
               ) : (
-                <p className="text-center text-sm text-muted">Pick a suggestion to fill it in, then press Enter.</p>
+                g.suggestion && <p className="text-center text-sm text-muted">Pick a suggestion to fill it in, then press Enter.</p>
               )}
               <div className={`play-msgs flex flex-col gap-1 ${rc ? "" : "min-h-18"}`}>
                 {g.phase === "answering" && g.suggestion && <DidYouMean suggestion={g.suggestion} onPick={fill} onEdit={editSuggestion} />}
@@ -680,6 +696,19 @@ export function GameShell() {
     );
 
   if (played) return <DoneScreen nextAt={today?.nextAt} reminders={!!today?.reminders} played={played} streak={shown} onPractice={() => g.start()} />;
+
+  if (todayFailed && !today)
+    return (
+      <div className="pool -mt-4 flex flex-col gap-6">
+        <BetaBanner />
+        <div className="flex flex-col items-center gap-5 py-16 text-center" role="alert">
+          <p className="text-lg">Couldn&apos;t load the dive. Check your connection.</p>
+          <button type="button" onClick={() => setTries((n) => n + 1)} className="chunk bg-gold px-5 py-2.5 font-medium text-navy">
+            Try again
+          </button>
+        </div>
+      </div>
+    );
 
   // Home
   return (

@@ -180,6 +180,8 @@ describe("the browser at time's up", () => {
   let delays: number[] = [];
   /** Each answer request is handled at once, then its reply waits this long (and can be lost). */
   let lateReplies: number[] = [];
+  /** Each answer request is handled at once, then its reply is lost (the fetch fails), while true. */
+  let lostReplies: boolean[] = [];
   const pause = (ms: number, signal?: AbortSignal) =>
     new Promise((done, fail) => {
       const t = setTimeout(done, ms);
@@ -193,6 +195,10 @@ describe("the browser at time's up", () => {
       answers.push({ text: body.text, final: body.final === true });
       const ms = delays.shift() ?? 0;
       if (ms) await pause(ms, init?.signal);
+      if (lostReplies.shift()) {
+        await submitAnswer(runId, body.index, body.text, Date.now(), body.final === true).catch(() => {});
+        throw new TypeError("Failed to fetch");
+      }
       const late = lateReplies.shift() ?? 0;
       if (late) {
         const reply = await submitAnswer(runId, body.index, body.text, Date.now(), body.final === true).catch((e: Error) => ({ error: e.message }));
@@ -226,6 +232,7 @@ describe("the browser at time's up", () => {
     answers = [];
     delays = [];
     lateReplies = [];
+    lostReplies = [];
     vi.stubGlobal("localStorage", { getItem: (k: string) => saved.get(k) ?? null, setItem: (k: string, v: string) => void saved.set(k, v), removeItem: (k: string) => void saved.delete(k) });
     vi.stubGlobal("fetch", server);
     game().reset();
@@ -281,6 +288,42 @@ describe("the browser at time's up", () => {
     expect(game().feedback).toMatchObject({ valid: true, answer: "Danning" });
   });
 
+  /** Answers the server has counted on the open run. */
+  const counted = async () => (await getStore().runSubmissions([game().run!.runId])).filter((s) => s.answerId);
+
+  it("with Enter pressed just before 0, its answer counts once, on the server too", async () => {
+    await wait(ANSWER_MS - 50);
+    delays = [200];
+    const sent = game().submit("Danning");
+    await wait(50);
+    // the box is locked, so what goes at 0 is what was sent
+    game().timeUp("Danning");
+    await wait(GRACE_MS + 500);
+    await sent;
+    expect(answers).toEqual([{ text: "Danning", final: false }]);
+    expect(await counted()).toHaveLength(1);
+    const r = (await getStore().getRun(game().run!.runId))!;
+    expect(r.totalScore).toBe(game().feedback!.points);
+    expect(game().results).toHaveLength(1);
+  });
+
+  it("with Enter pressed just before 0 and its reply lost, the answer still counts once", async () => {
+    await wait(ANSWER_MS - 50);
+    lostReplies = [true];
+    const sent = game().submit("Danning");
+    game().timeUp("Danning");
+    await sent;
+    await wait(GRACE_MS + 500);
+    // the time's up submit is refused as already done, so the card comes from what the server saved
+    expect(answers).toEqual([
+      { text: "Danning", final: false },
+      { text: "Danning", final: true },
+    ]);
+    expect(game().feedback).toMatchObject({ valid: true, answer: "Danning" });
+    expect(await counted()).toHaveLength(1);
+    expect(game().results).toHaveLength(1);
+  });
+
   it("with Enter pressed just before 0 on a typo, Did you mean gives way to the time's up submit", async () => {
     await wait(ANSWER_MS - 50);
     delays = [200];
@@ -328,5 +371,77 @@ describe("the browser at time's up", () => {
     // the server closes the prompt after the grace period, and Next goes on
     await game().advance();
     expect(game().prompt!.index).toBe(1);
+  });
+});
+
+describe("the box while an answer is on its way", () => {
+  const saved = new Map<string, string>();
+  let answers: string[] = [];
+  let delay = 0;
+  async function server(url: string, init?: { body?: string }) {
+    const [, , , runId, action, index] = url.split("/");
+    const body = init?.body ? JSON.parse(init.body) : {};
+    try {
+      if (runId === "start") return Response.json(await startRun({ playerId: "p1", ip: "1.1.1.1" }));
+      if (action === "prompt") return Response.json(await getRunPrompt(runId, Number(index)));
+      if (action === "answer") {
+        answers.push(body.text);
+        if (delay) await new Promise((done) => setTimeout(done, delay));
+        return Response.json(await submitAnswer(runId, body.index, body.text, Date.now(), body.final === true));
+      }
+      return Response.json({ error: "unused" }, { status: 404 });
+    } catch (e) {
+      return Response.json({ error: (e as Error).message }, { status: 409 });
+    }
+  }
+  const game = () => useGame.getState();
+  const wait = (ms: number) => vi.advanceTimersByTimeAsync(ms);
+
+  beforeEach(async () => {
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+    vi.setSystemTime(T0);
+    resetStore();
+    saved.clear();
+    answers = [];
+    delay = 300;
+    vi.stubGlobal("localStorage", { getItem: (k: string) => saved.get(k) ?? null, setItem: (k: string, v: string) => void saved.set(k, v), removeItem: (k: string) => void saved.delete(k) });
+    vi.stubGlobal("fetch", server);
+    game().reset();
+    const ids = await firstSeven();
+    await getStore().savePrompt({ ...(await getStore().getPrompt(ids[0]))!, fillers: [], answers: HALLS });
+    await publishNewDive(ids);
+    await game().start();
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+
+  it("is locked until the reply, so a second Enter sends nothing", async () => {
+    const sent = game().submit("Zorbleville");
+    expect(game().submitting).toBe(true);
+    await game().submit("Kerckhoff");
+    await wait(300);
+    await sent;
+    expect(answers).toEqual(["Zorbleville"]);
+  });
+
+  it("opens again for a miss with time left, still on the same prompt", async () => {
+    const sent = game().submit("Zorbleville");
+    await wait(300);
+    await sent;
+    expect(game()).toMatchObject({ submitting: false, closing: false, phase: "answering", rejected: "Zorbleville" });
+    delay = 0;
+    await game().submit("Kerckhoff");
+    expect(answers).toEqual(["Zorbleville", "Kerckhoff"]);
+    expect(game().feedback).toMatchObject({ valid: true, answer: "Kerckhoff" });
+  });
+
+  it("opens again with a Did you mean offer", async () => {
+    const sent = game().submit("Kerkhoff");
+    await wait(300);
+    await sent;
+    expect(game().submitting).toBe(false);
+    expect(game().suggestion?.options.map((o) => o.answer)).toEqual(["Kerckhoff"]);
   });
 });
