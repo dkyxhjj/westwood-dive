@@ -24,15 +24,15 @@ export function ReferralCard({ onMsg }: { onMsg: (m: string) => void }) {
   ];
   return (
     <section className={`${card} flex flex-col gap-2`}>
-      <h2 className="font-semibold">
-        Referrals <span className="text-xs font-normal text-muted">all time{r.enabled ? "" : " · off for players"}</span>
+      <h2 className="st-h">
+        Referrals <span className="font-sans text-xs font-normal text-muted">all time{r.enabled ? "" : " · off for players"}</span>
       </h2>
-      <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+      <dl className="st-ref">
         {tiles.map(([label, value, note]) => (
-          <div key={label} className="paper px-3 py-2 text-center">
+          <div key={label}>
             <dt className="text-xs text-muted">{label}</dt>
-            <dd className="text-lg font-semibold">
-              {value}
+            <dd>
+              <span className="st-num">{value}</span>
               {note && <span className="ml-1 text-xs font-normal text-muted">{note}</span>}
             </dd>
           </div>

@@ -297,6 +297,16 @@ export class LocalStore implements Store {
     const now = players(date);
     return { before: was.size, back: [...was].filter((p) => now.has(p)).length };
   }
+  async diveReturns(dives: { date: string; before: string | null }[]) {
+    const wanted = new Set(dives.flatMap((d) => (d.before === null ? [d.date] : [d.date, d.before])));
+    const players = new Map<string, Set<string>>();
+    for (const r of Object.values(this.data.runs)) if (wanted.has(r.date)) players.set(r.date, (players.get(r.date) ?? new Set()).add(r.playerId));
+    return dives.map(({ date, before }) => {
+      const now = players.get(date) ?? new Set<string>();
+      const was = before === null ? null : (players.get(before) ?? new Set<string>());
+      return { players: now.size, back: was && [...now].filter((p) => was.has(p)).length };
+    });
+  }
   async diveSlotGroups(date: string, version: number, now: number) {
     const groups = new Map<string, SlotGroup>();
     for (const r of this.version(date, version)) {

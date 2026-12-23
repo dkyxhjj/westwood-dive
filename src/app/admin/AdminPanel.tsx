@@ -71,7 +71,8 @@ export function AdminPanel() {
           Sign out
         </button>
       </div>
-      {stats && (
+      {/* the Stats tab says all this itself */}
+      {stats && tab !== "stats" && (
         <dl className="paper flex justify-around px-4 py-2.5 text-center">
           {[["Runs all time", stats.total], ["Runs on this dive", stats.dive]].map(([label, n]) => (
             <div key={label}>
