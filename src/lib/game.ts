@@ -255,7 +255,8 @@ export interface RunPrompt {
 
 export type AnswerResponse =
   /** `rare`: only in this reply, on a counted run, once the prompt has enough answers (rareLine.ts). */
-  | { valid: true; answer: string; tier: TierName; points: number; matchedBy: "exact" | "fuzzy"; done: true; rare?: RareNote }
+  /** `typed`: only from a submit at time's up that was corrected to another answer (see `closeAtTimeUp`). */
+  | { valid: true; answer: string; tier: TierName; points: number; matchedBy: "exact" | "fuzzy"; done: true; rare?: RareNote; typed?: string }
   | { valid: false; reason: string; done: boolean }
   /** An alias or typo match: nothing is scored. The player fills one in and submits its real name. */
   | { status: "suggest"; valid: false; done: false; options: { id: string; answer: string }[] };
@@ -310,13 +311,24 @@ async function accept(run: Run, slot: PromptSlot, was: PromptSlot["status"][], p
   return { valid: true, answer: canonical, tier: s.tier, points: s.points, matchedBy, done: true, ...(rare ? { rare } : {}) };
 }
 
-export async function submitAnswer(runId: string, index: number, rawText: string, now = Date.now()): Promise<AnswerResponse> {
+/**
+ * How early a submit at time's up may arrive, for a browser clock a little ahead of the server's.
+ * One sent earlier is an ordinary submit, so it can't be used to skip "Did you mean".
+ */
+export const FINAL_EARLY_MS = 1_000;
+
+/**
+ * `final`: the browser sends what was in the box when the timer reached 0 (once). The usual grace
+ * period (`GRACE_MS`) still applies; see `closeAtTimeUp` for what counts.
+ */
+export async function submitAnswer(runId: string, index: number, rawText: string, now = Date.now(), final = false): Promise<AnswerResponse> {
   const store = getStore();
   const open = await openSlot(runId, index, now);
   if (open.refused) return open.refused;
   const { run, slot, was, prompt } = open;
 
   const text = String(rawText ?? "").slice(0, 80);
+  if (final && slot.deadline !== undefined && now >= slot.deadline - FINAL_EARLY_MS) return closeAtTimeUp(run, slot, was, prompt, text, now);
   const m = getMatcher(prompt).match(text);
 
   const alias = m.ok && !!m.alias;
@@ -346,6 +358,49 @@ export async function submitAnswer(runId: string, index: number, rawText: string
   if (options.length) return { status: "suggest", valid: false, done: false, options: options.map((id) => ({ id, answer: canonical.get(id)! })) };
   // every match left has an offer, so this is a miss
   return { valid: false, reason: m.ok ? "no_match" : m.reason, done: false };
+}
+
+/**
+ * What was in the box when time ran out, decided here and never in the browser. It closes the
+ * prompt either way. It counts as the answer it matches (its own name, an alias, or a typo the
+ * matcher accepts), or as the one answer "Did you mean" would offer. Several offers, none, or an
+ * empty box: a miss, the same as a timeout, and a text already turned down on this prompt isn't
+ * saved as a second turned-down guess.
+ */
+async function closeAtTimeUp(run: Run, slot: PromptSlot, was: PromptSlot["status"][], prompt: Prompt, text: string, now: number): Promise<AnswerResponse> {
+  const store = getStore();
+  const typed = text.trim();
+  const matcher = getMatcher(prompt);
+  const m = typed ? matcher.match(typed) : null;
+  const used = (id: string) => run.usedKeys.includes(reuseKey(matcher.canonicalById.get(id)!));
+  const near = !m ? [] : m.ok && (m.alias || m.matchedBy === "exact") ? [m.answerId] : (m.close ?? []);
+  const options = near.filter((id) => !used(id));
+
+  let pick: { id: string; by: "exact" | "fuzzy" } | null = null;
+  if (m?.ok && !used(m.answerId)) pick = { id: m.answerId, by: m.matchedBy };
+  else if (options.length === 1) pick = { id: options[0], by: "fuzzy" };
+  if (pick) {
+    const own = m!.ok && m!.matchedBy === "exact" && !m!.alias && m!.answerId === pick.id;
+    const r = await accept(run, slot, was, prompt, pick.id, pick.by, text, now);
+    return own || !r.valid ? r : { ...r, typed };
+  }
+
+  const turnedDown = !!m && (m.ok || m.reason !== "too_short");
+  Object.assign(slot, { status: "timeout", points: 0, ...(turnedDown ? { rejected: typed } : {}) } satisfies Partial<PromptSlot>);
+  settle(run, now);
+  // an answer that got in first is never replaced
+  if (!(await store.saveRunIf(run, was))) throw new GameError("already_done", 409);
+  if (turnedDown) {
+    const same = (await store.runSubmissions([run.id])).some((s) => s.promptId === prompt.id && s.answerId === null && s.rawText.trim().toLowerCase() === typed.toLowerCase());
+    if (!same) {
+      if (!options.length) await store.logUnmatched(run.date, prompt.id, m!.normalized, text);
+      await store.addSubmission({
+        id: newId(), runId: run.id, date: run.date, promptId: prompt.id, rawText: text, answerId: null,
+        matchedBy: null, tier: null, points: 0, counted: run.counted, submittedAt: now,
+      });
+    }
+  }
+  return { valid: false, reason: "time_up", done: true };
 }
 
 /** Rarest answers counted players have found on this dive (smallest live counts first), with each one's tier. */

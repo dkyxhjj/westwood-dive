@@ -38,12 +38,17 @@
 /* room for it above the graphic's own content */
 .tg-with-prompt > .tg { padding-top: 3rem; }
 /* how rare the answer was, along the bottom */
+.tg-notes {
+  position: absolute; bottom: 0.625rem; left: 0.75rem; right: 0.75rem; z-index: 1;
+  display: flex; flex-direction: column; align-items: center; gap: 0.25rem;
+}
 .tg-note {
-  position: absolute; bottom: 0.625rem; left: 0.75rem; right: 0.75rem; z-index: 1; margin: 0 auto; width: fit-content; max-width: calc(100% - 1.5rem);
+  margin: 0; width: fit-content; max-width: 100%;
   padding: 0.125rem 0.75rem; border-radius: 0.75rem; background: var(--color-gold, #f7d046); color: #0f1f3a;
   font-size: 0.8125rem; font-weight: 700; line-height: 1.125rem; text-align: center;
 }
 .tg-with-note > .tg { padding-bottom: 2.25rem; }
+.tg-with-notes > .tg { padding-bottom: 3.625rem; }
 
 /* report card: a ruled test paper in the pool's colours, the grade stamped on */
 .tg-paper { background: repeating-linear-gradient(to bottom, transparent 0 27px, #b7d3f2 27px 28px), var(--wd-card-light, #e8f4ff); }

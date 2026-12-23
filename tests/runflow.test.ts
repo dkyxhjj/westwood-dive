@@ -23,7 +23,7 @@ async function server(url: string, init?: { body?: string }) {
   try {
     if (runId === "start") return Response.json(await startRun({ playerId: "p1", ip: "1.1.1.1" }));
     if (action === "prompt") return Response.json(await getRunPrompt(runId, Number(index)));
-    if (action === "answer") return Response.json(await submitAnswer(runId, body.index, body.text));
+    if (action === "answer") return Response.json(await submitAnswer(runId, body.index, body.text, Date.now(), body.final === true));
     if (action === "finish") return Response.json(await finishRun(runId));
     if (action === "quit") return Response.json(await quitRun(runId));
     return Response.json(await runState(runId));

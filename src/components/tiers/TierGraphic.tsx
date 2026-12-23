@@ -11,10 +11,11 @@ import "./tiers.css";
  * The end-of-prompt graphic, filling its parent. A tap anywhere jumps to the final frame;
  * it never moves the run on. `prompt` is shown small along the top, so it can be read again.
  */
-export function TierGraphic({ timeout, tier, answer = "", points = 0, prompt, note }: { timeout?: boolean; tier?: TierName; answer?: string; points?: number; prompt?: string; note?: string }) {
+export function TierGraphic({ timeout, tier, answer = "", points = 0, prompt, note }: { timeout?: boolean; tier?: TierName; answer?: string; points?: number; prompt?: string; note?: string | string[] }) {
   const [skip, setSkip] = useState(false);
   const name = timeout || !tier ? null : tierByName(tier).name;
   const { Reveal, Out } = BADGES[useTierTheme().badge];
+  const notes = note === undefined ? [] : [note].flat().filter(Boolean);
 
   useEffect(() => {
     const tap = () => setSkip(true);
@@ -36,10 +37,18 @@ export function TierGraphic({ timeout, tier, answer = "", points = 0, prompt, no
   }, [name]);
 
   return (
-    <div className={`tg-motion relative h-full w-full ${skip ? "tg-skip" : ""} ${prompt ? "tg-with-prompt" : ""} ${note ? "tg-with-note" : ""}`}>
+    <div className={`tg-motion relative h-full w-full ${skip ? "tg-skip" : ""} ${prompt ? "tg-with-prompt" : ""} ${notes.length ? "tg-with-note" : ""} ${notes.length > 1 ? "tg-with-notes" : ""}`}>
       {name ? <Reveal tier={name} answer={answer} points={points} /> : <Out />}
       {prompt && <p className="tg-prompt">{prompt}</p>}
-      {note && <p className="tg-note">{note}</p>}
+      {notes.length > 0 && (
+        <div className="tg-notes">
+          {notes.map((n) => (
+            <p key={n} className="tg-note">
+              {n}
+            </p>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

@@ -36,6 +36,10 @@ export interface Feedback {
   timeout?: boolean;
   /** How rare the answer was on this dive; only in the reply to the answer, so a refresh drops it. */
   rare?: RareNote;
+  /** What was in the box at time's up, when the server counted it as another name (`answer`). Reply only. */
+  typed?: string;
+  /** The server has closed this prompt, so the next one needn't wait out the grace period. */
+  closed?: boolean;
 }
 
 export interface FinishSummary {
@@ -71,7 +75,10 @@ export interface Suggestion {
 
 type AnswerReply =
   | { status: "suggest"; options: Suggestion["options"] }
-  | { status?: undefined; valid: boolean; reason?: string; answer?: string; tier?: TierName; points?: number; done: boolean; rare?: RareNote };
+  | { status?: undefined; valid: boolean; reason?: string; answer?: string; tier?: TierName; points?: number; done: boolean; rare?: RareNote; typed?: string };
+
+/** Each try of the time's up submit gives up after this; the second only starts inside the grace period. */
+export const FINAL_TRY_MS = 900;
 
 
 /** Local storage keys: the server is the source of truth, this only lets a refresh resume. */
@@ -132,6 +139,12 @@ interface GameState {
   /** What the open prompt has turned down so far, oldest first, each once. */
   tried: string[];
   submitting: boolean;
+  /**
+   * The timer reached 0: the box is locked and its text, `closingText`, goes to the server once
+   * (after any submit still on its way). Ends with the prompt's card.
+   */
+  closing: boolean;
+  closingText: string;
   /** Next has been pressed and the following screen isn't up yet. */
   advancing: boolean;
   suggestion: Suggestion | null;
@@ -142,7 +155,8 @@ interface GameState {
   submit: (text: string) => Promise<void>;
   /** Closes a "did you mean" offer; `edit` is the "No, edit" button, which says what to do next. */
   dismissSuggestion: (edit?: boolean) => void;
-  timeUp: () => void;
+  /** At 0: `text` is what the box shows right then. */
+  timeUp: (text?: string) => void;
   /** The button on a result card: the next prompt, or after the last, the results. */
   advance: () => Promise<void>;
   reset: () => void;
@@ -150,14 +164,22 @@ interface GameState {
   quit: () => Promise<void>;
 }
 
-async function api<T>(url: string, run: RunInfo | null, init?: RequestInit): Promise<T> {
-  const res = await fetch(url, {
-    ...init,
-    headers: { "content-type": "application/json", ...(run ? { "x-run-token": run.token } : {}), ...(init?.headers ?? {}) },
-  });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error((data as { error?: string }).error ?? `http_${res.status}`);
-  return data as T;
+async function api<T>(url: string, run: RunInfo | null, options?: RequestInit & { timeoutMs?: number }): Promise<T> {
+  const { timeoutMs, ...init } = options ?? {};
+  const abort = new AbortController();
+  const timer = timeoutMs ? setTimeout(() => abort.abort(new Error("timed_out")), timeoutMs) : undefined;
+  try {
+    const res = await fetch(url, {
+      ...(timeoutMs ? { signal: abort.signal } : {}),
+      ...init,
+      headers: { "content-type": "application/json", ...(run ? { "x-run-token": run.token } : {}), ...(init.headers ?? {}) },
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error((data as { error?: string }).error ?? `http_${res.status}`);
+    return data as T;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 export const EMPTY_TEXT = "Type an answer first.";
@@ -206,6 +228,64 @@ export const useGame = create<GameState>((set, get) => {
     return ending.done;
   }
 
+  /** The time's up card for the open prompt. `closed`: the server has said so. */
+  function showTimeUp(index: number, closed = false) {
+    const { phase, prompt } = get();
+    if (phase !== "answering" || prompt?.index !== index) return;
+    const fb: Feedback = { valid: false, timeout: true, points: 0, ...(closed ? { closed } : {}) };
+    set((s) => ({ phase: "feedback", feedback: fb, results: [...s.results, fb], invalidMsg: null, rejected: null, suggestion: null, closing: false }));
+    finishIfLast(index);
+  }
+
+  function showAnswer(index: number, r: Extract<AnswerReply, { valid: boolean }>) {
+    const fb: Feedback = { valid: true, answer: r.answer, tier: r.tier, points: r.points, closed: true, ...(r.rare ? { rare: r.rare } : {}), ...(r.typed ? { typed: r.typed } : {}) };
+    set((s) => ({ phase: "feedback", feedback: fb, results: [...s.results, fb], invalidMsg: null, rejected: null, suggestion: null, closing: false }));
+    finishIfLast(index);
+  }
+
+  /**
+   * Sends what was in the box at 0, once, and shows the card the server decides on. One retry if it
+   * fails or is slow, only while the grace period lasts; after that, or with an empty box, time's up.
+   */
+  async function closePrompt() {
+    const { run, prompt, closingText } = get();
+    if (!run || !prompt) return;
+    const here = () => get().run?.runId === run.runId && get().prompt?.index === prompt.index && get().phase === "answering";
+    const text = closingText.trim();
+    if (!text) return showTimeUp(prompt.index);
+    for (let attempt = 0; attempt < 2; attempt++) {
+      if (attempt > 0 && get().serverNow() >= prompt.deadline + GRACE_MS) break;
+      try {
+        const r = await api<AnswerReply>(`/api/run/${run.runId}/answer`, run, { method: "POST", body: JSON.stringify({ index: prompt.index, text: closingText, final: true }), timeoutMs: FINAL_TRY_MS });
+        if (!here()) return;
+        if (r.status !== "suggest" && r.valid) return showAnswer(prompt.index, r);
+        return showTimeUp(prompt.index, r.status !== "suggest" && r.done);
+      } catch (e) {
+        if (replaced(e, run)) return set({ phase: "error", error: "dive_replaced", closing: false });
+        if (!here()) return;
+        // the first try got in after all (or a submit just before 0 did): show what the server has
+        if ((e as Error).message === "already_done") return showSaved(prompt.index);
+      }
+    }
+    showTimeUp(prompt.index);
+  }
+
+  /** The card the server holds for a prompt that is already closed. */
+  async function showSaved(index: number) {
+    const { run } = get();
+    try {
+      const p = await api<{ status: string; result: (Feedback & { status: string }) | null }>(`/api/run/${run!.runId}/prompt/${index}`, run, { timeoutMs: 3_000 });
+      if (get().phase !== "answering" || get().prompt?.index !== index) return;
+      if (p.status === "answered" && p.result) {
+        const r = p.result;
+        return showAnswer(index, { valid: true, answer: r.answer ?? undefined, tier: r.tier ?? undefined, points: r.points ?? 0, done: true });
+      }
+      showTimeUp(index, p.status === "timeout");
+    } catch {
+      showTimeUp(index);
+    }
+  }
+
   /** Call when a prompt has just been scored or timed out. */
   function finishIfLast(index: number) {
     const { run } = get();
@@ -227,6 +307,8 @@ export const useGame = create<GameState>((set, get) => {
   noMatches: 0,
   tried: [],
   submitting: false,
+  closing: false,
+  closingText: "",
   advancing: false,
   suggestion: null,
 
@@ -234,7 +316,7 @@ export const useGame = create<GameState>((set, get) => {
 
   reset: () => {
     ending = null;
-    set({ phase: "idle", run: null, prompt: null, feedback: null, results: [], summary: null, error: null, invalidMsg: null, suggestion: null, advancing: false });
+    set({ phase: "idle", run: null, prompt: null, feedback: null, results: [], summary: null, error: null, invalidMsg: null, suggestion: null, advancing: false, closing: false });
   },
 
   quit: async () => {
@@ -300,7 +382,7 @@ export const useGame = create<GameState>((set, get) => {
   loadPrompt: async (i) => {
     const { run } = get();
     if (!run) return;
-    set({ phase: "loading", invalidMsg: null, rejected: null, noMatches: 0, tried: [], feedback: null, suggestion: null });
+    set({ phase: "loading", invalidMsg: null, rejected: null, noMatches: 0, tried: [], feedback: null, suggestion: null, closing: false, closingText: "" });
     try {
       const t0 = Date.now();
       const p = await api<PromptInfo & { serverNow: number; status: string; result: (Feedback & { status: string }) | null }>(`/api/run/${run.runId}/prompt/${i}`, run);
@@ -325,9 +407,10 @@ export const useGame = create<GameState>((set, get) => {
   },
 
   submit: async (text) => {
-    const { run, prompt, phase, submitting } = get();
+    const { run, prompt, phase, submitting, closing } = get();
     const typed = text.trim();
-    if (!run || !prompt || phase !== "answering" || submitting) return;
+    // after 0 the box is locked: only the time's up submit goes
+    if (!run || !prompt || phase !== "answering" || submitting || closing) return;
     if (!typed) {
       set((s) => ({ shake: s.shake + 1, invalidMsg: EMPTY_TEXT, rejected: null }));
       return;
@@ -338,15 +421,18 @@ export const useGame = create<GameState>((set, get) => {
       const r = await api<AnswerReply>(`/api/run/${run.runId}/answer`, run, { method: "POST", body: JSON.stringify({ index: prompt.index, text }) });
       // quit, or out of time, while it was on its way
       if (!here() || get().phase !== "answering") return;
+      if (r.status !== "suggest" && r.valid) {
+        // it counts, even if the timer reached 0 meanwhile
+        set({ closing: false });
+        showAnswer(prompt.index, r);
+        return;
+      }
+      // the timer reached 0 meanwhile: the time's up submit decides now
+      if (get().closing) return;
       if (r.status === "suggest") {
         set({ suggestion: { text: typed, options: r.options }, invalidMsg: null, rejected: null });
-      } else if (r.valid) {
-        const fb: Feedback = { valid: true, answer: r.answer, tier: r.tier, points: r.points, ...(r.rare ? { rare: r.rare } : {}) };
-        set((s) => ({ phase: "feedback", feedback: fb, results: [...s.results, fb], invalidMsg: null, rejected: null, suggestion: null }));
-        finishIfLast(prompt.index);
       } else if (r.reason === "time_up") {
-        set({ submitting: false });
-        get().timeUp();
+        showTimeUp(prompt.index, true);
       } else {
         const again = r.reason === "no_match" && get().noMatches > 0;
         set((s) => ({
@@ -363,24 +449,25 @@ export const useGame = create<GameState>((set, get) => {
         set({ phase: "error", error: "dive_replaced" });
         return;
       }
-      if (!here()) return;
+      if (!here() || get().closing) return;
       set((s) => ({ shake: s.shake + 1, rejected: null, invalidMsg: (e as Error).message === "rate_limited" ? "Slow down a little." : "Network hiccup, try again." }));
     } finally {
       set({ submitting: false });
-      // the deadline passed while this was on its way, and the answer didn't count
-      if (here() && get().serverNow() >= prompt.deadline) get().timeUp();
+      // the timer reached 0 while this was on its way and it didn't count: now the box's text goes
+      if (here() && get().phase === "answering" && get().closing) void closePrompt();
+      else if (here() && get().phase === "answering" && get().serverNow() >= prompt.deadline) get().timeUp(text);
     }
   },
 
   dismissSuggestion: (edit) => set(edit ? { suggestion: null, invalidMsg: EDIT_TEXT } : { suggestion: null }),
 
-  timeUp: () => {
-    const { phase, prompt, submitting } = get();
-    // an answer sent in time may still count: its reply decides what the card shows
-    if (phase !== "answering" || !prompt || submitting) return;
-    const fb: Feedback = { valid: false, timeout: true, points: 0 };
-    set((s) => ({ phase: "feedback", feedback: fb, results: [...s.results, fb], invalidMsg: null, rejected: null, suggestion: null }));
-    finishIfLast(prompt.index);
+  timeUp: (text = "") => {
+    const { phase, prompt, submitting, closing } = get();
+    if (phase !== "answering" || !prompt || closing) return;
+    // locked from here; typing after 0 never reaches the server
+    set({ closing: true, closingText: text, suggestion: null, invalidMsg: null });
+    // an answer sent in time may still count: its reply goes first (see submit)
+    if (!submitting) void closePrompt();
   },
 
   advance: async () => {
@@ -391,7 +478,7 @@ export const useGame = create<GameState>((set, get) => {
       const next = prompt.index + 1;
       if (next < run.promptCount) {
         // the server only moves past a timed-out prompt once its grace period is over too
-        const wait = feedback?.timeout ? prompt.deadline + GRACE_MS + 300 - get().serverNow() : 0;
+        const wait = feedback?.timeout && !feedback.closed ? prompt.deadline + GRACE_MS + 300 - get().serverNow() : 0;
         if (wait > 0) await new Promise((done) => setTimeout(done, wait));
         if (get().run?.runId === run.runId) await get().loadPrompt(next);
         return;

@@ -2,9 +2,10 @@
 
 import { BEAT_EVENT, BEAT_PARAM, beatKey, parseBeat, savedBeat } from "@/lib/beat";
 import { rareText } from "@/lib/rareLine";
+import { countedAs } from "@/lib/countedAs";
 import { useEffect, useRef, useState } from "react";
 import { createPortal, flushSync } from "react-dom";
-import { liveStreak, onLastCard, readStreak, resultKey, useGame, type FinishSummary, type Streak, type Suggestion } from "@/store/game";
+import { liveStreak, onLastCard, readStreak, resultKey, useGame, type Feedback, type FinishSummary, type Streak, type Suggestion } from "@/store/game";
 import { categoryLabel } from "@/lib/categoryLabel";
 import { categoryColor } from "@/lib/categoryColor";
 import { BetaBanner } from "./BetaBanner";
@@ -46,12 +47,20 @@ const ERRORS: Record<string, string> = {
   run_not_found: "That run expired. Start a new one.",
 };
 
+/** The lines along the bottom of a graded card: what the typed text counted as, then how rare it was. */
+function cardNote(fb: Feedback): string[] | undefined {
+  const lines = [fb.typed && fb.answer ? countedAs(fb.typed, fb.answer) : null, fb.rare ? rareText(fb.rare, fb.answer) : null].filter((l): l is string => !!l);
+  return lines.length ? lines : undefined;
+}
+
 /** The one input, kept mounted for the whole run so a press on Next can bring the phone keyboard back. */
-function AnswerInput({ inputRef, value, onChange, open, hidden, school, onFocusChange }: {
+function AnswerInput({ inputRef, value, onChange, open, locked, hidden, school, onFocusChange }: {
   inputRef: React.RefObject<HTMLInputElement | null>;
   value: string;
   onChange: (v: string) => void;
   open: boolean;
+  /** Time's up and the box's text is on its way: it can't change, and the keyboard stays up. */
+  locked: boolean;
   /** Behind a result card. */
   hidden: boolean;
   /** The Report Card's cream field. */
@@ -65,7 +74,8 @@ function AnswerInput({ inputRef, value, onChange, open, hidden, school, onFocusC
         ref={inputRef}
         autoFocus
         value={value}
-        onChange={(e) => onChange(e.target.value)}
+        onChange={(e) => !locked && onChange(e.target.value)}
+        readOnly={locked}
         onFocus={() => onFocusChange(true)}
         onBlur={() => onFocusChange(false)}
         // a held-down Enter must not run on into the suggestion, then submit it
@@ -85,7 +95,7 @@ function AnswerInput({ inputRef, value, onChange, open, hidden, school, onFocusC
       <button
         type="submit"
         aria-label="Submit answer"
-        disabled={!open}
+        disabled={!open || locked}
         tabIndex={hidden ? -1 : undefined}
         onMouseDown={(e) => e.preventDefault()}
         className={`absolute right-2 flex h-11 w-11 items-center justify-center rounded-full border-2 border-navy bg-gold disabled:opacity-40 ${school ? "bottom-[7px]" : "top-1/2 -translate-y-1/2"}`}
@@ -311,7 +321,8 @@ export function GameShell() {
   useEffect(() => {
     if (g.phase !== "answering" || !g.prompt) return;
     const ms = g.prompt.deadline - g.serverNow();
-    const t = setTimeout(() => useGame.getState().timeUp(), Math.max(0, ms));
+    // what the box shows right now, including a word the phone keyboard is still composing
+    const t = setTimeout(() => useGame.getState().timeUp(inputRef.current?.value ?? ""), Math.max(0, ms));
     return () => clearTimeout(t);
   }, [g.phase, g.prompt, g.serverNow]);
 
@@ -370,7 +381,7 @@ export function GameShell() {
 
   function onSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (g.phase !== "answering") return;
+    if (g.phase !== "answering" || g.closing) return;
     // while a suggestion is up, Enter fills it in; submitting is the next press
     if (g.suggestion) fill(g.suggestion.options[0].answer);
     else void g.submit(text);
@@ -392,6 +403,7 @@ export function GameShell() {
 
   /** A changed input is a new answer, so an offer made for the old one goes. */
   function type(value: string) {
+    if (g.closing) return;
     setText(value);
     if (g.suggestion) g.dismissSuggestion();
   }
@@ -586,7 +598,7 @@ export function GameShell() {
             )}
             {g.phase === "feedback" && fb && (
               <div className="absolute -inset-0.5 z-10">
-                <TierGraphic key={p?.index} timeout={fb.timeout} tier={fb.tier} answer={fb.answer} points={fb.points} prompt={p?.text} note={fb.rare && rareText(fb.rare, fb.answer)} />
+                <TierGraphic key={p?.index} timeout={fb.timeout} tier={fb.tier} answer={fb.answer} points={fb.points} prompt={p?.text} note={cardNote(fb)} />
               </div>
             )}
           </div>
@@ -595,7 +607,7 @@ export function GameShell() {
           )}
         </div>
         <p className="sr-only" role="status">
-          {g.phase === "feedback" && fb ? `${announce(fb, theme)}${fb.rare ? ` ${rareText(fb.rare, fb.answer)}` : ""}` : ""}
+          {g.phase === "feedback" && fb ? [announce(fb, theme), ...(cardNote(fb) ?? [])].join(" ") : ""}
         </p>
 
         {g.phase === "feedback" && (
@@ -619,7 +631,7 @@ export function GameShell() {
 
         <div className={g.phase === "feedback" ? "sr-only" : "play-bottom flex flex-col gap-2"}>
           <form onSubmit={onSubmit} ref={formRef} className="play-form">
-            <AnswerInput inputRef={inputRef} value={text} onChange={type} open={g.phase === "answering"} hidden={g.phase === "feedback"} school={rc} onFocusChange={setTyping} />
+            <AnswerInput inputRef={inputRef} value={text} onChange={type} open={g.phase === "answering"} locked={g.closing} hidden={g.phase === "feedback"} school={rc} onFocusChange={setTyping} />
           </form>
           {g.phase !== "feedback" && (
             <>

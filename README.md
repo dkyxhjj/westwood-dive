@@ -51,7 +51,7 @@ npm run build && npm start      # production build
 
 - `POST /api/run/start` → run id, signed token, puzzle number
 - `GET /api/run/{runId}/prompt/{i}` (header `x-run-token`) → prompt text + server deadline
-- `POST /api/run/{runId}/answer` `{ index, text }` → valid, answer, tier, points; or `status: "suggest"` with "did you mean" options
+- `POST /api/run/{runId}/answer` `{ index, text }` → valid, answer, tier, points; or `status: "suggest"` with "did you mean" options; `final: true` (sent by the browser at 0 with what is in the box) closes the prompt instead: an answer, with `typed` when it was corrected, or `time_up`
 - `POST /api/run/{runId}/finish` → total, per-prompt tiers, rarest answers so far, share text
 - `GET|POST /api/run/{runId}/report` → missed-answer form data / send a report (finished runs only, 10 a minute per player)
 - `GET /api/run/{runId}` → progress (used to resume after a refresh)
@@ -68,6 +68,7 @@ npm run build && npm start      # production build
 - **Publishing:** by hand, from seven blank slots. "Publish as new dive" makes the next number current, closes the previous one and reveals its answers. "Replace current dive" keeps the number and bumps the version, so everyone can play it again. One counted run per player per dive; a streak is consecutive dives whose counted run was finished.
 - **Points:** come from the answer's tier only, so they don't depend on who else has played.
 - **Aliases and typos ask first:** only an answer's own name is scored. A listed alias or a fuzzy match gets a "Did you mean" list of up to 3 answers, closest first (ties by name). Picking one fills the input; the player then submits it, with the timer still running. This replaces the PRD's rule of rejecting two equally close answers.
+- **What's in the box at 0 is submitted:** when the timer runs out the box locks and its text goes to the server once (`closeAtTimeUp` in `game.ts`). Its own name, an alias or a typo the matcher accepts counts as that answer; so does the only answer "Did you mean" would offer. Several offers, none or an empty box: time's up. It uses the usual 1.5 s grace (`GRACE_MS`), retries once inside it, and never replaces an answer already accepted. A corrected answer's card says “santa monca” counted as Santa Monica State Beach (`countedAs.ts`; only in the reply, like the rare line).
 - **Beta label and sharing:** a BETA pill and a dismissible home banner, both off with `NEXT_PUBLIC_BETA=false`. Icons are `src/app/icon.*` and `apple-icon.png`; the share image is `opengraph-image.tsx`, with links built from `NEXT_PUBLIC_SITE_URL`.
 - **All answers:** results list every accepted answer per prompt (points, then name; aliases not shown; the player's own marked, across their runs on that dive). The live dive's lists need a finished run; `/api/answers`.
 - **Extra matcher guards:** an input that only adds or drops whole words isn't treated as a typo ("Michigan Tech" doesn't match "Michigan"); a filler-stripped key that is the start of another answer's name isn't added ("Bruin" alone doesn't mean Bruin Plaza). ALL-CAPS codes (COM SCI, STATS) are exact-match only.
