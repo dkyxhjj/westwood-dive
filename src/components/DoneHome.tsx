@@ -43,7 +43,7 @@ function RemindMe() {
         {!android && google && (
           <>
             {" · "}
-            <a href={google} target="_blank" rel="noopener" className="text-link underline underline-offset-2">
+            <a href={google} target="_blank" rel="noopener" className="whitespace-nowrap text-link underline underline-offset-2">
               Google Calendar
             </a>
           </>
