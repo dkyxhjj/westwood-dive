@@ -13,6 +13,8 @@ import { TIERS } from "@/lib/scoring";
 import { savedTheme, THEME_SETTING } from "@/lib/activeTheme";
 import { TIER_THEMES } from "@/lib/tierThemes";
 import { referralReport, REFERRALS_SETTING, referralsOn } from "@/lib/referrals";
+import { REMINDERS_SETTING } from "@/lib/reminder";
+import { remindersOn } from "@/lib/reminderSetting";
 import { ADMIN_COOKIE, adminConfigured, checkAdminPassword, makeAdminSession } from "@/lib/security";
 import { dismissEverywhere, dismissInputs, dismissOneOffs, restoreInputs, reviewItem, reviewQueue, undoDismissal } from "@/lib/review";
 import { openReports, resolveReport, type ReportAction } from "@/lib/reports";
@@ -139,6 +141,8 @@ async function GETx(req: Request, ctx: Ctx) {
 
   // GET /api/admin/referrals  whether players see the referral screens
   if (section === "referrals" && path.length === 1) return json({ enabled: await referralsOn() });
+  // GET /api/admin/reminders  whether the finished page offers "Remind me" (off unless turned on)
+  if (section === "reminders" && path.length === 1) return json({ enabled: await remindersOn() });
   // GET /api/admin/referrals/stats  all-time numbers and the top 10 codes (codes only, never players)
   if (section === "referrals" && path[1] === "stats" && path.length === 2) return json(await referralReport());
 
@@ -335,6 +339,13 @@ async function PUTx(req: Request, ctx: Ctx) {
     const { enabled } = await body<{ enabled?: unknown }>(req);
     if (typeof enabled !== "boolean") throw new GameError("bad_body");
     await getStore().setSetting(REFERRALS_SETTING, enabled ? "on" : "off");
+    return json({ ok: true });
+  }
+  // PUT /api/admin/reminders { enabled }  shows or hides "Remind me" on the finished page
+  if (path[0] === "reminders" && path.length === 1) {
+    const { enabled } = await body<{ enabled?: unknown }>(req);
+    if (typeof enabled !== "boolean") throw new GameError("bad_body");
+    await getStore().setSetting(REMINDERS_SETTING, enabled ? "on" : "off");
     return json({ ok: true });
   }
   // PUT /api/admin/prompts/{id}/guesses { text }  replaces the prompt's extra test inputs
