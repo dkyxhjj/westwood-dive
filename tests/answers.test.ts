@@ -3,7 +3,7 @@ import { DELETE, GET, PATCH, POST } from "@/app/api/admin/[...path]/route";
 import { getReveal, getRunPrompt, startRun, submitAnswer } from "@/lib/game";
 import { compileMatcher } from "@/lib/matcher";
 import { publishNewDive } from "@/lib/schedule";
-import { firstSeven } from "./helpers";
+import { firstSeven, freshSeven } from "./helpers";
 import { getStore, resetStore } from "@/lib/store";
 import { activeAnswers, type Answer } from "@/lib/types";
 
@@ -93,7 +93,7 @@ describe("deleting an answer", () => {
     expect(await matches("Royce Quad")).toBeNull();
     const listed = await (await GET(new Request("http://test"), { params: Promise.resolve({ path: ["prompts"] }) })).json();
     expect(listed.prompts.find((p: { id: string }) => p.id === "spots").answers).toHaveLength(5);
-    await publishNewDive(await firstSeven()); // closes the first dive
+    await publishNewDive(await freshSeven()); // closes the first dive
     const reveal = await getReveal("1");
     expect(reveal.prompts[0].top.map((a) => a.answer)).toEqual(["Royce Quad"]);
     expect(reveal.prompts[0].validAnswers).toBe(5);

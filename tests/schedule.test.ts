@@ -6,7 +6,7 @@ import { currentDive, finalizeDive, finishRun, getReveal, getRunPrompt, runState
 import { playerCount, publishNewDive, replaceCurrentDive } from "@/lib/schedule";
 import { getStore, resetStore } from "@/lib/store";
 import { liveStreak, nextStreak, type Streak } from "@/store/game";
-import { firstSeven } from "./helpers";
+import { firstSeven, freshSeven } from "./helpers";
 
 vi.mock("next/headers", () => ({
   cookies: async () => {
@@ -32,6 +32,8 @@ afterEach(() => {
 const visit = async () => (await today()).json();
 const play = (playerId = "p1") => startRun({ playerId, ip: "1.1.1.1" });
 const publish = async () => publishNewDive(await firstSeven());
+/** The next dive with other prompts, so the one it closes keeps all of them in its reveal. */
+const publishOther = async () => publishNewDive(await freshSeven());
 /** The same prompts the other way round, so the two versions differ. */
 const swap = async () => replaceCurrentDive((await firstSeven()).reverse());
 
@@ -85,7 +87,7 @@ describe("a dive stays live until the next one is published", () => {
     expect(await visit()).toMatchObject({ date: "2026-12-18", puzzleNumber: 1 });
     expect((await play("p1")).counted).toBe(false);
     expect(await getStore().getRun(first.start.runId)).toMatchObject({ counted: true });
-    expect((await publish()).date).toBe("dive-2");
+    expect((await publishOther()).date).toBe("dive-2");
     expect((await getReveal("1")).prompts[0].players).toBe(1);
   });
 
@@ -151,7 +153,7 @@ describe("the reveal", () => {
     const { answer } = await playThrough("p1");
     vi.setSystemTime(T0 + 30 * DAYS);
     await expect(getReveal("1")).rejects.toThrow("not_available_yet");
-    await publish();
+    await publishOther();
     const reveal = await getReveal("1");
     expect(reveal.prompts).toHaveLength(7);
     expect(reveal.prompts[0].top.map((a) => a.answer)).toEqual([answer]);
@@ -164,7 +166,7 @@ describe("the reveal", () => {
     await playThrough("p1");
     await finalizeDive("dive-1"); // what the old nightly job did
     await playThrough("p2");
-    await publish();
+    await publishOther();
     expect((await getReveal("1")).prompts[0].players).toBe(2);
   });
 });
@@ -218,7 +220,7 @@ describe("replacing the current dive", () => {
     expect(fresh.summary.slots.flatMap((s) => s.rarestFound.map((r) => r.answer))).toEqual([fresh.answer]);
     // each rarest answer carries its tier, for the grade-coloured pill
     for (const r of fresh.summary.slots.flatMap((s) => s.rarestFound)) expect(["Legendary", "Epic", "Rare", "Uncommon", "Common"]).toContain(r.tier);
-    await publish();
+    await publishOther();
     const reveal = await getReveal("1");
     expect(reveal.version).toBe(2);
     expect(reveal.prompts.flatMap((p) => p.top.map((a) => a.answer))).toEqual([fresh.answer]);

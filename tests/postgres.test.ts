@@ -3,7 +3,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { finalizeDive, finishRun, getReveal, getRunPrompt, startRun, submitAnswer } from "@/lib/game";
 import { submitReport } from "@/lib/reports";
 import { publishNewDive, replaceCurrentDive } from "@/lib/schedule";
-import { firstSeven } from "./helpers";
+import { firstSeven, freshSeven } from "./helpers";
 import { getStore, resetStore } from "@/lib/store";
 import { LocalStore } from "@/lib/store/local";
 import { PgStore, type Query } from "@/lib/store/postgres";
@@ -421,7 +421,7 @@ describe("postgres store", () => {
     expect((await replaceCurrentDive(await firstSeven())).version).toBe(2);
     const two = await play();
     expect([two.start.counted, two.start.version]).toEqual([true, 2]);
-    await publishNewDive(await firstSeven());
+    await publishNewDive(await freshSeven());
     const reveal = await getReveal("1");
     expect([reveal.version, reveal.prompts[0].players]).toEqual([2, 1]);
   });

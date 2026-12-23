@@ -166,3 +166,4 @@ campus-landmark,IM Field,imfield,abbreviation
 campus-landmark,Fountain,REJECT,too vague
 campus-landmark,Bruin,REJECT,ambiguous stem
 campus-landmark,Hogwarts,REJECT,made-up
+campus-landmark,Bruin Bear Plaza,bruinplaza,full input is Bruin Plaza's alias; with the filler "plaza" out it is Bruin Bear's own name; the full input wins

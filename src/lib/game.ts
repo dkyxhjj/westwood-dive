@@ -360,6 +360,28 @@ export async function submitAnswer(runId: string, index: number, rawText: string
   return { valid: false, reason: m.ok ? "no_match" : m.reason, done: false };
 }
 
+/** Keeps the one time's up submit a prompt may send without a rate limit (see `timeUpPass`). */
+const TIME_UP_CLAIM_MS = 86_400_000;
+
+/**
+ * Whether an answer request is the time's up submit (`final`, a started prompt, the clock within
+ * `FINAL_EARLY_MS` of its deadline or past it, or the prompt already closed). Such a request is
+ * never rate limited: at most one per prompt can do anything (it closes the prompt; one arriving
+ * after that only reads `already_done`). A second one while the prompt is still open is refused
+ * as `already_done`, so `final` can't be used to get past the limit. Anything else, including a
+ * `final` sent early (an ordinary submit), goes through the usual limits.
+ */
+export async function timeUpPass(run: Run, index: number, final: boolean, now = Date.now()): Promise<boolean> {
+  const slot = run.slots[index];
+  if (!final || !slot || slot.status === "pending") return false;
+  // closed (the run may be over too): submitAnswer refuses it without matching anything
+  if (slot.status !== "open") return true;
+  if (slot.deadline === undefined || now < slot.deadline - FINAL_EARLY_MS) return false;
+  // atomic in both stores: of several sent together, one gets through
+  if (!(await getStore().rateLimit(`timeup:${run.id}:${index}`, 1, TIME_UP_CLAIM_MS))) throw new GameError("already_done", 409);
+  return true;
+}
+
 /**
  * What was in the box when time ran out, decided here and never in the browser. It closes the
  * prompt either way. It counts as the answer it matches (its own name, an alias, or a typo the
@@ -460,6 +482,10 @@ export async function finishRun(runId: string, now = Date.now()) {
     run = await liveRun(runId, now); // an answer got in first
   }
   const prompts = await Promise.all(run.slots.map((s) => promptOrThrow(s.promptId)));
+  // a run on an older dive gets no rarest answers for a prompt the live dive uses again
+  const dailies = await publishedDives(now);
+  const own = dailies.find((d) => d.date === run.date);
+  const held = own ? await heldPrompts(own, dailies.at(-1)!, run.playerId) : new Set<string>();
   const slots = await Promise.all(
     run.slots.map(async (s, i) => ({
       prompt: prompts[i].text,
@@ -469,7 +495,7 @@ export async function finishRun(runId: string, now = Date.now()) {
       typed: s.status === "answered" ? null : (s.rejected ?? null),
       tier: s.tier ?? null,
       points: s.points ?? 0,
-      rarestFound: await rarestFound(editionKey(run.date, run.version), prompts[i]),
+      rarestFound: held.has(s.promptId) ? [] : await rarestFound(editionKey(run.date, run.version), prompts[i]),
     })),
   );
   const maxScore = run.slots.length * MAX_POINTS;
@@ -507,18 +533,20 @@ export async function finalizeDive(id: string, now = Date.now(), refresh = false
 
 /**
  * The top and rarest answers of a dive, by number or id. Only once a later dive is published:
- * never for the current one.
+ * never for the current one. A prompt the live dive uses again is left out (counted in `held`)
+ * until `playerId` may see the live dive's answers, the same rule as `allAnswers`.
  */
-export async function getReveal(ref: string, now = Date.now()) {
+export async function getReveal(ref: string, now = Date.now(), playerId: string | null = null) {
   const store = getStore();
   const dailies = await publishedDives(now);
   const daily = dailies.find((d) => d.date === ref || String(d.puzzleNumber) === ref);
   if (!daily) throw new GameError("no_such_dive", 404);
   if (daily === dailies.at(-1)) throw new GameError("not_available_yet", 403);
   const date = daily.date;
+  const held = await heldPrompts(daily, dailies.at(-1)!, playerId);
   await finalizeDive(date, now);
   const prompts = await Promise.all(
-    daily.promptIds.map(async (id) => {
+    daily.promptIds.filter((id) => !held.has(id)).map(async (id) => {
       const p = await promptOrThrow(id);
       const f = await store.getFinal(editionKey(date, daily.version), id);
       const total = f?.total ?? 0;
@@ -531,7 +559,28 @@ export async function getReveal(ref: string, now = Date.now()) {
       return { text: p.text, category: p.category, players: total, validAnswers: activeAnswers(p).length, top, rarest };
     }),
   );
-  return { date, puzzleNumber: daily.puzzleNumber, version: daily.version ?? 1, prompts };
+  return { date, puzzleNumber: daily.puzzleNumber, version: daily.version ?? 1, prompts, held: held.size };
+}
+
+/**
+ * Whether a player may see answers to the prompts the live dive uses: they have a finished run
+ * on it and no counted run on it still to play. `mine` is every run of theirs.
+ */
+function liveAnswersOpen(current: Daily, mine: Run[]): boolean {
+  const runs = mine.filter((r) => r.date === current.date && (r.version ?? 1) === (current.version ?? 1));
+  const midRun = runs.some((r) => r.counted && !isDone(r) && r.quitAt === undefined);
+  return !midRun && runs.some(isDone);
+}
+
+/**
+ * The prompts of a closed dive whose answers this player may not see yet: those the live dive
+ * uses again, unless the player passes `liveAnswersOpen`. Empty for a dive sharing none.
+ */
+async function heldPrompts(daily: Daily, current: Daily, playerId: string | null): Promise<Set<string>> {
+  const reused = daily.promptIds.filter((id) => current.promptIds.includes(id));
+  if (daily === current || !reused.length) return new Set();
+  if (playerId && liveAnswersOpen(current, await getStore().listPlayerRuns(playerId))) return new Set();
+  return new Set(reused);
 }
 
 /**
@@ -552,11 +601,7 @@ export async function allAnswers(ref: string, index: number, playerId: string | 
   const mine = playerId ? await store.listPlayerRuns(playerId) : [];
   const runsOn = (d: Daily) => mine.filter((r) => r.date === d.date && (r.version ?? 1) === (d.version ?? 1));
   const live = daily === current;
-  if (live || current!.promptIds.includes(promptId)) {
-    const runs = runsOn(current!);
-    const midRun = runs.some((r) => r.counted && !isDone(r) && r.quitAt === undefined);
-    if (midRun || !runs.some(isDone)) throw new GameError("list_locked", 403);
-  }
+  if ((live || current!.promptIds.includes(promptId)) && !liveAnswersOpen(current!, mine)) throw new GameError("list_locked", 403);
 
   const version = daily.version ?? 1;
   const key = editionKey(daily.date, version);

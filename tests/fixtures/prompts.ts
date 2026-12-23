@@ -118,7 +118,8 @@ export const SEED_PROMPTS: Prompt[] = [
       ans("inverted", "Inverted Fountain", ["The Inverted Fountain", "Inverted"], 30),
       ans("bear", "Bruin Bear", ["Bruin Bear Statue", "The Bear", "Bear Statue"], 30),
       ans("bruinwalk", "Bruin Walk", [], 15),
-      ans("bruinplaza", "Bruin Plaza", [], 12),
+      // the plaza the bear stands in; "Bruin Bear" alone is the bear's own name: tests/matcher-cases.csv
+      ans("bruinplaza", "Bruin Plaza", ["Bruin Bear Plaza"], 12),
       ans("royce-quad", "Royce Quad", ["The Quad", "Royce Quadrangle", "Royce Powell Quad"], 12),
       ans("dickson", "Dickson Court", ["Dickson", "Dickson Plaza"], 6),
       ans("wilson", "Wilson Plaza", ["Wilson"], 6),
