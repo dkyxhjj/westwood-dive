@@ -5,7 +5,7 @@ import { rareText } from "@/lib/rareLine";
 import { countedAs } from "@/lib/countedAs";
 import { useEffect, useRef, useState } from "react";
 import { createPortal, flushSync } from "react-dom";
-import { liveStreak, onLastCard, readStreak, resultKey, useGame, type Feedback, type FinishSummary, type Streak, type Suggestion } from "@/store/game";
+import { inThisTab, liveStreak, onLastCard, readStreak, resultKey, useGame, type Feedback, type FinishSummary, type Streak, type Suggestion } from "@/store/game";
 import { categoryLabel } from "@/lib/categoryLabel";
 import { categoryColor } from "@/lib/categoryColor";
 import { BetaBanner } from "./BetaBanner";
@@ -41,7 +41,8 @@ interface Today {
 }
 
 const ERRORS: Record<string, string> = {
-  rate_limited: "Too many tries from this network. Wait a minute and try again.",
+  rate_limited: "Too many tries. Wait a minute and try again.",
+  resume_failed: "Couldn't load your run. Check your connection. Your answers are saved.",
   no_dive: "No dive yet. Check back soon.",
   dive_replaced: "This dive was replaced. Start the new one.",
   run_not_found: "That run expired. Start a new one.",
@@ -285,6 +286,9 @@ export function GameShell() {
   // /?start=1 (How to play's button) starts a run once the page knows there's nothing to resume
   const [wantStart] = useState(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).has("start"));
 
+  /** Only once: coming back from an error must not start another run. */
+  const startNow = useRef(wantStart);
+
   const invited = useInvite();
   const friend = useBeat(today);
 
@@ -313,10 +317,13 @@ export function GameShell() {
       const result = saved ? (JSON.parse(saved) as FinishSummary) : null;
       const current = !!result && (result.version ?? 1) === t.version;
       if (current) setPlayed(result);
-      // a run left on its last result card opens there again
-      const resumed = !current || onLastCard(t.date) ? await useGame.getState().resume(t.date, t.version) : false;
+      // a run left on its last result card opens there again, and so does a practice run on a reload
+      const resumed = !current || onLastCard(t.date) || inThisTab(t.date) ? await useGame.getState().resume(t.date, t.version) : false;
       // after a finished counted run this is a practice run, as the finished page's button starts
-      if (wantStart && !resumed && !cancelled && t.published && ["idle", "done"].includes(useGame.getState().phase)) await useGame.getState().start();
+      if (cancelled) return;
+      const start = startNow.current && !resumed && t.published && ["idle", "done"].includes(useGame.getState().phase);
+      startNow.current = false;
+      if (start) await useGame.getState().start();
     })().catch(() => {
       if (cancelled) return;
       setToday(null);
@@ -430,6 +437,15 @@ export function GameShell() {
     inputRef.current?.focus();
   }
 
+  /** Leaves an error: loads the page's data again, which goes back to an unfinished run if there is one. */
+  function retry() {
+    // Start stays off until that's known, or it would begin a practice run over the counted one
+    setToday(null);
+    setTodayFailed(false);
+    setTries((n) => n + 1);
+    g.reset();
+  }
+
   const inRun = g.run && ["loading", "answering", "feedback"].includes(g.phase);
   const rc = isReportCard(theme);
 
@@ -438,8 +454,8 @@ export function GameShell() {
       <div className="flex flex-col items-center gap-5 py-16 text-center">
         <p className="text-lg">{ERRORS[g.error ?? ""] ?? "Something went wrong."}</p>
         {/* a reload picks up the new version */}
-        <button onClick={() => (g.error === "dive_replaced" ? window.location.reload() : g.reset())} className="chunk bg-gold px-5 py-2.5 font-medium text-navy">
-          {g.error === "dive_replaced" ? "Go to the new dive" : "Back"}
+        <button onClick={() => (g.error === "dive_replaced" ? window.location.reload() : retry())} className="chunk bg-gold px-5 py-2.5 font-medium text-navy">
+          {g.error === "dive_replaced" ? "Go to the new dive" : g.error === "resume_failed" ? "Try again" : "Back"}
         </button>
       </div>
     );

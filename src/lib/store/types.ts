@@ -103,6 +103,8 @@ export interface Store {
   listPrompts(): Promise<Prompt[]>;
   getPrompt(id: string): Promise<Prompt | undefined>;
   savePrompt(p: Prompt): Promise<void>;
+  /** Sets (or clears) lastUsedOn and nothing else, so it can't undo an admin's edit. A prompt that is gone stays gone. */
+  setLastUsed(id: string, on: string | undefined): Promise<void>;
   promptUsage(id: string): Promise<PromptUsage>;
   /**
    * In one step, so nothing can start using it in between: checks the prompt's usage, then deletes
@@ -151,6 +153,8 @@ export interface Store {
   listRuns(date: string): Promise<Run[]>;
   /** Marks a counted run for this player on this dive. Returns true only the first time. */
   claimCountedRun(date: string, playerId: string): Promise<boolean>;
+  /** Gives the claim back, for a run that could not be saved. */
+  releaseCountedRun(date: string, playerId: string): Promise<void>;
 
   /** Sets an unfinished run's lastSeenAt and nothing else. */
   touchRun(id: string, at: number): Promise<void>;

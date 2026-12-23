@@ -1,12 +1,14 @@
-import { handle, json, knownPlayerId, rateLimit } from "@/lib/http";
+import { handle, json, knownPlayerId } from "@/lib/http";
+import { limitPlayer } from "@/lib/limits";
 import { chooseColor } from "@/lib/referrals";
 
 /** PUT { color }: the player's report card colour, if they've unlocked it. */
 export async function PUT(req: Request) {
   return handle(async () => {
-    await rateLimit("ref-color", 30);
+    const player = await knownPlayerId();
+    await limitPlayer("refColor", player);
     const body = (await req.json().catch(() => null)) as { color?: unknown } | null;
-    await chooseColor(await knownPlayerId(), body?.color);
+    await chooseColor(player, body?.color);
     return json({ ok: true });
   });
 }

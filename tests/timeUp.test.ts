@@ -355,6 +355,36 @@ describe("the browser at time's up", () => {
     expect(game().results).toHaveLength(last + 1);
   });
 
+  it("with time left and the reply lost, pressing Enter again shows the accepted answer", async () => {
+    await wait(5_000);
+    lostReplies = [true];
+    await game().submit("Danning");
+    expect(game()).toMatchObject({ phase: "answering", invalidMsg: "Network hiccup, try again." });
+    await game().submit("Danning");
+    expect(game().feedback).toMatchObject({ valid: true, answer: "Danning" });
+    expect(await counted()).toHaveLength(1);
+    expect(game().results).toHaveLength(1);
+  });
+
+  it("waits for an answer the server is still saving when the retry is refused", async () => {
+    // the first try is being handled when it's given up on; the retry is refused by its claim
+    const real = server;
+    let tries = 0;
+    vi.stubGlobal("fetch", async (url: string, init?: { body?: string; signal?: AbortSignal }) => {
+      if (!url.endsWith("/answer")) return real(url, init);
+      const { index, text } = JSON.parse(init!.body!);
+      if (++tries > 1) return Response.json({ error: "already_done" }, { status: 409 });
+      setTimeout(() => void submitAnswer(url.split("/")[3], index, text, Date.now(), true), FINAL_TRY_MS + 200);
+      return pause(60_000, init?.signal);
+    });
+    await atZero("Kerkhoff");
+    await wait(FINAL_TRY_MS + 50);
+    expect(game().phase).toBe("answering");
+    await wait(600);
+    expect(tries).toBe(2);
+    expect(game().feedback).toMatchObject({ valid: true, answer: "Kerckhoff" });
+  });
+
   it("with Enter pressed just before 0 on a typo, Did you mean gives way to the time's up submit", async () => {
     await wait(ANSWER_MS - 50);
     delays = [200];

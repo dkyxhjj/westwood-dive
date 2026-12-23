@@ -85,6 +85,14 @@ export const FINAL_TRY_MS = 900;
 export const runKey = (date: string) => `wd_run_${date}`; // `date` is the dive's id
 export const resultKey = (date: string) => `wd_result_${date}`;
 const STREAK_KEY = "wd_streak";
+/** Session storage: the run started in this tab, so a reload goes back to it even if it's practice. */
+const TAB_KEY = "wd_tab_run";
+/** The server's word that a prompt is closed. On the last one an accepted answer ends the run. */
+const CLOSED = ["already_done", "run_finished"];
+/** The saved run can't be played any more. Anything else (no connection, a server error) may pass. */
+const RUN_GONE = ["run_not_found", "bad_token", "run_quit", "dive_replaced"];
+/** How long to wait before asking again about an answer the server is still saving. */
+const SAVING_MS = 300;
 
 export function readStreak(): Streak {
   try {
@@ -112,6 +120,16 @@ function markLastCard(run: RunInfo, on: boolean) {
 
 export function onLastCard(date: string): boolean {
   return !!JSON.parse(localStorage.getItem(runKey(date)) ?? "null")?.lastCard;
+}
+
+/** Whether the saved run was started in this tab and is still being played: a reload, not a new visit. */
+export function inThisTab(date: string): boolean {
+  try {
+    const saved = JSON.parse(localStorage.getItem(runKey(date)) ?? "null") as (RunInfo & { lastCard?: boolean }) | null;
+    return !!saved && saved.lastCard === undefined && sessionStorage.getItem(TAB_KEY) === saved.runId;
+  } catch {
+    return false;
+  }
 }
 
 /** Drops the saved run of a replaced dive, so a reload doesn't bring it back. */
@@ -263,27 +281,40 @@ export const useGame = create<GameState>((set, get) => {
       } catch (e) {
         if (replaced(e, run)) return set({ phase: "error", error: "dive_replaced", closing: false });
         if (!here()) return;
-        // the first try got in after all (or a submit just before 0 did): show what the server has.
-        // On the last prompt that answer finished the run, so the refusal reads run_finished.
-        if (["already_done", "run_finished"].includes((e as Error).message)) return showSaved(prompt.index);
+        // the first try got in after all (or a submit just before 0 did): show what the server has
+        if (CLOSED.includes((e as Error).message)) break;
       }
     }
-    showTimeUp(prompt.index);
+    // no reply either way: an answer may still have counted
+    if (!(await showSaved(prompt.index)) && here()) showTimeUp(prompt.index);
   }
 
-  /** The card the server holds for a prompt that is already closed. */
-  async function showSaved(index: number) {
-    const { run } = get();
+  /**
+   * Shows the card the server holds for a closed prompt. False if there's none to show. At time's
+   * up the first submit may still be being saved, so an open prompt is asked about again until its
+   * grace period ends, when the server closes it.
+   */
+  async function showSaved(index: number): Promise<boolean> {
+    const { run, prompt } = get();
+    if (!run || !prompt) return false;
     try {
-      const p = await api<{ status: string; result: (Feedback & { status: string }) | null }>(`/api/run/${run!.runId}/prompt/${index}`, run, { timeoutMs: 3_000 });
-      if (get().phase !== "answering" || get().prompt?.index !== index) return;
-      if (p.status === "answered" && p.result) {
-        const r = p.result;
-        return showAnswer(index, { valid: true, answer: r.answer ?? undefined, tier: r.tier ?? undefined, points: r.points ?? 0, done: true });
+      for (;;) {
+        const p = await api<{ status: string; result: (Feedback & { status: string }) | null }>(`/api/run/${run.runId}/prompt/${index}`, run, { timeoutMs: 3_000 });
+        if (get().run?.runId !== run.runId || get().phase !== "answering" || get().prompt?.index !== index) return false;
+        if (p.status === "answered" && p.result) {
+          const r = p.result;
+          showAnswer(index, { valid: true, answer: r.answer ?? undefined, tier: r.tier ?? undefined, points: r.points ?? 0, done: true });
+          return true;
+        }
+        if (p.status === "timeout") {
+          showTimeUp(index, true);
+          return true;
+        }
+        if (!get().closing || get().serverNow() > prompt.deadline + GRACE_MS + 2 * SAVING_MS) return false;
+        await new Promise((done) => setTimeout(done, SAVING_MS));
       }
-      showTimeUp(index, p.status === "timeout");
     } catch {
-      showTimeUp(index);
+      return false;
     }
   }
 
@@ -339,6 +370,9 @@ export const useGame = create<GameState>((set, get) => {
     try {
       const run = await api<RunInfo>("/api/run/start", null, { method: "POST" });
       localStorage.setItem(runKey(run.date), JSON.stringify(run));
+      try {
+        sessionStorage.setItem(TAB_KEY, run.runId);
+      } catch {}
       set({ run });
       await get().loadPrompt(0);
     } catch (e) {
@@ -373,8 +407,14 @@ export const useGame = create<GameState>((set, get) => {
       }
       return true;
     } catch (e) {
+      const code = (e as Error).message;
+      // a bad connection must not cost the player their run: it stays saved, to try again
+      if (!(e instanceof SyntaxError) && !RUN_GONE.includes(code)) {
+        set({ phase: "error", error: "resume_failed", run: null });
+        return true;
+      }
       localStorage.removeItem(runKey(date));
-      if ((e as Error).message === "dive_replaced") set({ phase: "error", error: "dive_replaced", run: null });
+      if (code === "dive_replaced") set({ phase: "error", error: "dive_replaced", run: null });
       else set({ phase: "idle", run: null });
       return false;
     }
@@ -451,6 +491,8 @@ export const useGame = create<GameState>((set, get) => {
         return;
       }
       if (!here() || get().closing) return;
+      // it was accepted earlier and only the reply was lost: show it, rather than refuse it until 0
+      if (CLOSED.includes((e as Error).message) && ((await showSaved(prompt.index)) || !here() || get().closing)) return;
       set((s) => ({ shake: s.shake + 1, rejected: null, invalidMsg: (e as Error).message === "rate_limited" ? "Slow down a little." : "Network hiccup, try again." }));
     } finally {
       set({ submitting: false });

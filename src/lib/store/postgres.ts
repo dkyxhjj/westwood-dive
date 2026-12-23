@@ -86,6 +86,9 @@ const TALLY = `with fresh as (insert into wd_tallied (run_id) values ($1) on con
   insert into wd_run_totals (key, count) select k, 1 from fresh, unnest(array['all', $2::text]) as k
   on conflict (key) do update set count = wd_run_totals.count + 1`;
 
+/** Rate limit rows not touched for this long are cleared when an instance starts. */
+const RATE_HITS_KEPT_MS = 2 * 86_400_000;
+
 export class PgStore implements Store {
   private ready: Promise<void> | null = null;
 
@@ -122,6 +125,8 @@ export class PgStore implements Store {
         await this.query(`insert into wd_prompts (id, data) values ($1, $2::jsonb) on conflict (id) do nothing`, [p.id, JSON.stringify(stampRankTiers(structuredClone(p)))]);
       }
     }
+    // every prompt played leaves a row behind; the longest window is a day (TIME_UP_CLAIM_MS)
+    await this.query(`delete from wd_ratehits where coalesce(hits[cardinality(hits)], 0) < $1::bigint`, [Date.now() - RATE_HITS_KEPT_MS]).catch((e) => console.error("[store] old rate limits not cleared", e));
     await this.query(COUNT_EVERY_RUN);
     await this.patchOnce(MAJORS);
     await this.retierOnce();
@@ -173,6 +178,12 @@ export class PgStore implements Store {
   }
   async savePrompt(p: Prompt) {
     await this.run(`insert into wd_prompts (id, data) values ($1, $2::jsonb) on conflict (id) do update set data = excluded.data`, [p.id, JSON.stringify(stampRankTiers(p))]);
+  }
+  async setLastUsed(id: string, on: string | undefined) {
+    await this.run(
+      `update wd_prompts set data = case when $2::text is null then data - 'lastUsedOn' else jsonb_set(data, '{lastUsedOn}', to_jsonb($2::text)) end where id = $1`,
+      [id, on ?? null],
+    );
   }
 
   async promptUsage(id: string) {
@@ -417,6 +428,9 @@ export class PgStore implements Store {
   async claimCountedRun(date: string, playerId: string) {
     const rows = await this.run(`insert into wd_played (date, player_id) values ($1, $2) on conflict do nothing returning player_id`, [date, playerId]);
     return rows.length === 1;
+  }
+  async releaseCountedRun(date: string, playerId: string) {
+    await this.run(`delete from wd_played where date = $1 and player_id = $2`, [date, playerId]);
   }
 
   async incrementCount(date: string, promptId: string, answerId: string) {

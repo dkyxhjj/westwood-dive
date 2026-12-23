@@ -1,8 +1,9 @@
 import { PGlite } from "@electric-sql/pglite";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { POST as answerRoute } from "@/app/api/run/[runId]/answer/route";
+import { GET as referralMe } from "@/app/api/referral/me/route";
 import { POST as startRoute } from "@/app/api/run/start/route";
-import { FINAL_EARLY_MS, finishRun, getRunPrompt, submitAnswer } from "@/lib/game";
+import { FINAL_EARLY_MS, finishRun, getRunPrompt, startRun, submitAnswer } from "@/lib/game";
 import { LIMITS } from "@/lib/limits";
 import { publishNewDive } from "@/lib/schedule";
 import { getStore, resetStore } from "@/lib/store";
@@ -63,6 +64,42 @@ beforeEach(() => {
   vi.setSystemTime(T0);
 });
 afterEach(() => vi.useRealTimers());
+
+describe("referral requests on one Wi-Fi", () => {
+  beforeEach(() => resetStore(new LocalStore(null)));
+
+  it("lets 100 players load the invite card at once, and limits each by cookie", async () => {
+    for (let i = 0; i < 100; i++) {
+      Object.assign(from, { cookie: `dorm-player-${String(i).padStart(3, "0")}`, ip: "10.0.0.1" });
+      expect((await referralMe()).status).toBe(200);
+    }
+    for (let i = 1; i < LIMITS.refMe.player; i++) expect((await referralMe()).status).toBe(200);
+    expect((await referralMe()).status).toBe(429);
+  });
+});
+
+describe("a run that can't be saved", () => {
+  it("doesn't use up the player's counted run", async () => {
+    const store = new LocalStore(null);
+    resetStore(store);
+    await publishNewDive(await firstSeven());
+    const save = vi.spyOn(store, "saveRun").mockRejectedValueOnce(new Error("database down"));
+    await expect(startRun({ playerId: "p1", ip: "1.1.1.1" })).rejects.toThrow("database down");
+    save.mockRestore();
+    expect((await startRun({ playerId: "p1", ip: "1.1.1.1" })).counted).toBe(true);
+    expect((await startRun({ playerId: "p1", ip: "1.1.1.1" })).counted).toBe(false);
+  });
+
+  it("goes on when only the tally fails", async () => {
+    const store = new LocalStore(null);
+    resetStore(store);
+    await publishNewDive(await firstSeven());
+    vi.spyOn(store, "countRun").mockRejectedValueOnce(new Error("database down"));
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    expect((await startRun({ playerId: "p1", ip: "1.1.1.1" })).counted).toBe(true);
+    log.mockRestore();
+  });
+});
 
 describe("one Wi-Fi, many players (local store)", () => {
   beforeEach(async () => {

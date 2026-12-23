@@ -53,7 +53,7 @@ export async function syncLastUsed() {
   for (const p of await store.listPrompts()) {
     const last = dailies.filter((d) => d.promptIds.includes(p.id)).at(-1);
     const on = last && pacificDate(last.publishedAt);
-    if (p.lastUsedOn !== on) await store.savePrompt({ ...p, lastUsedOn: on });
+    if (p.lastUsedOn !== on) await store.setLastUsed(p.id, on);
   }
 }
 
@@ -105,8 +105,15 @@ export async function startRun(opts: { playerId: string; ip: string; now?: numbe
     usedKeys: [],
     totalScore: 0,
   };
-  await store.saveRun(run);
-  await store.countRun(run.id, run.date); // counted on starting, so quits are in it
+  try {
+    await store.saveRun(run);
+  } catch (e) {
+    // without a run behind it, the claim would cost the player their one counted run
+    if (counted) await store.releaseCountedRun(editionKey(date, version), opts.playerId).catch(() => {});
+    throw e;
+  }
+  // counted on starting, so quits are in it; only a tally, so the run goes on without it
+  await store.countRun(run.id, run.date).catch((e) => console.error("[game] run not tallied", e));
   return {
     runId: run.id,
     token: runToken(run.id, run.playerId),

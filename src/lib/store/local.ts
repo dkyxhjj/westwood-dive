@@ -110,6 +110,14 @@ export class LocalStore implements Store {
     this.persist();
   }
 
+  async setLastUsed(id: string, on: string | undefined) {
+    const p = await this.getPrompt(id);
+    if (!p) return;
+    const { lastUsedOn: _, ...rest } = p;
+    this.data.prompts[id] = on === undefined ? rest : { ...rest, lastUsedOn: on };
+    this.persist();
+  }
+
   async promptUsage(id: string) {
     return this.usageOf(id);
   }
@@ -325,6 +333,10 @@ export class LocalStore implements Store {
     this.data.played[k] = true;
     this.persist();
     return true;
+  }
+  async releaseCountedRun(date: string, playerId: string) {
+    delete this.data.played[`${date}:${playerId}`];
+    this.persist();
   }
 
   async incrementCount(date: string, promptId: string, answerId: string) {

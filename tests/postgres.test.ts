@@ -281,6 +281,26 @@ describe.each([
     expect((await store.listRuns(DAY)).length).toBe(1);
   });
 
+  it("sets when a prompt was last used without touching the rest of it", async () => {
+    const store = make();
+    const [seed] = await store.listPrompts();
+    await store.savePrompt({ ...seed, id: "used", sourceNote: "edited by the admin" });
+    await store.setLastUsed("used", "2026-12-18");
+    expect(await store.getPrompt("used")).toMatchObject({ sourceNote: "edited by the admin", lastUsedOn: "2026-12-18" });
+    await store.setLastUsed("used", undefined);
+    expect(await store.getPrompt("used")).not.toHaveProperty("lastUsedOn");
+    // a prompt deleted meanwhile isn't brought back
+    await store.setLastUsed("gone", "2026-12-18");
+    expect(await store.getPrompt("gone")).toBeUndefined();
+  });
+
+  it("gives a counted run's claim back", async () => {
+    const store = make();
+    expect(await store.claimCountedRun(DAY, "p1")).toBe(true);
+    await store.releaseCountedRun(DAY, "p1");
+    expect([await store.claimCountedRun(DAY, "p1"), await store.claimCountedRun(DAY, "p1")]).toEqual([true, false]);
+  });
+
   it("claims a counted run once and counts answers", async () => {
     const store = make();
     expect([await store.claimCountedRun(DAY, "p1"), await store.claimCountedRun(DAY, "p1"), await store.claimCountedRun(`${DAY}~v2`, "p1")]).toEqual([true, false, true]);

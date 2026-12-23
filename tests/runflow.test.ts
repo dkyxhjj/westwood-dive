@@ -7,7 +7,7 @@ import { submitRating } from "@/lib/ratings";
 import { publishNewDive } from "@/lib/schedule";
 import { getStore, resetStore } from "@/lib/store";
 import { ANSWER_MS, GRACE_MS } from "@/lib/time";
-import { EDIT_TEXT, EMPTY_TEXT, NO_MATCH_AGAIN, onLastCard, readStreak, resultKey, runKey, useGame } from "@/store/game";
+import { EDIT_TEXT, EMPTY_TEXT, NO_MATCH_AGAIN, onLastCard, readStreak, resultKey, inThisTab, runKey, useGame } from "@/store/game";
 import { firstSeven } from "./helpers";
 
 const T0 = Date.parse("2026-12-18T20:00:00Z");
@@ -221,5 +221,60 @@ describe("what the answer box says", () => {
     useGame.setState({ suggestion, invalidMsg: null });
     game().dismissSuggestion();
     expect([game().suggestion, game().invalidMsg]).toEqual([null, null]);
+  });
+});
+
+describe("a bad connection", () => {
+  const offline = () => vi.stubGlobal("fetch", async () => Promise.reject(new TypeError("Failed to fetch")));
+
+  it("keeps the counted run when a reload can't reach the server, and goes back to it after", async () => {
+    await game().submit(await answer(0));
+    const { runId, date } = game().run!;
+    game().reset(); // the reload
+    offline();
+    expect(await game().resume(date, 1)).toBe(true);
+    expect(game()).toMatchObject({ phase: "error", error: "resume_failed" });
+    expect(saved.has(runKey(date))).toBe(true);
+
+    vi.stubGlobal("fetch", server);
+    game().reset(); // Try again
+    expect(await game().resume(date, 1)).toBe(true);
+    expect(game().run).toMatchObject({ runId, counted: true });
+    expect(game()).toMatchObject({ phase: "feedback", feedback: { valid: true } });
+  });
+
+  it("goes back to the run after the next prompt fails to load", async () => {
+    await game().submit(await answer(0));
+    const { runId, date } = game().run!;
+    offline();
+    await game().advance();
+    expect(game().phase).toBe("error");
+    vi.stubGlobal("fetch", server);
+    game().reset();
+    await game().resume(date, 1);
+    expect(game().run!.runId).toBe(runId);
+    await game().advance();
+    expect([game().phase, game().prompt!.index]).toEqual(["answering", 1]);
+  });
+
+  it("still drops a run the server doesn't know", async () => {
+    const { date } = game().run!;
+    saved.set(runKey(date), JSON.stringify({ ...game().run, runId: "nope" }));
+    game().reset();
+    expect(await game().resume(date, 1)).toBe(false);
+    expect(saved.has(runKey(date))).toBe(false);
+  });
+});
+
+describe("a reload during a practice run", () => {
+  it("knows the run was started in this tab, not on an earlier visit", async () => {
+    const tab = new Map<string, string>();
+    vi.stubGlobal("sessionStorage", { getItem: (k: string) => tab.get(k) ?? null, setItem: (k: string, v: string) => void tab.set(k, v) });
+    await game().start();
+    const { date, counted } = game().run!;
+    expect(counted).toBe(false);
+    expect(inThisTab(date)).toBe(true);
+    tab.clear(); // a new visit
+    expect(inThisTab(date)).toBe(false);
   });
 });

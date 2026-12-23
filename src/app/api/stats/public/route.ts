@@ -5,7 +5,7 @@ import { getStore } from "@/lib/store";
 
 export const dynamic = "force-dynamic";
 
-/** Finished runs, all time and on the current dive. Nothing else: this one is public and cached. */
+/** Runs started (quit and practice ones too), all time and on the current dive. Nothing else: this one is public and cached. */
 export async function GET() {
   return handle(async () => {
     let total: number | null = null;
