@@ -65,6 +65,8 @@ export async function diveSummary(number: string | null, now = Date.now()) {
   // players are matched by id inside the store; only the two counts come back
   const back = before ? { dive: before.puzzleNumber, ...(await store.cameBack(before.date, daily.date)) } : null;
   const { groups, players } = await store.diveRunGroups(daily.date, version, now);
+  // the same run counter /api/stats/public gives as "dive": every run started, practice and quits included
+  const totals = await store.getRunTotals(["all", daily.date]);
   const sum = (keep: (g: (typeof groups)[number]) => boolean) => groups.filter(keep).reduce((n, g) => n + g.runs, 0);
 
   const finished = groups.filter((g) => g.counted && g.done);
@@ -132,6 +134,8 @@ export async function diveSummary(number: string | null, now = Date.now()) {
     dive: daily.puzzleNumber,
     version,
     tiles: {
+      /** Every run started on this dive, practice and quits included; only the headline uses it. */
+      plays: totals[daily.date] ?? 0,
       counted: sum((g) => g.counted),
       practice: sum((g) => !g.counted),
       players,
@@ -140,7 +144,7 @@ export async function diveSummary(number: string | null, now = Date.now()) {
       highest: scores.at(-1)?.[0] ?? null,
       quitButton: sum((g) => g.counted && g.quit),
       abandoned: sum((g) => g.counted && !g.done && !g.quit && !g.active),
-      allTime: (await store.getRunTotals(["all"])).all,
+      allTime: totals.all ?? 0,
     },
     /** Players of the dive before who started any run on this one; null on the first dive. */
     cameBack: back,
