@@ -24,6 +24,7 @@ import { isReportCard, styleOf } from "@/lib/tierThemes";
 import { announce } from "./tiers/announce";
 import { NotAccepted } from "./tiers/NotAccepted";
 import { TierGraphic } from "./tiers/TierGraphic";
+import { depthBefore } from "@/lib/dive";
 
 interface Today {
   /** The current dive's id; null before the first publish. */
@@ -47,6 +48,8 @@ const ERRORS: Record<string, string> = {
   dive_replaced: "This dive was replaced. Start the new one.",
   run_not_found: "That run expired. Start a new one.",
 };
+
+const reducedMotion = () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /** The lines along the bottom of a graded card: what the typed text counted as, then how rare it was. */
 function cardNote(fb: Feedback): string[] | undefined {
@@ -283,6 +286,8 @@ export function GameShell() {
   const nextRef = useRef<HTMLButtonElement>(null);
   const cardRef = useRef<HTMLDivElement>(null);
   const [leaving, setLeaving] = useState<Leaving | null>(null);
+  /** The card (`runId:index`) that has landed: until then the Report Card holds back its score. */
+  const [landedAt, setLandedAt] = useState<string | null>(null);
   // /?start=1 (How to play's button) starts a run once the page knows there's nothing to resume
   const [wantStart] = useState(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).has("start"));
 
@@ -505,6 +510,14 @@ export function GameShell() {
     const questionOf = `Question ${at + 1} of ${g.run.promptCount}`;
     const score = g.results.reduce((s, r) => s + (r.points ?? 0), 0);
     const accent = p ? categoryColor(p.category) : undefined;
+    // The bear's depth is the run's score: before this answer, and after it.
+    const depth = p ? depthBefore(g.results, p.index) : 0;
+    const after = depth + (fb?.points ?? 0);
+    // Under the Report Card the score pill and the answer sheet wait for the bear to land, so the
+    // grade isn't given away early; Next, a tap or reduced motion lands it at once.
+    const holding = rc && g.phase === "feedback" && !!fb && !!p && !fb.restored && !g.advancing && landedAt !== `${g.run.runId}:${p.index}` && !reducedMotion();
+    const shownScore = holding ? depth : score;
+    const sheet = g.results.map((r) => styleOf(theme, r.timeout || !r.tier ? null : r.tier).color);
     return (
       <div className={`pool play relative -mt-3 flex flex-col gap-4 ${rc ? "rc-play" : ""} ${typingArea ? "typing" : ""}`} style={typingArea ? { top: typingArea.top, height: typingArea.height } : undefined}>
         {rc && <CoffeeRing />}
@@ -532,7 +545,7 @@ export function GameShell() {
               )}
             </span>
             {rc ? (
-              <ScorePill score={score} />
+              <ScorePill score={shownScore} />
             ) : (
               <span>
                 <span className="label mr-1">Score</span>
@@ -542,7 +555,7 @@ export function GameShell() {
           </div>
           <div className="flex items-center gap-3">
             {rc ? (
-              <AnswerSheet count={g.run.promptCount} colors={g.results.map((r) => styleOf(theme, r.timeout || !r.tier ? null : r.tier).color)} current={at} />
+              <AnswerSheet count={g.run.promptCount} colors={holding && p ? sheet.slice(0, p.index) : sheet} current={at} />
             ) : (
               <DepthGauge count={g.run.promptCount} done={g.results.length} current={at} />
             )}
@@ -629,7 +642,19 @@ export function GameShell() {
             )}
             {g.phase === "feedback" && fb && (
               <div className="absolute -inset-0.5 z-10">
-                <TierGraphic key={p?.index} timeout={fb.timeout} tier={fb.tier} answer={fb.answer} points={fb.points} prompt={p?.text} note={cardNote(fb)} />
+                <TierGraphic
+                  key={p?.index}
+                  timeout={fb.timeout}
+                  tier={fb.tier}
+                  answer={fb.answer}
+                  points={fb.points}
+                  prompt={p?.text}
+                  note={cardNote(fb)}
+                  depth={depth}
+                  max={g.run.maxScore}
+                  landed={!!fb.restored}
+                  onLand={() => p && g.run && setLandedAt(`${g.run.runId}:${p.index}`)}
+                />
               </div>
             )}
           </div>
@@ -638,7 +663,8 @@ export function GameShell() {
           )}
         </div>
         <p className="sr-only" role="status">
-          {g.phase === "feedback" && fb ? [announce(fb, theme), ...(cardNote(fb) ?? [])].join(" ") : ""}
+          {/* at once, with the depth the bear is going to */}
+          {g.phase === "feedback" && fb ? [rc ? `${announce(fb, theme)}, ${after} feet deep.` : announce(fb, theme), ...(cardNote(fb) ?? [])].join(" ") : ""}
         </p>
 
         {g.phase === "feedback" && (
@@ -696,7 +722,10 @@ export function GameShell() {
         {rc && (
           <div className="play-foot flex items-start justify-between gap-3">
             <div className="min-w-0 flex-1 pt-1">{g.phase === "answering" && <TriedChips tried={g.tried} />}</div>
-            <PlayMascot deadline={g.phase === "answering" && p ? p.deadline : null} serverNow={g.serverNow} correct={g.phase === "feedback" && !!fb?.valid && !fb.timeout} />
+            {/* the answer card has its own bear: this one keeps its room, unseen */}
+            <span className={`contents ${g.phase === "feedback" ? "invisible" : ""}`}>
+              <PlayMascot deadline={g.phase === "answering" && p ? p.deadline : null} serverNow={g.serverNow} correct={g.phase === "feedback" && !!fb?.valid && !fb.timeout} />
+            </span>
           </div>
         )}
       </div>

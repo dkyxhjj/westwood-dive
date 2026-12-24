@@ -40,6 +40,8 @@ export interface Feedback {
   typed?: string;
   /** The server has closed this prompt, so the next one needn't wait out the grace period. */
   closed?: boolean;
+  /** Brought back by a reload, not just answered: its card shows landed, without diving again. */
+  restored?: boolean;
 }
 
 export interface FinishSummary {
@@ -434,7 +436,7 @@ export const useGame = create<GameState>((set, get) => {
       if (p.status === "answered" || p.status === "timeout") {
         // resumed onto a prompt that is already done (or that ran out while away): show its card
         const r = p.result;
-        const fb: Feedback = { valid: p.status === "answered", answer: r?.answer ?? undefined, tier: r?.tier ?? undefined, points: r?.points ?? 0, timeout: p.status === "timeout" };
+        const fb: Feedback = { valid: p.status === "answered", answer: r?.answer ?? undefined, tier: r?.tier ?? undefined, points: r?.points ?? 0, timeout: p.status === "timeout", restored: true };
         set((s) => ({ phase: "feedback", feedback: fb, results: s.results.length > p.index ? s.results : [...s.results, fb] }));
         finishIfLast(p.index);
         return;
