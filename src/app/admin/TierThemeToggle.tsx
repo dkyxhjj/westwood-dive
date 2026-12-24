@@ -33,13 +33,13 @@ export function TierThemeToggle({ onMsg }: { onMsg: (m: string) => void }) {
 
   if (!setting) return null;
   return (
-    <fieldset aria-describedby="setting-theme" className="paper flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-sm">
+    <fieldset aria-describedby="setting-theme" className="st-pcard ad-setting">
       <legend className="sr-only">Tier theme</legend>
-      <span className="min-w-0 flex-1 basis-48">
-        <span aria-hidden className="block font-semibold">
+      <span className="min-w-0">
+        <span aria-hidden className="st-ptext block">
           Tier theme
         </span>
-        <span id="setting-theme" className="block text-xs text-muted">
+        <span id="setting-theme" className="st-caption block">
           How grades look to players.
         </span>
       </span>

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { btn } from "./shared";
+import { DepthRow } from "./Water";
 import { clearSlot, moveSlot, pick, searchBank, type BankPrompt, type Slots } from "@/lib/diveDraft";
 
 /** The next dive's slots: choose, swap, clear, and reorder by dragging or with the arrows. */
@@ -12,10 +13,12 @@ export function DraftDive({ slots, bank, onChange }: { slots: Slots; bank: BankP
 
   return (
     <>
-      <ol className="flex flex-col gap-2">
+      <ol className="ad-depths">
         {slots.map((id, i) => (
-          <li
+          <DepthRow
             key={i}
+            i={i}
+            n={slots.length}
             draggable={!!id}
             onDragStart={(e) => {
               e.dataTransfer.setData("text/plain", String(i)); // Firefox needs data to start a drag
@@ -28,35 +31,34 @@ export function DraftDive({ slots, bank, onChange }: { slots: Slots; bank: BankP
               setDragging(null);
             }}
             onDragEnd={() => setDragging(null)}
-            className={`flex items-start gap-1.5 ${id ? "cursor-grab" : ""} ${dragging === i ? "opacity-50" : ""}`}
+            className={`${id ? "cursor-grab" : ""} ${dragging === i ? "opacity-50" : ""}`}
           >
-            <span className="w-4 shrink-0 pt-1 text-right text-xs text-muted">{i + 1}</span>
-            <div className="flex min-w-0 flex-1 flex-col items-start gap-1">
+            {id && <p className="st-ptext">{text(id)}</p>}
+            <div className="ad-actions">
               {id ? (
                 <>
-                  <p className="text-sm">{text(id)}</p>
-                  <div className="flex gap-1.5">
-                    <button className={btn} aria-label={`Swap prompt ${i + 1}`} onClick={() => setChoosing(i)}>
-                      Swap
-                    </button>
-                    <button className={btn} aria-label={`Clear prompt ${i + 1}`} onClick={() => onChange(clearSlot(slots, i))}>
-                      Clear
-                    </button>
-                  </div>
+                  <button className={btn} aria-label={`Swap prompt ${i + 1}`} onClick={() => setChoosing(i)}>
+                    Swap
+                  </button>
+                  <button className={btn} aria-label={`Clear prompt ${i + 1}`} onClick={() => onChange(clearSlot(slots, i))}>
+                    Clear
+                  </button>
                 </>
               ) : (
                 <button className={btn} aria-label={`Choose prompt ${i + 1}`} onClick={() => setChoosing(i)}>
                   Choose prompt
                 </button>
               )}
+              <span className="ml-auto flex gap-1.5">
+                <button className={btn} aria-label={`Move prompt ${i + 1} up`} disabled={i === 0} onClick={() => onChange(moveSlot(slots, i, i - 1))}>
+                  ↑
+                </button>
+                <button className={btn} aria-label={`Move prompt ${i + 1} down`} disabled={i === slots.length - 1} onClick={() => onChange(moveSlot(slots, i, i + 1))}>
+                  ↓
+                </button>
+              </span>
             </div>
-            <button className={btn} aria-label={`Move prompt ${i + 1} up`} disabled={i === 0} onClick={() => onChange(moveSlot(slots, i, i - 1))}>
-              ↑
-            </button>
-            <button className={btn} aria-label={`Move prompt ${i + 1} down`} disabled={i === slots.length - 1} onClick={() => onChange(moveSlot(slots, i, i + 1))}>
-              ↓
-            </button>
-          </li>
+          </DepthRow>
         ))}
       </ol>
       {choosing !== null && (

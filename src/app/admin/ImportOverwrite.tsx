@@ -53,7 +53,7 @@ export function OverwritePanel({
   const kept = c.answersNotInFile.filter((a) => a.kept).length;
   const problems = [...blockers, ...plan.problems];
   return (
-    <div className="paper mb-3 flex flex-col gap-2 px-4 py-3 text-sm">
+    <div className="st-pcard text-sm">
       <div>
         <p className="font-semibold">{target.found === "text" ? "This prompt already exists" : "Overwriting an existing prompt"}</p>
         {target.found === "picked" && <p className="text-xs">&ldquo;{target.text}&rdquo; takes this file&rsquo;s wording.</p>}
@@ -87,10 +87,7 @@ export function OverwritePanel({
       <div className="flex flex-col gap-1">
         <p className="text-xs font-semibold">What changes ({plan.answers} answers after)</p>
         <ChangeList label="Answers added" items={c.added.map((a) => (a.restored ? `${a.name} (brought back)` : a.name))} />
-        <ChangeList
-          label={`Answers not in your file${c.answersNotInFile.length ? ` (${kept} kept, ${c.answersNotInFile.length - kept} removed)` : ""}`}
-          items={c.answersNotInFile.map((a) => `${a.name}: ${a.kept ? "kept" : "removed"}`)}
-        />
+        <ChangeList label={`Answers not in your file${c.answersNotInFile.length ? ` (${kept} kept, ${c.answersNotInFile.length - kept} removed)` : ""}`} items={c.answersNotInFile.map((a) => `${a.name}: ${a.kept ? "kept" : "removed"}`)} />
         <ChangeList label="Aliases not in your file" items={c.aliasesNotInFile.map((a) => `${a.alias} (${a.answer}): ${a.kept ? "kept" : "removed"}`)} />
         <ChangeList label="Aliases moving to another answer" items={c.aliasesMoved.map((a) => `${a.alias}: ${a.from} → ${a.to}`)} />
         <ChangeList label="Tier changes" items={c.tiers.map((t) => `${t.answer}: ${t.from} → ${t.to}`)} />
@@ -107,17 +104,10 @@ export function PromptPicker({ choices, onPick, disabled }: { choices: { id: str
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   const shown = choices.filter((c) => words.every((w) => c.text.toLowerCase().includes(w))).slice(0, 30);
   return (
-    <details className="paper mb-3 px-4 py-3 text-sm">
+    <details className="st-pcard ad-format text-sm">
       <summary className="cursor-pointer font-semibold">Overwrite an existing prompt instead</summary>
       <p className="mt-1 text-xs text-muted">For when your file words it a little differently. The prompt takes the file&rsquo;s wording.</p>
-      <input
-        type="search"
-        aria-label="Search prompts"
-        placeholder="Search prompts"
-        className="field mt-2 w-full px-3 py-1.5 text-sm"
-        value={query}
-        onChange={(e) => setQuery(e.target.value)}
-      />
+      <input type="search" aria-label="Search prompts" placeholder="Search prompts" className="field mt-2 w-full px-3 py-1.5 text-sm" value={query} onChange={(e) => setQuery(e.target.value)} />
       <ul className="mt-2 max-h-64 overflow-y-auto">
         {shown.map((c) => (
           <li key={c.id}>

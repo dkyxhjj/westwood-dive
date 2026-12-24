@@ -75,8 +75,8 @@ export function AnswerRow({ promptId, answer: a, onChanged, hidden }: { promptId
 
   return (
     <li className="paper shrink-0 px-3 py-2" hidden={hidden}>
-      <div className="flex items-center justify-between gap-2">
-        <p>
+      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+        <p className="min-w-0 flex-1 basis-40">
           <span className="font-semibold">{a.canonical}</span>
         </p>
         {tierSelect(a.tier ?? "", (tier) => run(() => patch({ tier: tier || null })))}

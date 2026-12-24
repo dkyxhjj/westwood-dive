@@ -3,7 +3,10 @@
 import { useCallback, useEffect, useState } from "react";
 import { pacificTime } from "@/lib/time";
 import { ReviewActions } from "./ReviewActions";
-import { btn, call, card, danger } from "./shared";
+import { btn, call, danger } from "./shared";
+import { DivePicker } from "./stats/DivePicker";
+import { num } from "./stats/shared";
+import { DiveCard, Views } from "./Water";
 import type { reviewQueue, ReviewView } from "@/lib/review";
 
 type Queue = Awaited<ReturnType<typeof reviewQueue>>;
@@ -21,7 +24,6 @@ const EMPTY: Record<ReviewView, string> = {
   archived: "Nothing archived.",
   dismissed: "Nothing dismissed.",
 };
-
 
 export function ReviewTab({ onMsg }: { onMsg: (m: string) => void }) {
   const [view, setView] = useState<ReviewView>("open");
@@ -68,110 +70,124 @@ export function ReviewTab({ onMsg }: { onMsg: (m: string) => void }) {
     setSelected(next);
   };
 
+  const shownDive = dive ?? data.dive;
+  const count = data.counts[view];
+  const things = count === 1 ? "guess" : "guesses";
+  const LINE: Record<ReviewView, string> = {
+    open: `${things} to review${shownDive === null ? "" : ` on Dive\u00a0#${shownDive}`}`,
+    filtered: `${things} filtered out${shownDive === null ? "" : ` on Dive\u00a0#${shownDive}`}`,
+    archived: `${things} left over from earlier dives`,
+    dismissed: `${things} dismissed`,
+  };
+  const bulk = view !== "dismissed" && (items.length > 0 || (view === "open" && data.counts.open > 0));
+
   return (
-    <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-2">
-        {VIEWS.map(([v, label]) => (
-          <button key={v} aria-pressed={view === v} onClick={() => setView(v)} className={`chunk px-3 py-1 text-xs font-semibold ${view === v ? "bg-gold text-navy" : "bg-cream"}`}>
-            {label} ({data.counts[v]})
-          </button>
-        ))}
-      </div>
+    <div className="flex flex-col gap-5">
       {(view === "open" || view === "filtered") && data.dives.length > 0 && (
-        <div className="flex flex-wrap items-center gap-3 text-sm">
-          <select aria-label="Dive" value={dive ?? data.dive ?? ""} onChange={(e) => setDive(Number(e.target.value))} className="field px-2 py-1 text-sm">
-            {data.dives.map((d, i) => (
-              <option key={d.number} value={d.number}>
-                Dive #{d.number}
-                {i === 0 ? " (current)" : ""} · {d.open} open
-              </option>
-            ))}
-          </select>
-          {view === "open" && (
-            <label className="flex items-center gap-2">
-              <input type="checkbox" className="h-4 w-4 accent-navy" checked={all} onChange={(e) => setAll(e.target.checked)} />
-              Show all, including one-offs
-            </label>
-          )}
-        </div>
+        <DivePicker dives={data.dives.map((d) => d.number)} shown={shownDive} onPick={setDive} note={(n) => (n === shownDive ? "" : ` · ${data.dives.find((d) => d.number === n)?.open ?? 0} open`)} />
       )}
-      {view === "open" && !loading && data.hidden > 0 && (
-        <p className="text-xs">
-          Showing inputs from 2+ players; {data.hidden} {data.hidden === 1 ? "one-off is" : "one-offs are"} hidden.
-        </p>
-      )}
-
-      {view !== "dismissed" && (items.length > 0 || (view === "open" && data.counts.open > 0)) && (
-        <div className="flex flex-wrap items-center gap-2 text-sm">
-          {items.length > 0 && (
-            <label className="flex items-center gap-2 pr-2">
-              <input type="checkbox" className="h-4 w-4 accent-navy" checked={picked.length === items.length} onChange={(e) => setSelected(new Set(e.target.checked ? items.map((i) => i.id) : []))} />
-              Select all
-            </label>
-          )}
-          <button className={danger} disabled={busy || picked.length === 0} onClick={() => post({ action: "dismiss", ids: picked })}>
-            Dismiss selected ({picked.length})
-          </button>
-          {view === "archived" && (
-            <button className={btn} disabled={busy || picked.length === 0} onClick={() => post({ action: "restore", ids: picked })}>
-              Restore selected
-            </button>
-          )}
-          {view === "open" && (
-            <button className={danger} disabled={busy || data.dive === null} onClick={() => post({ action: "dismiss-one-offs", dive: data.dive })}>
-              Dismiss all one-offs on this dive
-            </button>
-          )}
-        </div>
-      )}
-
-      {!loading && items.length === 0 && (view !== "dismissed" || data.dismissed.length === 0) && <p className="text-muted">{EMPTY[view]}</p>}
-
-      {view === "dismissed" && !loading && (
-        <ul className="flex flex-col gap-2">
-          {data.dismissed.map((d) => (
-            <li key={d.key} className={`${card} flex items-center justify-between gap-3`}>
-              <div>
-                <p className="font-semibold">&ldquo;{d.example}&rdquo;</p>
-                <p className="text-xs text-muted">{d.promptText ?? "Every prompt"}</p>
+      <Views label="Which guesses" value={view} onPick={setView} options={VIEWS.map(([v, label]) => [v, label, data.counts[v]])} />
+      <DiveCard
+        label="Guesses to review"
+        big={num(count)}
+        line={LINE[view]}
+        sand={
+          view === "open" && !loading && data.hidden > 0 ? (
+            <p>
+              Showing inputs from 2+ players; {data.hidden} {data.hidden === 1 ? "one-off is" : "one-offs are"} hidden.
+            </p>
+          ) : (
+            !loading && count > 0 && <p>That&apos;s the bottom.</p>
+          )
+        }
+      >
+        {(bulk || view === "open") && (
+          <div className="ad-tools">
+            {view === "open" && (
+              <label className="ad-check">
+                <input type="checkbox" className="h-4 w-4 accent-navy" checked={all} onChange={(e) => setAll(e.target.checked)} />
+                Show all, including one-offs
+              </label>
+            )}
+            {bulk && items.length > 0 && (
+              <label className="ad-check">
+                <input type="checkbox" className="h-4 w-4 accent-navy" checked={picked.length === items.length} onChange={(e) => setSelected(new Set(e.target.checked ? items.map((i) => i.id) : []))} />
+                Select all
+              </label>
+            )}
+            {bulk && (
+              <div className="ad-actions">
+                <button className={danger} disabled={busy || picked.length === 0} onClick={() => post({ action: "dismiss", ids: picked })}>
+                  Dismiss selected ({picked.length})
+                </button>
+                {view === "archived" && (
+                  <button className={btn} disabled={busy || picked.length === 0} onClick={() => post({ action: "restore", ids: picked })}>
+                    Restore selected
+                  </button>
+                )}
+                {view === "open" && (
+                  <button className={danger} disabled={busy || data.dive === null} onClick={() => post({ action: "dismiss-one-offs", dive: data.dive })}>
+                    Dismiss all one-offs on this dive
+                  </button>
+                )}
               </div>
-              <button className={btn} disabled={busy} onClick={() => post({ action: "undo", key: d.key })}>
-                Undo
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
+            )}
+          </div>
+        )}
 
-      <ul className="flex flex-col gap-2">
-        {items.map((u) => (
-          <li key={u.id} className={card}>
-            <div className="flex items-start gap-3">
-              <input type="checkbox" aria-label={`Select ${u.example}`} className="mt-1 h-4 w-4 shrink-0 accent-navy" checked={selected.has(u.id)} onChange={() => toggle(u.id)} />
-              <div className="min-w-0 flex-1">
-                <p className="break-words font-semibold">&ldquo;{u.example}&rdquo;</p>
-                <p className="text-xs text-muted">
-                  {u.players} {u.players === 1 ? "player" : "players"} · last typed {pacificTime(u.lastAt)}
+        {!loading && items.length === 0 && (view !== "dismissed" || data.dismissed.length === 0) && <p className="st-pcard ad-empty">{EMPTY[view]}</p>}
+
+        {view === "dismissed" && !loading && data.dismissed.length > 0 && (
+          <ul className="ad-list">
+            {data.dismissed.map((d) => (
+              <li key={d.key} className="st-pcard ad-side">
+                <div className="min-w-0">
+                  <p className="st-ptext">&ldquo;{d.example}&rdquo;</p>
+                  <p className="st-caption">{d.promptText ?? "Every prompt"}</p>
+                </div>
+                <button className={btn} disabled={busy} onClick={() => post({ action: "undo", key: d.key })}>
+                  Undo
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+
+        {items.length > 0 && (
+          <ul className="ad-list">
+            {items.map((u) => (
+              <li key={u.id} className="st-pcard" data-picked={selected.has(u.id) || undefined}>
+                <div className="flex items-start gap-2.5">
+                  <input type="checkbox" aria-label={`Select ${u.example}`} className="mt-1 h-4 w-4 shrink-0 accent-navy" checked={selected.has(u.id)} onChange={() => toggle(u.id)} />
+                  <div className="min-w-0 flex-1">
+                    <p className="ad-guess">&ldquo;{u.example}&rdquo;</p>
+                    <p className="st-caption">{u.promptText}</p>
+                  </div>
+                  <p className="ad-count">
+                    <span className="st-num">{num(u.players)}</span> {u.players === 1 ? "player" : "players"}
+                  </p>
+                </div>
+                <p className="st-caption break-words">
+                  Last typed {pacificTime(u.lastAt)}
                   {view === "archived" ? ` · ${u.puzzleNumber ? `Dive #${u.puzzleNumber}` : u.date}` : ""}
                   {u.reason ? ` · ${u.reason}` : ""}
                 </p>
-                <p className="mb-2 text-xs text-muted">{u.promptText}</p>
                 {u.submitted.length > 0 && (
-                  <p className="mb-2 break-words text-xs">Then submitted: {u.submitted.map((s) => `${s.text}${s.players > 1 ? ` ×${s.players}` : ""}`).join(", ")}</p>
+                  <p className="break-words text-sm">
+                    Then submitted: <strong>{u.submitted.map((s) => `${s.text}${s.players > 1 ? ` ×${s.players}` : ""}`).join(", ")}</strong>
+                  </p>
                 )}
-                <div className="flex flex-wrap gap-2">
-                  {view === "archived" && (
-                    <button className={btn} disabled={busy} onClick={() => post({ action: "restore", ids: [u.id] })}>
-                      Restore
-                    </button>
-                  )}
-                  <ReviewActions item={u} choices={data.answers[u.promptId] ?? []} dismissable onDone={load} onMsg={onMsg} />
-                </div>
-              </div>
-            </div>
-          </li>
-        ))}
-      </ul>
+                {view === "archived" && (
+                  <button className={`${btn} self-start`} disabled={busy} onClick={() => post({ action: "restore", ids: [u.id] })}>
+                    Restore
+                  </button>
+                )}
+                <ReviewActions item={u} choices={data.answers[u.promptId] ?? []} dismissable onDone={load} onMsg={onMsg} />
+              </li>
+            ))}
+          </ul>
+        )}
+      </DiveCard>
     </div>
   );
 }

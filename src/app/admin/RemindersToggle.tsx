@@ -23,13 +23,13 @@ export function RemindersToggle({ onMsg }: { onMsg: (m: string) => void }) {
 
   if (enabled === null) return null;
   return (
-    <fieldset aria-describedby="setting-reminders" className="paper flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-sm">
+    <fieldset aria-describedby="setting-reminders" className="st-pcard ad-setting">
       <legend className="sr-only">Remind me</legend>
-      <span className="min-w-0 flex-1 basis-48">
-        <span aria-hidden className="block font-semibold">
+      <span className="min-w-0">
+        <span aria-hidden className="st-ptext block">
           Remind me
         </span>
-        <span id="setting-reminders" className="block text-xs text-muted">
+        <span id="setting-reminders" className="st-caption block">
           Shows a button that adds a nightly 9 PM PT reminder to a player&apos;s calendar. Only use it if you publish every night.
         </span>
       </span>

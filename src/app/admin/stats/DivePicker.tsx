@@ -6,8 +6,8 @@ const Chevron = ({ flip }: { flip?: boolean }) => (
   </svg>
 );
 
-/** Older | the dive (a real select) | newer. `dives` is newest first. */
-export function DivePicker({ dives, shown, onPick }: { dives: number[]; shown: number | null; onPick: (dive: number) => void }) {
+/** Older | the dive (a real select) | newer. `dives` is newest first; `note` adds to a dive's name in the list. */
+export function DivePicker({ dives, shown, onPick, note }: { dives: number[]; shown: number | null; onPick: (dive: number) => void; note?: (dive: number) => string }) {
   const at = shown === null ? -1 : dives.indexOf(shown);
   return (
     <div className="st-picker">
@@ -20,6 +20,7 @@ export function DivePicker({ dives, shown, onPick }: { dives: number[]; shown: n
             <option key={n} value={n}>
               Dive #{n}
               {i === 0 ? " (current)" : ""}
+              {note?.(n)}
             </option>
           ))}
         </select>

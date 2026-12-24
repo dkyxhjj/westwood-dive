@@ -14,15 +14,15 @@ import { ScheduleTab } from "./ScheduleTab";
 import { StatsTab } from "./StatsTab";
 import { TierChip } from "./Tier";
 import { SettingsTab } from "./SettingsTab";
+import { num, plural } from "./stats/shared";
 import { FIRST_TAB, TAB_ROWS, type Tab } from "./tabs";
-import { ApiError, btn, call, card, post, primary, danger, dangerOutline } from "./shared";
+import { DiveCard, Views } from "./Water";
+import { ApiError, btn, call, post, primary, danger, dangerOutline } from "./shared";
 import { TIERS } from "@/lib/scoring";
 import type { PreviewRow, Problem } from "@/lib/importAnswers";
 import type { OverwritePlan, OverwriteTarget } from "@/lib/importPrompt";
 import { OverwritePanel, PromptPicker } from "./ImportOverwrite";
 import type { Prompt } from "@/lib/types";
-
-
 
 export function AdminPanel() {
   const [authed, setAuthed] = useState<boolean | null>(null);
@@ -71,17 +71,6 @@ export function AdminPanel() {
           Sign out
         </button>
       </div>
-      {/* the Stats tab says all this itself */}
-      {stats && tab !== "stats" && (
-        <dl className="paper flex justify-around px-4 py-2.5 text-center">
-          {[["Runs all time", stats.total], ["Runs on this dive", stats.dive]].map(([label, n]) => (
-            <div key={label}>
-              <dt className="text-xs text-muted">{label}</dt>
-              <dd className="text-lg font-semibold">{Number(n).toLocaleString("en-US")}</dd>
-            </div>
-          ))}
-        </dl>
-      )}
       {/* two rows, the same on every screen; tabs in a row share its width */}
       <nav aria-label="Admin sections" className="admin-tabs paper flex flex-col gap-2 p-1.5 text-sm">
         {TAB_ROWS.map((row) => (
@@ -114,6 +103,12 @@ export function AdminPanel() {
       {tab === "schedule" && <ScheduleTab onMsg={setMsg} />}
       {tab === "import" && <Import onMsg={setMsg} onSaved={showToast} />}
       {tab === "settings" && <SettingsTab onMsg={setMsg} />}
+      {/* the Stats tab says all this itself */}
+      {stats && tab !== "stats" && (
+        <p className="st-quiet">
+          {plural(stats.dive, "run")} on this dive, {num(stats.total)} all time.
+        </p>
+      )}
       {toast && (
         <PromptToast
           key={toast.key}
@@ -203,82 +198,90 @@ function Reports({ onMsg, onCount }: { onMsg: (m: string) => void; onCount: (n: 
     setBusy(false);
   }
   if (!groups) return null;
-  if (groups.length === 0) return <p className="text-muted">No open reports.</p>;
+  const every = groups.flatMap((g) => g.reports);
   const shown = groups.map((g) => ({ ...g, reports: g.reports.filter((r) => !filter || r.type === filter) })).filter((g) => g.reports.length > 0);
   const wantsNew = adding?.report.type === "new_answer";
+  const of = (type: ReportRow["type"]) => every.filter((r) => r.type === type).length;
   return (
     <div className="flex flex-col gap-5">
-      <select aria-label="Request type" value={filter} onChange={(e) => setFilter(e.target.value as typeof filter)} className="field self-start px-2 py-1 text-xs">
-        <option value="">All requests</option>
-        {Object.entries(REPORT_TAGS).map(([value, label]) => (
-          <option key={value} value={value}>
-            {label}
-          </option>
-        ))}
-      </select>
-      {shown.length === 0 && <p className="text-muted">No open reports of this type.</p>}
-      {shown.map((g) => (
-        <section key={g.promptId} className="flex flex-col gap-2">
-          <h2 className="font-semibold">{g.promptText}</h2>
-          {g.reports.map((r) => {
-            const p = pick[r.id] ?? {};
-            const set = (next: object) => setPick({ ...pick, [r.id]: { ...p, ...next } });
-            return (
-              <div key={r.id} className={`${card} flex flex-col gap-2 text-sm`}>
-                <span className="self-start border border-current px-1.5 text-xs font-semibold">{REPORT_TAGS[r.type]}</span>
-                <div className="flex items-baseline justify-between gap-2">
-                  {r.type === "new_answer" ? (
-                    <p>
-                      Add <span className="font-semibold">&ldquo;{r.suggested}&rdquo;</span>
-                      {r.typed && r.typed !== r.suggested && <> (typed &ldquo;{r.typed}&rdquo;)</>}
-                    </p>
-                  ) : (
-                    <p>
-                      Typed <span className="font-semibold">&ldquo;{r.typed}&rdquo;</span>, should count as <span className="font-semibold">&ldquo;{r.suggested}&rdquo;</span>
-                    </p>
-                  )}
-                  <span className="shrink-0 text-xs text-muted">
-                    {r.players} {r.players === 1 ? "player" : "players"} · {r.dives.map((d) => `Dive #${d}`).join(", ")}
-                  </span>
-                </div>
-                {r.notes.map((note, i) => (
-                  <p key={i} className="text-xs text-muted">
-                    {r.type === "new_answer" ? "Why" : "Note"}: {note}
-                  </p>
-                ))}
-                {r.type === "new_answer" && (
-                  <button className="chunk self-start bg-gold px-3 py-1 text-xs font-medium text-navy disabled:opacity-40" disabled={busy} onClick={() => setAdding({ group: g, report: r })}>
-                    Add as new answer
-                  </button>
-                )}
-                <div className="flex flex-wrap gap-2">
-                  <select aria-label="Existing answer" value={p.answerId ?? ""} onChange={(e) => set({ answerId: e.target.value })} className="field max-w-48 px-2 py-1 text-xs">
-                    <option value="">Alias of…</option>
-                    {g.answers.map((a) => (
-                      <option key={a.id} value={a.id}>
-                        {a.canonical}
-                      </option>
+      <Views
+        label="Request type"
+        value={filter}
+        onPick={setFilter}
+        options={[
+          ["", "All", every.length],
+          ["alias", REPORT_TAGS.alias, of("alias")],
+          ["new_answer", REPORT_TAGS.new_answer, of("new_answer")],
+        ]}
+      />
+      <DiveCard label="Open reports" big={num(every.length)} line={`open ${every.length === 1 ? "report" : "reports"} from players`} sand={shown.length > 0 && <p>That&apos;s the bottom.</p>}>
+        {shown.length === 0 && <p className="st-pcard ad-empty">{every.length === 0 ? "No open reports." : "No open reports of this type."}</p>}
+        {shown.map((g) => (
+          <section key={g.promptId} className="ad-group">
+            <h2 className="st-h">{g.promptText}</h2>
+            <ul className="ad-list">
+              {g.reports.map((r) => {
+                const p = pick[r.id] ?? {};
+                const set = (next: object) => setPick({ ...pick, [r.id]: { ...p, ...next } });
+                return (
+                  <li key={r.id} className="st-pcard">
+                    <span className="st-pills">
+                      <span className={`st-pilltag ${r.type === "alias" ? "st-pill-tough" : "st-pill-easy"}`}>{REPORT_TAGS[r.type]}</span>
+                    </span>
+                    {r.type === "new_answer" ? (
+                      <p className="text-base">
+                        Add <strong>&ldquo;{r.suggested}&rdquo;</strong>
+                        {r.typed && r.typed !== r.suggested && <> (typed &ldquo;{r.typed}&rdquo;)</>}
+                      </p>
+                    ) : (
+                      <p className="text-base">
+                        Typed <strong>&ldquo;{r.typed}&rdquo;</strong>, should count as <strong>&ldquo;{r.suggested}&rdquo;</strong>
+                      </p>
+                    )}
+                    {r.notes.map((note, i) => (
+                      <p key={i} className="ad-note">
+                        <span className="sr-only">{r.type === "new_answer" ? "Why" : "Note"}: </span>
+                        {note}
+                      </p>
                     ))}
-                  </select>
-                  <button className={primary} disabled={busy || !p.answerId} onClick={() => act(r.id, "alias", { answerId: p.answerId })}>
-                    Add as alias
-                  </button>
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  {r.type === "alias" && (
-                    <button className={btn} disabled={busy} onClick={() => setAdding({ group: g, report: r })}>
-                      Add as new answer
-                    </button>
-                  )}
-                  <button className={danger} disabled={busy} onClick={() => act(r.id, "dismiss")}>
-                    Dismiss
-                  </button>
-                </div>
-              </div>
-            );
-          })}
-        </section>
-      ))}
+                    <p className="st-caption">
+                      {plural(r.players, "player")} · {r.dives.map((d) => `Dive #${d}`).join(", ")}
+                    </p>
+                    {r.type === "new_answer" && (
+                      <button className={`${primary} self-start`} disabled={busy} onClick={() => setAdding({ group: g, report: r })}>
+                        Add as new answer
+                      </button>
+                    )}
+                    <div className="ad-pick">
+                      <select aria-label="Existing answer" value={p.answerId ?? ""} onChange={(e) => set({ answerId: e.target.value })} className="field px-2 py-1 text-xs">
+                        <option value="">Alias of…</option>
+                        {g.answers.map((a) => (
+                          <option key={a.id} value={a.id}>
+                            {a.canonical}
+                          </option>
+                        ))}
+                      </select>
+                      <button className={primary} disabled={busy || !p.answerId} onClick={() => act(r.id, "alias", { answerId: p.answerId })}>
+                        Add as alias
+                      </button>
+                    </div>
+                    <div className="ad-actions ad-last">
+                      {r.type === "alias" && (
+                        <button className={btn} disabled={busy} onClick={() => setAdding({ group: g, report: r })}>
+                          Add as new answer
+                        </button>
+                      )}
+                      <button className={danger} disabled={busy} onClick={() => act(r.id, "dismiss")}>
+                        Dismiss
+                      </button>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        ))}
+      </DiveCard>
       {adding && (
         <AnswerDialog
           prompt={{ text: adding.group.promptText, category: adding.group.promptCategory }}
@@ -312,19 +315,7 @@ function CompleteSetBox({ checked, min, onChange }: { checked: boolean; min?: nu
 
 type AdminPrompt = Prompt & { warnings: string[]; minAnswers: number; timesUsed: number };
 
-function Prompts({
-  onMsg,
-  onSaved,
-  view,
-  onViewed,
-  onSchedule,
-}: {
-  onMsg: (m: string) => void;
-  onSaved: (t: Toast) => void;
-  view: string | null;
-  onViewed: () => void;
-  onSchedule: () => void;
-}) {
+function Prompts({ onMsg, onSaved, view, onViewed, onSchedule }: { onMsg: (m: string) => void; onSaved: (t: Toast) => void; view: string | null; onViewed: () => void; onSchedule: () => void }) {
   const [prompts, setPrompts] = useState<AdminPrompt[] | null>(null);
   const [deleting, setDeleting] = useState<AdminPrompt | null>(null);
   /** Lists only archived prompts (deleted after being played), each with Restore. */
@@ -374,8 +365,7 @@ function Prompts({
       });
     });
   }
-  const toast = (p: AdminPrompt, kind: Toast["kind"]) =>
-    onSaved({ kind, promptId: p.id, text: p.text, category: p.category, tiers: p.answers.map((a) => a.tier ?? a.rankTier) });
+  const toast = (p: AdminPrompt, kind: Toast["kind"]) => onSaved({ kind, promptId: p.id, text: p.text, category: p.category, tiers: p.answers.map((a) => a.tier ?? a.rankTier) });
   function restore(p: AdminPrompt) {
     void run(async () => {
       await call(`/api/admin/prompts/${p.id}/restore`, { method: "POST" });
@@ -387,101 +377,101 @@ function Prompts({
   const listed = prompts.filter((p) => !!p.archivedAt === showArchived);
   const shown = new Set(listed.filter((p) => promptMatches(p, query)).map((p) => p.id));
   return (
-    <ul className="flex flex-col gap-2">
-      <li>
-        <SearchBar value={query} onChange={setQuery} label="Search prompts by text or category" shown={shown.size} total={listed.length} noun="prompts" />
-      </li>
-      <li>
-        <label className="flex items-center gap-2 text-xs font-semibold">
-          <input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} />
-          Show archived ({archivedCount})
-        </label>
-      </li>
-      {shown.size === 0 && listed.length > 0 && <li className="text-xs text-muted">No prompts match.</li>}
-      {showArchived && listed.length === 0 && <li className="text-xs text-muted">No archived prompts.</li>}
-      <li className="text-xs text-muted">
-        {showArchived ? "Archived prompts were deleted after being in a dive. Past results still use them." : "Sorted by how many dives each prompt has been in, fewest first, then A to Z."}
-      </li>
-      {listed.map((p) => (
-        <li key={p.id} id={`prompt-${p.id}`} className={card} hidden={!shown.has(p.id)}>
-          <div className="flex items-start justify-between gap-2">
-            <button className="flex-1 text-left" onClick={() => setOpen(open === p.id ? null : p.id)}>
-              <p className="font-semibold">{p.text}</p>
-              {p.completeSet && <span className="inline-block rounded-full bg-tint/10 px-2 text-xs">Complete set</span>}
-              <p className="text-xs text-muted">
-                {p.category} · {p.answers.length} answers · as of {p.asOf}
-                {p.timesUsed === 0 ? " · never used" : ` · used ${p.timesUsed === 1 ? "once" : `${p.timesUsed} times`}`}
-                {p.lastUsedOn ? ` · last used ${p.lastUsedOn}` : ""}
-                {p.answers.some((a) => !a.tier && !a.rankTier) ? ` · ${p.answers.filter((a) => !a.tier && !a.rankTier).length} need a tier` : ""}
-              </p>
-            </button>
-            <div className="flex flex-col items-end gap-1">
-              <select
-                value={p.status}
-                onChange={(e) => save(p, { status: e.target.value })}
-                className={`field px-2 py-1 text-xs font-medium ${p.status === "retired" ? "text-muted" : ""}`}
-              >
-                <option value="draft">draft</option>
-                <option value="approved">approved</option>
-                <option value="retired">retired</option>
-              </select>
-              {p.status === "draft" && (
-                <span className={`text-xs ${p.answers.length < p.minAnswers ? "text-error" : "text-muted"}`}>
-                  {p.answers.length} {p.answers.length === 1 ? "answer" : "answers"}
-                </span>
-              )}
-              {p.archivedAt ? (
-                <>
-                  <span className="text-xs text-muted">Archived {new Date(p.archivedAt).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "America/Los_Angeles" })}</span>
-                  <button className={btn} onClick={() => restore(p)}>
-                    Restore
-                  </button>
-                </>
-              ) : (
-                <button className={dangerOutline} aria-label={`Delete “${p.text}”`} onClick={() => setDeleting(p)}>
-                  Delete
+    <>
+      <DiveCard
+        label="Prompts"
+        big={num(listed.length)}
+        line={
+          showArchived
+            ? `archived ${listed.length === 1 ? "prompt" : "prompts"}`
+            : `${listed.length === 1 ? "prompt" : "prompts"}: ${(["approved", "draft", "retired"] as const)
+                .map((s) => [listed.filter((p) => p.status === s).length, s] as const)
+                .filter(([n]) => n > 0)
+                .map(([n, s]) => `${num(n)} ${s}`)
+                .join(", ")}`
+        }
+        sand={<p>{showArchived ? "Archived prompts were deleted after being in a dive. Past results still use them." : "Sorted by how many dives each prompt has been in, fewest first, then A to Z."}</p>}
+      >
+        <div className="ad-tools">
+          <SearchBar value={query} onChange={setQuery} label="Search prompts by text or category" shown={shown.size} total={listed.length} noun="prompts" />
+          <label className="ad-check">
+            <input type="checkbox" className="h-4 w-4 accent-navy" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} />
+            Show archived ({archivedCount})
+          </label>
+        </div>
+        {shown.size === 0 && listed.length > 0 && <p className="st-pcard ad-empty">No prompts match.</p>}
+        {showArchived && listed.length === 0 && <p className="st-pcard ad-empty">No archived prompts.</p>}
+        <ul className="ad-list">
+          {listed.map((p) => {
+            const untiered = p.answers.filter((a) => !a.tier && !a.rankTier).length;
+            const isOpen = open === p.id;
+            return (
+              <li key={p.id} id={`prompt-${p.id}`} className="st-pcard ad-prompt" data-picked={isOpen || undefined} hidden={!shown.has(p.id)}>
+                <button className="ad-open" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : p.id)}>
+                  <span className="min-w-0 flex-1">
+                    {(p.completeSet || untiered > 0 || p.timesUsed === 0) && (
+                      <span className="st-pills mb-1">
+                        {p.timesUsed === 0 && <span className="st-pilltag st-pill-easy">Never used</span>}
+                        {p.completeSet && <span className="st-pilltag ad-pill-plain">Complete set</span>}
+                        {untiered > 0 && <span className="st-pilltag st-pill-tough">{untiered} need a tier</span>}
+                      </span>
+                    )}
+                    <span className="st-ptext block">{p.text}</span>
+                    <span className="st-caption block">
+                      {p.category} · {plural(p.answers.length, "answer")} · <span className="whitespace-nowrap">as of {p.asOf}</span>
+                      {p.timesUsed > 0 && ` · used ${p.timesUsed === 1 ? "once" : `${p.timesUsed} times`}`}
+                      {p.lastUsedOn ? ` · last used ${p.lastUsedOn}` : ""}
+                    </span>
+                  </span>
+                  <svg aria-hidden viewBox="0 0 12 8" width="14" height="10" className="ad-caret">
+                    <path d="M1 1.5 6 6.5l5-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                  </svg>
                 </button>
-              )}
-            </div>
-          </div>
-          {p.warnings.length > 0 && <p className="mt-1 text-xs text-error">{p.warnings.join(" · ")}</p>}
-          {open === p.id && (
-            <div className="mt-3 flex flex-col gap-4 text-sm">
-              <label className="flex flex-col gap-1 text-xs text-muted">
-                Prompt name
-                <textarea
-                  key={p.text}
-                  defaultValue={p.text}
-                  rows={2}
-                  maxLength={200}
-                  onBlur={(e) => e.target.value.trim() !== p.text && save(p, { text: e.target.value })}
-                  className="field p-2 text-sm"
-                />
-              </label>
-              <CompleteSetBox
-                checked={!!p.completeSet}
-                min={normalMin}
-                onChange={(completeSet) => save(p, { completeSet })}
-              />
-              <label className="flex flex-col gap-1 text-xs text-muted">
-                Source note
-                <textarea
-                  defaultValue={p.sourceNote}
-                  rows={3}
-                  onBlur={(e) => e.target.value !== p.sourceNote && save(p, { sourceNote: e.target.value })}
-                  className="field p-2 text-sm"
-                />
-              </label>
-              <p className="text-xs text-muted">Filler words: {p.fillers.join(", ") || "none"}</p>
-              <MatchTest prompt={p} onChanged={load} />
-              <button className={`${primary} self-start`} onClick={() => setAdding(p)}>
-                Add answer
-              </button>
-              <AnswerList promptId={p.id} answers={p.answers} onChanged={load} />
-            </div>
-          )}
-        </li>
-      ))}
+                <div className="ad-actions ad-last">
+                  <select aria-label={`Status of “${p.text}”`} value={p.status} onChange={(e) => save(p, { status: e.target.value })} className={`field px-2 py-1 text-xs font-medium ${p.status === "retired" ? "text-muted" : ""}`}>
+                    <option value="draft">draft</option>
+                    <option value="approved">approved</option>
+                    <option value="retired">retired</option>
+                  </select>
+                  {p.status === "draft" && p.answers.length < p.minAnswers && <span className="text-xs text-error">{p.minAnswers - p.answers.length} more to approve</span>}
+                  {p.archivedAt ? (
+                    <>
+                      <span className="st-caption ml-auto">Archived {new Date(p.archivedAt).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "America/Los_Angeles" })}</span>
+                      <button className={btn} onClick={() => restore(p)}>
+                        Restore
+                      </button>
+                    </>
+                  ) : (
+                    <button className={`${dangerOutline} ml-auto`} aria-label={`Delete “${p.text}”`} onClick={() => setDeleting(p)}>
+                      Delete
+                    </button>
+                  )}
+                </div>
+                {p.warnings.length > 0 && <p className="text-xs text-error">{p.warnings.join(" · ")}</p>}
+                {isOpen && (
+                  <div className="ad-inside flex flex-col gap-4 text-sm">
+                    <label className="flex flex-col gap-1 text-xs text-muted">
+                      Prompt name
+                      <textarea key={p.text} defaultValue={p.text} rows={2} maxLength={200} onBlur={(e) => e.target.value.trim() !== p.text && save(p, { text: e.target.value })} className="field p-2 text-sm" />
+                    </label>
+                    <CompleteSetBox checked={!!p.completeSet} min={normalMin} onChange={(completeSet) => save(p, { completeSet })} />
+                    <label className="flex flex-col gap-1 text-xs text-muted">
+                      Source note
+                      <textarea defaultValue={p.sourceNote} rows={3} onBlur={(e) => e.target.value !== p.sourceNote && save(p, { sourceNote: e.target.value })} className="field p-2 text-sm" />
+                    </label>
+                    <p className="text-xs text-muted">Filler words: {p.fillers.join(", ") || "none"}</p>
+                    <MatchTest prompt={p} onChanged={load} />
+                    <button className={`${primary} self-start`} onClick={() => setAdding(p)}>
+                      Add answer
+                    </button>
+                    <AnswerList promptId={p.id} answers={p.answers} onChanged={load} />
+                  </div>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      </DiveCard>
       {deleting && (
         <DeletePromptDialog
           prompt={deleting}
@@ -510,7 +500,7 @@ function Prompts({
           }}
         />
       )}
-    </ul>
+    </>
   );
 }
 
@@ -582,9 +572,7 @@ function Import({ onMsg, onSaved }: { onMsg: (m: string) => void; onSaved: (t: T
     // Save is only offered on a preview of this same text
     const p = preview!;
     const existing = p.existing;
-    const body = existing
-      ? { text, save: true, completeSet: completeSet ?? undefined, overwrite: existing.id, keep, stamp: existing.stamp }
-      : { text, save: true, completeSet: completeSet ?? undefined };
+    const body = existing ? { text, save: true, completeSet: completeSet ?? undefined, overwrite: existing.id, keep, stamp: existing.stamp } : { text, save: true, completeSet: completeSet ?? undefined };
     try {
       const r = await call<{ id: string; answers: number; warnings: string[]; tiers?: (string | undefined)[] }>("/api/admin/import", { method: "POST", body: JSON.stringify(body) });
       const tiers = r.tiers ?? p.rows.map((row) => row.tier || undefined);
@@ -604,51 +592,64 @@ function Import({ onMsg, onSaved }: { onMsg: (m: string) => void; onSaved: (t: T
   const blocked = !preview || preview.problems.length > 0 || !!preview.blockers?.length || !!plan?.problems.length;
 
   return (
-    <div className="flex flex-col gap-2">
-      <p className="text-xs text-muted">
-        Line 1 is the prompt, line 2 the category. Then, if you have them, a one-line source note and a line of links separated by |. Write “complete set” in the note if every valid answer is listed. After that, one answer per line: name,aliases,tier. Separate aliases with |. Tier is common, uncommon, rare, epic or legendary, and may be left blank. Put quotes around a name that has a comma.
-      </p>
-      <label className={`${btn} cursor-pointer self-start`}>
-        Upload .txt or .csv
-        <input
-          type="file"
-          accept=".txt,.csv,text/plain,text/csv"
-          className="sr-only"
-          disabled={busy}
-          onChange={async (e) => {
-            const input = e.target;
-            const file = input.files?.[0];
-            if (!file) return;
-            try {
-              edit(await file.text());
-            } catch {
-              onMsg("Couldn't read that file.");
-            }
-            input.value = ""; // so the same file can be picked again after fixing it
-          }}
-        />
-      </label>
-      <textarea
-        aria-label="Prompt to import"
-        className="field px-3 py-2 font-mono text-sm"
-        rows={12}
-        placeholder={IMPORT_EXAMPLE}
-        value={text}
-        readOnly={busy}
-        onChange={(e) => edit(e.target.value)}
-      />
-      <div className="flex gap-2">
-        <button className={primary} disabled={busy || !text.trim()} onClick={() => run(() => load())}>
-          Preview
-        </button>
-        <button className="chunk bg-gold px-4 py-2 font-medium text-navy disabled:opacity-40" disabled={busy || blocked} onClick={() => run(save)}>
-          {preview?.existing ? "Overwrite prompt" : "Save as draft"}
-        </button>
-      </div>
+    <div className="flex flex-col gap-5">
+      <DiveCard
+        label="Import a prompt"
+        big="Import"
+        line="Add a prompt, or overwrite one"
+        sand={
+          <div className="ad-actions">
+            <button className={primary} disabled={busy || !text.trim()} onClick={() => run(() => load())}>
+              Preview
+            </button>
+            <button className="chunk bg-gold px-4 py-2 font-medium text-navy disabled:opacity-40" disabled={busy || blocked} onClick={() => run(save)}>
+              {preview?.existing ? "Overwrite prompt" : "Save as draft"}
+            </button>
+          </div>
+        }
+      >
+        <details className="st-pcard ad-format">
+          <summary>How to write the file</summary>
+          <ol>
+            <li>The prompt.</li>
+            <li>Its category.</li>
+            <li>A one-line source note, if you have one. Write “complete set” in it if every valid answer is listed.</li>
+            <li>Links separated by |, if you have them.</li>
+            <li>Then one answer per line: name,aliases,tier.</li>
+          </ol>
+          <p>Separate aliases with |. Tier is common, uncommon, rare, epic or legendary, and may be left blank. Put quotes around a name that has a comma.</p>
+        </details>
+        <label className={`${btn} cursor-pointer self-start`}>
+          Upload .txt or .csv
+          <input
+            type="file"
+            accept=".txt,.csv,text/plain,text/csv"
+            className="sr-only"
+            disabled={busy}
+            onChange={async (e) => {
+              const input = e.target;
+              const file = input.files?.[0];
+              if (!file) return;
+              try {
+                edit(await file.text());
+              } catch {
+                onMsg("Couldn't read that file.");
+              }
+              input.value = ""; // so the same file can be picked again after fixing it
+            }}
+          />
+        </label>
+        <textarea aria-label="Prompt to import" className="field px-3 py-2 font-mono text-sm" rows={12} placeholder={IMPORT_EXAMPLE} value={text} readOnly={busy} onChange={(e) => edit(e.target.value)} />
+      </DiveCard>
       {preview && (
-        <div className={card}>
+        <DiveCard
+          label="Preview"
+          big={num(preview.rows.length)}
+          line={`${preview.rows.length === 1 ? "answer" : "answers"} in this file`}
+          sand={!preview.existing && preview.rows.length < previewMin && <p>Needs {previewMin} or more before it can be approved.</p>}
+        >
           {preview.problems.length > 0 && (
-            <ul className="paper mb-3 px-4 py-2.5 text-sm text-error">
+            <ul className="text-sm font-semibold text-error">
               {preview.problems.map((p, i) => (
                 <li key={i}>
                   Line {p.line}: {p.message}
@@ -683,47 +684,48 @@ function Import({ onMsg, onSaved }: { onMsg: (m: string) => void; onSaved: (t: T
               }}
             />
           )}
-          <p className="font-semibold">{preview.text || "No prompt"}</p>
-          <p className="mb-2 text-xs text-muted">
-            {preview.category || "No category"} · {preview.rows.length} answers
-            {preview.rows.length < previewMin ? ` (needs ${previewMin} or more before it can be approved)` : ""}
-          </p>
-          <div className="mb-3">
-            <CompleteSetBox
-              checked={completeSet ?? preview.completeSet}
-              min={preview.minAnswers}
-              onChange={(checked) => {
-                setCompleteSet(checked);
-                // an overwrite's minimum depends on it, so its checks are run again
-                if (preview.existing) void run(() => load({ completeSet: checked }));
-              }}
-            />
+          <div className="st-pcard">
+            <p className="st-ptext">{preview.text || "No prompt"}</p>
+            <p className="st-caption">{preview.category || "No category"}</p>
+            <div>
+              <CompleteSetBox
+                checked={completeSet ?? preview.completeSet}
+                min={preview.minAnswers}
+                onChange={(checked) => {
+                  setCompleteSet(checked);
+                  // an overwrite's minimum depends on it, so its checks are run again
+                  if (preview.existing) void run(() => load({ completeSet: checked }));
+                }}
+              />
+            </div>
+            {preview.note && <p className="text-xs">{preview.note}</p>}
+            {preview.links.length > 0 && <p className="break-all text-xs text-muted">Sources: {preview.links.join(" | ")}</p>}
           </div>
-          {preview.note && <p className="mb-2 text-xs">{preview.note}</p>}
-          {preview.links.length > 0 && <p className="mb-2 break-all text-xs text-muted">Sources: {preview.links.join(" | ")}</p>}
-          <div className="table-wrap">
-          <table className="w-full text-left text-xs">
-            <thead className="text-muted">
-              <tr>
-                <th className="py-1 pr-2">Answer</th>
-                <th className="py-1 pr-2">Aliases</th>
-                <th className="py-1">Tier</th>
-              </tr>
-            </thead>
-            <tbody>
-              {preview.rows.map((r) => (
-                <tr key={r.line} className="border-t border-tint/15">
-                  <td className="py-1 pr-2">{r.canonical}</td>
-                  <td className="py-1 pr-2">{r.aliases.join(" · ")}</td>
-                  <td className="py-1">
-                    <TierChip name={TIERS.find((t) => t.name.toLowerCase() === r.tier?.toLowerCase())?.name ?? (r.tier || "needs a tier")} />
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <div className="st-pcard">
+            <div className="table-wrap">
+              <table className="w-full text-left text-xs">
+                <thead className="text-muted">
+                  <tr>
+                    <th className="py-1 pr-2">Answer</th>
+                    <th className="py-1 pr-2">Aliases</th>
+                    <th className="py-1">Tier</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {preview.rows.map((r) => (
+                    <tr key={r.line} className="border-t border-tint/15">
+                      <td className="py-1 pr-2">{r.canonical}</td>
+                      <td className="py-1 pr-2">{r.aliases.join(" · ")}</td>
+                      <td className="py-1">
+                        <TierChip name={TIERS.find((t) => t.name.toLowerCase() === r.tier?.toLowerCase())?.name ?? (r.tier || "needs a tier")} />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
-        </div>
+        </DiveCard>
       )}
     </div>
   );
