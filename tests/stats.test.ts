@@ -112,7 +112,7 @@ describe.each([
     const { scores } = await seed();
     const { body } = await get("stats/summary");
     const average = (scores[0] + scores[1]) / 2;
-    expect(body.tiles).toEqual({ counted: 3, practice: 1, players: 3, average, median: average, highest: Math.max(...scores), quitButton: 0, abandoned: 1, allTime: 4 });
+    expect(body.tiles).toEqual({ plays: 4, counted: 3, practice: 1, players: 3, average, median: average, highest: Math.max(...scores), quitButton: 0, abandoned: 1, allTime: 4 });
     expect(body.spread.reduce((a: number, b: number) => a + b)).toBe(2);
     // one row per overall grade, F first, each finished counted run under the grade it earned
     expect(body.spread).toHaveLength(OVERALL_FLOORS.length);
@@ -158,6 +158,16 @@ describe.each([
     // a practice run that stops counts nowhere
     await play(ONE, ["slow"], T0 - HOUR + 6000);
     expect((await get("stats/summary")).body.leftAt).toEqual([1, 0, 1, 0, 0, 0, 0]);
+  });
+
+  it("counts a replay in plays but not in players or finished", async () => {
+    await publishNewDive(await firstSeven(), undefined, T0 - HOUR);
+    await play(ONE, all("good"), T0 - HOUR);
+    await play(ONE, all("good"), T0 - HOUR + 1000); // practice
+    const { body } = await get("stats/summary");
+    expect(body.tiles).toMatchObject({ plays: 2, players: 1, counted: 1, practice: 1 });
+    expect(body.finished).toBe(1);
+    expect(body.dropOff[0]).toBe(1);
   });
 
   it("gives players per dive for the latest eight, and who also played the dive before, without player ids", async () => {
@@ -230,8 +240,8 @@ describe.each([
     expect([first.runs.length, first.pages, first.total]).toEqual([50, 2, 51]);
     expect((await get("stats/runs?page=2")).body.runs[0].player).toBe(playerTag("player-0-cookie"));
     await publishNewDive(await firstSeven());
-    expect((await get("stats/summary")).body).toMatchObject({ dive: 2, dives: [2, 1], tiles: { counted: 0, average: null, median: null, highest: null } });
-    expect((await get("stats/summary?dive=1")).body.tiles.counted).toBe(51);
+    expect((await get("stats/summary")).body).toMatchObject({ dive: 2, dives: [2, 1], tiles: { plays: 0, counted: 0, average: null, median: null, highest: null } });
+    expect((await get("stats/summary?dive=1")).body.tiles).toMatchObject({ plays: 51, counted: 51 });
     expect((await get("stats/summary?dive=9")).status).toBe(404);
   });
 });

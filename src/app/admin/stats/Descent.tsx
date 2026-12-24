@@ -48,11 +48,16 @@ export function Descent({ data, onMsg }: { data: Summary; onMsg: OnMsg }) {
   const n = data.prompts.length;
   const pills = pillsOf(data);
   const width = (count: number) => (first > 0 ? Math.min(1, count / first) : 0);
-  const reachedLine = counted === 0 ? "Nobody has dived yet" : `${counted === 1 ? "Bruin" : "Bruins"} dove in, and ${num(data.finished)} ${current ? `${data.finished === 1 ? "has" : "have"} reached the bottom so far` : "reached the bottom"}`;
+  const plays = data.tiles.plays;
+  const players = data.tiles.players;
+  const reachedLine =
+    plays === 0
+      ? "Nobody has dived yet"
+      : `${plays === 1 ? "play" : "plays"} from ${num(players)} ${players === 1 ? "Bruin" : "Bruins"}, and ${num(data.finished)} ${current ? `${data.finished === 1 ? "has" : "have"} reached the bottom so far` : "reached the bottom"}`;
 
   return (
     <section className="paper st-descent" aria-label="The descent" style={{ "--st-step": `${Math.round(900 / Math.max(1, n))}ms` } as React.CSSProperties}>
-      <Sky big={num(counted)}>{reachedLine}</Sky>
+      <Sky big={num(plays)}>{reachedLine}</Sky>
       <ol className="st-water">
         {data.prompts.map((p, i) => {
           const reached = data.dropOff[i] ?? 0;
