@@ -97,7 +97,7 @@ export function ResultsSummary({ summary, onReplay, revealOpen, nextAt }: { summ
         <section className={`paper pool-card relative overflow-hidden ${results.card}`} style={cardColor(referral, rc)}>
           {results.wave && <Wave />}
           <div className="relative flex flex-col items-center gap-3">
-            <Head slots={summary.slots} total={summary.totalScore} max={summary.maxScore} average={rank.average} />
+            <Head slots={summary.slots} total={summary.totalScore} max={summary.maxScore} average={rank.average} runId={summary.runId} />
             {rc && <FriendsInvited me={referral} />}
             <div className="flex w-full flex-wrap items-center justify-center gap-2 empty:hidden">
               {!results.bare && (

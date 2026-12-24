@@ -195,7 +195,7 @@ export function DoneView({
         <section className={`paper pool-card relative w-full overflow-hidden ${results.bare ? results.card : "px-3 pb-8 pt-5"}`} style={cardColor(referral, rc)}>
           {results.wave && <Wave />}
           <div className="relative flex flex-col items-center gap-2">
-            <Head slots={played.slots} total={played.totalScore} max={played.maxScore} average={mine?.average ?? null} />
+            <Head slots={played.slots} total={played.totalScore} max={played.maxScore} average={mine?.average ?? null} runId={played.runId} />
             {rc && <FriendsInvited me={referral} />}
             <Tally slots={played.slots} />
             <FriendResult summary={played} />

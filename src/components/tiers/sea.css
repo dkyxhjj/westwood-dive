@@ -1,0 +1,142 @@
+/*
+ * The Report Card's answer card: the bear's dive (DiveScene.tsx), values from the dive demo.
+ * Same rule as tiers.css: an element's plain style IS its last frame (the bear landed at the new
+ * depth, the badge stamped, the depth counted), and keyframes only say where it starts. So a tap
+ * (.tg-skip), reduced motion and the sliding-off copy (.card-leave) all show the landed card.
+ * Only translate, rotate, scale and opacity move, plus the depth's @property counter.
+ *
+ * Variables: --sea-from / --sea-ft are the depth before and after in feet; --sea-d is how far the
+ * water slides up; --sea-jump, --sea-dive and --sea-land come from src/lib/dive.ts (diveVars).
+ */
+
+.sea-card {
+  container-type: inline-size;
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  isolation: isolate;
+  border: 2px solid #0f1f3a;
+  border-radius: 16px;
+  color: #0f1f3a;
+  background: #120d33;
+}
+
+.sea-world {
+  position: absolute;
+  inset: 0 0 auto;
+  translate: 0 var(--sea-d);
+  animation: sea-sink var(--sea-dive) cubic-bezier(0.35, 0.05, 0.25, 1) var(--sea-jump) both;
+  will-change: translate;
+}
+@keyframes sea-sink { from { translate: 0 0; } }
+/* the drawing is 448px wide, its board ending at x 92: pinned so the board ends just behind the bear (as in the demo at 448px)
+   on every card width up to 448px, instead of sliding off on a narrow phone */
+.sea-world svg { position: absolute; left: calc(22% - 98px); top: 0; width: 448px; height: 100%; }
+.sea-ruler i {
+  position: absolute; left: 0; translate: 0 -50%; display: flex; align-items: center; gap: 4px;
+  font: 600 12px var(--font-display); font-style: normal; color: #fff;
+}
+.sea-ruler i::before { content: ""; width: 12px; height: 2px; background: #ffffffb0; }
+
+/* the bear: 104 x 150, centred on 22% across and 160px down, where the depth reads */
+.sea-bear {
+  position: absolute; left: 22%; top: 160px; width: 104px; height: 150px; margin: -75px 0 0 -52px;
+  animation: sea-hop var(--sea-jump) linear both, sea-settle 0.4s ease-in-out var(--sea-land) forwards;
+}
+.sea-bear svg { width: 100%; height: 100%; overflow: visible; animation: sea-bob 2.4s ease-in-out calc(var(--sea-land) + 0.4s) 2; }
+@keyframes sea-hop { 0% { translate: -14px -46px; rotate: 0deg; } 35% { translate: -4px -84px; rotate: 35deg; } 100% { translate: 0 0; rotate: 165deg; } }
+@keyframes sea-settle { from { translate: 0 0; rotate: 165deg; } to { translate: 0 0; rotate: 0deg; } }
+@keyframes sea-bob { 50% { translate: 0 -6px; } }
+
+.sea-splash {
+  position: absolute; left: 22%; top: 158px; width: 120px; height: 60px; margin-left: -60px; opacity: 0;
+  animation: sea-splash 0.5s ease-out calc(var(--sea-jump) - 0.06s);
+}
+@keyframes sea-splash { 0% { opacity: 1; scale: 0.3; } 60% { opacity: 1; } 100% { opacity: 0; scale: 1.25; translate: 0 -30px; } }
+
+.sea-trail i {
+  position: absolute; left: calc(22% + var(--sea-x)); top: 110px; width: var(--sea-s); height: var(--sea-s);
+  border-radius: 50%; border: 2px solid #fff; background: #ffffff55; opacity: 0;
+  animation: sea-trail 0.6s linear calc(var(--sea-jump) + var(--sea-w)) var(--sea-reps);
+}
+@keyframes sea-trail { 0% { opacity: 0.9; } 100% { opacity: 0; translate: 0 -110px; } }
+
+/* already under water: tip over instead of jumping */
+.sea-tip .sea-bear { animation-name: sea-tip, sea-settle; }
+@keyframes sea-tip { from { translate: 0 0; rotate: 0deg; } to { translate: 0 0; rotate: 165deg; } }
+
+/* a miss under water: stays at its depth and shakes */
+.sea-stay .sea-bear { animation: sea-shake 0.5s ease-in-out both; }
+.sea-stay .sea-world { animation: none; }
+@keyframes sea-shake { 20%, 60% { translate: -6px 0; rotate: -6deg; } 40%, 80% { translate: 6px 0; rotate: 6deg; } }
+
+/* a miss at the surface: a belly flop, then it floats; the next card has it back on the board */
+/* lying flat it is wider than it is tall, so a little smaller keeps it on the card and clear of the slip */
+.sea-flop .sea-bear { top: 178px; rotate: 90deg; scale: 0.85; animation: sea-flop 0.7s ease-in both; }
+.sea-flop .sea-bear svg { animation: sea-bob 2s ease-in-out 0.9s 2; }
+@keyframes sea-flop { 0% { translate: -14px -64px; rotate: 0deg; } 40% { translate: -4px -98px; rotate: 40deg; } 85% { translate: 0 6px; rotate: 90deg; } }
+.sea-flop .sea-world { animation: none; }
+.sea-flop .sea-splash { animation-delay: var(--sea-land); animation-duration: 0.7s; }
+
+/* a narrow phone: a smaller bear, so it stays clear of the slip */
+@container (max-width: 320px) {
+  .sea-bear { scale: 0.8; }
+  .sea-flop .sea-bear { scale: 0.7; }
+  .sea-slip { right: 8px; width: 60%; padding-inline: 6px; }
+  .sea-row { gap: 6px; }
+  .sea-stamp svg { width: 54px; height: 54px; }
+  .sea-ft { font-size: 22px; }
+  .sea-ans { font-size: 18px; }
+  .sea-ans-long { font-size: 15px; }
+}
+
+/* the slip on the right: the answer, its grade, the depth and this answer's points */
+.sea-slip {
+  position: absolute; right: 12px; top: 52%; translate: 0 -50%; width: 56%;
+  display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 8px;
+  padding: 14px 10px; text-align: center;
+  background: repeating-linear-gradient(transparent 0 27px, #b7d3f2 27px 28px), #fffdf6;
+  border: 2px solid #0f1f3a; border-radius: 14px; box-shadow: 3px 3px 0 #0f1f3a55;
+}
+.sea-ans {
+  margin: 0; max-width: 100%; overflow-wrap: anywhere;
+  font: 500 20px/1.15 var(--font-display);
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden;
+}
+/* a long name is set smaller so more of it fits in its three lines */
+.sea-ans-long { font-size: 16px; }
+.sea-row { display: flex; align-items: center; gap: 12px; }
+.sea-stamp { line-height: 0; animation: sea-stamp 0.4s cubic-bezier(0.3, 1.5, 0.6, 1) var(--sea-land) both; }
+@keyframes sea-stamp { from { opacity: 0; scale: 2.2; rotate: -18deg; } }
+.sea-nums { display: flex; flex-direction: column; align-items: flex-start; }
+
+/* the depth counts from the old total to the new one while the bear sinks */
+@property --sea-n { syntax: "<integer>"; inherits: false; initial-value: 0; }
+.sea-ft {
+  --sea-n: var(--sea-ft); counter-reset: sea var(--sea-n);
+  white-space: nowrap; text-align: left; font: 600 26px/1 var(--font-display); font-variant-numeric: tabular-nums;
+  animation: sea-count var(--sea-dive) cubic-bezier(0.35, 0.05, 0.25, 1) var(--sea-jump) both;
+}
+.sea-ft::after { content: counter(sea) " ft"; }
+@keyframes sea-count { from { --sea-n: var(--sea-from); } }
+.sea-pts { display: block; white-space: nowrap; font-size: 15px; font-weight: 700; line-height: 1.3; animation: sea-show 0.2s var(--sea-land) both; }
+@keyframes sea-show { from { opacity: 0; } }
+
+/* the gold notes along the bottom show once it has landed */
+.tg-dive .tg-note { animation: sea-show 0.25s calc(var(--sea-land) + 0.15s) both; }
+/* room for the notes: the slip moves up a little and long names take two lines */
+.tg-dive.tg-with-note .sea-slip { top: 48%; }
+.tg-dive.tg-with-notes .sea-slip { top: 45%; gap: 4px; padding-block: 10px; }
+.tg-dive.tg-with-notes .sea-ans { -webkit-line-clamp: 2; }
+
+/* ---- the results: the whole dive, one step down per question ---- */
+.sea-profile h3 { margin: 0 0 6px; font-family: var(--font-grade); font-size: 1.375rem; font-weight: 800; line-height: 1.1; }
+.sea-profile svg { display: block; width: 100%; height: auto; max-height: 160px; border-radius: 10px; border: 2px solid #0f1f3a; }
+.sea-draw .sea-line { stroke-dasharray: 1; animation: sea-draw 1.8s ease-in-out both; }
+@keyframes sea-draw { from { stroke-dashoffset: 1; } }
+.sea-draw .sea-dot { animation: sea-show 0.2s calc(var(--sea-i) * 0.24s + 0.2s) both; }
+.sea-draw .sea-end { animation: sea-show 0.3s 1.8s both; }
+
+@media (prefers-reduced-motion: reduce) {
+  .sea-profile * { animation: none !important; }
+}

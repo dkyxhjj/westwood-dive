@@ -75,8 +75,6 @@
   .rc-timer-shake { animation: none; }
 }
 
-/* the result card that covers the prompt: the same cream ruled paper */
-.rc-play .tg-paper { background: repeating-linear-gradient(to bottom, transparent 0 27px, rgb(11 27 51 / 0.06) 27px 28px), #fff8e7; }
 
 /* points just added: a gold "+N" that pops up beside the score and fades */
 .rc-score-pop {
