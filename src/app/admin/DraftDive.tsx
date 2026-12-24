@@ -13,7 +13,7 @@ export function DraftDive({ slots, bank, onChange }: { slots: Slots; bank: BankP
 
   return (
     <>
-      <ol className="ad-depths">
+      <ol className="dv-depths">
         {slots.map((id, i) => (
           <DepthRow
             key={i}
@@ -34,7 +34,7 @@ export function DraftDive({ slots, bank, onChange }: { slots: Slots; bank: BankP
             className={`${id ? "cursor-grab" : ""} ${dragging === i ? "opacity-50" : ""}`}
           >
             {id && <p className="st-ptext">{text(id)}</p>}
-            <div className="ad-actions">
+            <div className="dv-actions">
               {id ? (
                 <>
                   <button className={btn} aria-label={`Swap prompt ${i + 1}`} onClick={() => setChoosing(i)}>

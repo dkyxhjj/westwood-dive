@@ -102,21 +102,21 @@ export function ReviewTab({ onMsg }: { onMsg: (m: string) => void }) {
         }
       >
         {(bulk || view === "open") && (
-          <div className="ad-tools">
+          <div className="dv-tools">
             {view === "open" && (
-              <label className="ad-check">
+              <label className="dv-check">
                 <input type="checkbox" className="h-4 w-4 accent-navy" checked={all} onChange={(e) => setAll(e.target.checked)} />
                 Show all, including one-offs
               </label>
             )}
             {bulk && items.length > 0 && (
-              <label className="ad-check">
+              <label className="dv-check">
                 <input type="checkbox" className="h-4 w-4 accent-navy" checked={picked.length === items.length} onChange={(e) => setSelected(new Set(e.target.checked ? items.map((i) => i.id) : []))} />
                 Select all
               </label>
             )}
             {bulk && (
-              <div className="ad-actions">
+              <div className="dv-actions">
                 <button className={danger} disabled={busy || picked.length === 0} onClick={() => post({ action: "dismiss", ids: picked })}>
                   Dismiss selected ({picked.length})
                 </button>
@@ -135,12 +135,12 @@ export function ReviewTab({ onMsg }: { onMsg: (m: string) => void }) {
           </div>
         )}
 
-        {!loading && items.length === 0 && (view !== "dismissed" || data.dismissed.length === 0) && <p className="st-pcard ad-empty">{EMPTY[view]}</p>}
+        {!loading && items.length === 0 && (view !== "dismissed" || data.dismissed.length === 0) && <p className="st-pcard dv-empty">{EMPTY[view]}</p>}
 
         {view === "dismissed" && !loading && data.dismissed.length > 0 && (
-          <ul className="ad-list">
+          <ul className="dv-list">
             {data.dismissed.map((d) => (
-              <li key={d.key} className="st-pcard ad-side">
+              <li key={d.key} className="st-pcard dv-side">
                 <div className="min-w-0">
                   <p className="st-ptext">&ldquo;{d.example}&rdquo;</p>
                   <p className="st-caption">{d.promptText ?? "Every prompt"}</p>
@@ -154,16 +154,16 @@ export function ReviewTab({ onMsg }: { onMsg: (m: string) => void }) {
         )}
 
         {items.length > 0 && (
-          <ul className="ad-list">
+          <ul className="dv-list">
             {items.map((u) => (
               <li key={u.id} className="st-pcard" data-picked={selected.has(u.id) || undefined}>
                 <div className="flex items-start gap-2.5">
                   <input type="checkbox" aria-label={`Select ${u.example}`} className="mt-1 h-4 w-4 shrink-0 accent-navy" checked={selected.has(u.id)} onChange={() => toggle(u.id)} />
                   <div className="min-w-0 flex-1">
-                    <p className="ad-guess">&ldquo;{u.example}&rdquo;</p>
+                    <p className="dv-guess">&ldquo;{u.example}&rdquo;</p>
                     <p className="st-caption">{u.promptText}</p>
                   </div>
-                  <p className="ad-count">
+                  <p className="dv-count">
                     <span className="st-num">{num(u.players)}</span> {u.players === 1 ? "player" : "players"}
                   </p>
                 </div>

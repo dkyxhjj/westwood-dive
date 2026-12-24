@@ -34,7 +34,7 @@ export function ReviewActions({ item, choices, dismissable, onDone, onMsg }: { i
 
   return (
     <div className="flex flex-col gap-2">
-      <div className="ad-pick">
+      <div className="dv-pick">
         <select aria-label="Existing answer" value={pick} onChange={(e) => setPick(e.target.value)} className="field px-2 py-1 text-xs">
           <option value="">Add as alias of…</option>
           {choices.map((a) => (
@@ -47,7 +47,7 @@ export function ReviewActions({ item, choices, dismissable, onDone, onMsg }: { i
           Add alias
         </button>
       </div>
-      <div className="ad-actions">
+      <div className="dv-actions">
         <button className={btn} disabled={!pick} onClick={() => setDialog("rename")}>
           Rename &amp; add alias
         </button>
@@ -56,7 +56,7 @@ export function ReviewActions({ item, choices, dismissable, onDone, onMsg }: { i
         </button>
       </div>
       {dismissable && (
-        <div className="ad-actions ad-last">
+        <div className="dv-actions dv-last">
           <button className={danger} onClick={() => act({ action: "dismiss" })}>
             Dismiss
           </button>

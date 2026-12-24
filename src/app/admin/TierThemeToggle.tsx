@@ -33,7 +33,7 @@ export function TierThemeToggle({ onMsg }: { onMsg: (m: string) => void }) {
 
   if (!setting) return null;
   return (
-    <fieldset aria-describedby="setting-theme" className="st-pcard ad-setting">
+    <fieldset aria-describedby="setting-theme" className="st-pcard dv-setting">
       <legend className="sr-only">Tier theme</legend>
       <span className="min-w-0">
         <span aria-hidden className="st-ptext block">

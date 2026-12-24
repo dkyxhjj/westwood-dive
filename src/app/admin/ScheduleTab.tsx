@@ -132,7 +132,7 @@ function Scheduled({ scheduled, names, goesLive, busy, send }: { scheduled: NonN
 /** A dive's prompts, each on the band for its depth. */
 function PromptList({ ids, names }: { ids: string[]; names: Record<string, string> }) {
   return (
-    <ol className="ad-depths">
+    <ol className="dv-depths">
       {ids.map((id, i) => (
         <DepthRow key={id} i={i} n={ids.length}>
           <p className="st-ptext">{names[id] ?? id}</p>
@@ -265,7 +265,7 @@ export function ScheduleTab({ onMsg }: { onMsg: (m: string) => void }) {
         sand={
           data.approved.length > 0 && (
             <div className="flex flex-col gap-3">
-              <div className="ad-actions">
+              <div className="dv-actions">
                 <button className={primary} disabled={left > 0 || testing} onClick={test}>
                   {testing ? "Testing…" : "Test this dive"}
                 </button>
@@ -278,7 +278,7 @@ export function ScheduleTab({ onMsg }: { onMsg: (m: string) => void }) {
                   <summary className={`text-xs font-semibold ${r.failed ? "text-error" : "text-success"}`}>
                     {r.failed ? `${r.failed} failed` : "OK"}: {r.text}
                   </summary>
-                  <div className="st-pcard ad-report">
+                  <div className="st-pcard dv-report">
                     <MatchReport report={r} onChanged={test} />
                   </div>
                 </details>
@@ -311,11 +311,11 @@ export function ScheduleTab({ onMsg }: { onMsg: (m: string) => void }) {
           )
         }
       >
-        {data.approved.length === 0 ? <p className="st-pcard ad-empty">Approve a prompt to start a dive.</p> : <DraftDive slots={slots} bank={data.approved} onChange={change} />}
+        {data.approved.length === 0 ? <p className="st-pcard dv-empty">Approve a prompt to start a dive.</p> : <DraftDive slots={slots} bank={data.approved} onChange={change} />}
       </DiveCard>
 
       {past.length > 0 && (
-        <details className="paper st-card ad-past">
+        <details className="paper st-card dv-past">
           <summary className="st-h">Past dives ({past.length})</summary>
           {past.map((d) => (
             <details key={d.puzzleNumber}>

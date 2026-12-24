@@ -104,7 +104,7 @@ export function PromptPicker({ choices, onPick, disabled }: { choices: { id: str
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   const shown = choices.filter((c) => words.every((w) => c.text.toLowerCase().includes(w))).slice(0, 30);
   return (
-    <details className="st-pcard ad-format text-sm">
+    <details className="st-pcard dv-format text-sm">
       <summary className="cursor-pointer font-semibold">Overwrite an existing prompt instead</summary>
       <p className="mt-1 text-xs text-muted">For when your file words it a little differently. The prompt takes the file&rsquo;s wording.</p>
       <input type="search" aria-label="Search prompts" placeholder="Search prompts" className="field mt-2 w-full px-3 py-1.5 text-sm" value={query} onChange={(e) => setQuery(e.target.value)} />

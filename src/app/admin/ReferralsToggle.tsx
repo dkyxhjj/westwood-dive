@@ -23,7 +23,7 @@ export function ReferralsToggle({ onMsg }: { onMsg: (m: string) => void }) {
 
   if (enabled === null) return null;
   return (
-    <fieldset aria-describedby="setting-referrals" className="st-pcard ad-setting">
+    <fieldset aria-describedby="setting-referrals" className="st-pcard dv-setting">
       <legend className="sr-only">Referrals</legend>
       <span className="min-w-0">
         <span aria-hidden className="st-ptext block">

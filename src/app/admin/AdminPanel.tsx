@@ -215,11 +215,11 @@ function Reports({ onMsg, onCount }: { onMsg: (m: string) => void; onCount: (n: 
         ]}
       />
       <DiveCard label="Open reports" big={num(every.length)} line={`open ${every.length === 1 ? "report" : "reports"} from players`} sand={shown.length > 0 && <p>That&apos;s the bottom.</p>}>
-        {shown.length === 0 && <p className="st-pcard ad-empty">{every.length === 0 ? "No open reports." : "No open reports of this type."}</p>}
+        {shown.length === 0 && <p className="st-pcard dv-empty">{every.length === 0 ? "No open reports." : "No open reports of this type."}</p>}
         {shown.map((g) => (
-          <section key={g.promptId} className="ad-group">
+          <section key={g.promptId} className="dv-group">
             <h2 className="st-h">{g.promptText}</h2>
-            <ul className="ad-list">
+            <ul className="dv-list">
               {g.reports.map((r) => {
                 const p = pick[r.id] ?? {};
                 const set = (next: object) => setPick({ ...pick, [r.id]: { ...p, ...next } });
@@ -239,7 +239,7 @@ function Reports({ onMsg, onCount }: { onMsg: (m: string) => void; onCount: (n: 
                       </p>
                     )}
                     {r.notes.map((note, i) => (
-                      <p key={i} className="ad-note">
+                      <p key={i} className="dv-note">
                         <span className="sr-only">{r.type === "new_answer" ? "Why" : "Note"}: </span>
                         {note}
                       </p>
@@ -252,7 +252,7 @@ function Reports({ onMsg, onCount }: { onMsg: (m: string) => void; onCount: (n: 
                         Add as new answer
                       </button>
                     )}
-                    <div className="ad-pick">
+                    <div className="dv-pick">
                       <select aria-label="Existing answer" value={p.answerId ?? ""} onChange={(e) => set({ answerId: e.target.value })} className="field px-2 py-1 text-xs">
                         <option value="">Alias of…</option>
                         {g.answers.map((a) => (
@@ -265,7 +265,7 @@ function Reports({ onMsg, onCount }: { onMsg: (m: string) => void; onCount: (n: 
                         Add as alias
                       </button>
                     </div>
-                    <div className="ad-actions ad-last">
+                    <div className="dv-actions dv-last">
                       {r.type === "alias" && (
                         <button className={btn} disabled={busy} onClick={() => setAdding({ group: g, report: r })}>
                           Add as new answer
@@ -392,27 +392,27 @@ function Prompts({ onMsg, onSaved, view, onViewed, onSchedule }: { onMsg: (m: st
         }
         sand={<p>{showArchived ? "Archived prompts were deleted after being in a dive. Past results still use them." : "Sorted by how many dives each prompt has been in, fewest first, then A to Z."}</p>}
       >
-        <div className="ad-tools">
+        <div className="dv-tools">
           <SearchBar value={query} onChange={setQuery} label="Search prompts by text or category" shown={shown.size} total={listed.length} noun="prompts" />
-          <label className="ad-check">
+          <label className="dv-check">
             <input type="checkbox" className="h-4 w-4 accent-navy" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} />
             Show archived ({archivedCount})
           </label>
         </div>
-        {shown.size === 0 && listed.length > 0 && <p className="st-pcard ad-empty">No prompts match.</p>}
-        {showArchived && listed.length === 0 && <p className="st-pcard ad-empty">No archived prompts.</p>}
-        <ul className="ad-list">
+        {shown.size === 0 && listed.length > 0 && <p className="st-pcard dv-empty">No prompts match.</p>}
+        {showArchived && listed.length === 0 && <p className="st-pcard dv-empty">No archived prompts.</p>}
+        <ul className="dv-list">
           {listed.map((p) => {
             const untiered = p.answers.filter((a) => !a.tier && !a.rankTier).length;
             const isOpen = open === p.id;
             return (
-              <li key={p.id} id={`prompt-${p.id}`} className="st-pcard ad-prompt" data-picked={isOpen || undefined} hidden={!shown.has(p.id)}>
-                <button className="ad-open" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : p.id)}>
+              <li key={p.id} id={`prompt-${p.id}`} className="st-pcard dv-prompt" data-picked={isOpen || undefined} hidden={!shown.has(p.id)}>
+                <button className="dv-open" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : p.id)}>
                   <span className="min-w-0 flex-1">
                     {(p.completeSet || untiered > 0 || p.timesUsed === 0) && (
                       <span className="st-pills mb-1">
                         {p.timesUsed === 0 && <span className="st-pilltag st-pill-easy">Never used</span>}
-                        {p.completeSet && <span className="st-pilltag ad-pill-plain">Complete set</span>}
+                        {p.completeSet && <span className="st-pilltag dv-pill-plain">Complete set</span>}
                         {untiered > 0 && <span className="st-pilltag st-pill-tough">{untiered} need a tier</span>}
                       </span>
                     )}
@@ -423,11 +423,11 @@ function Prompts({ onMsg, onSaved, view, onViewed, onSchedule }: { onMsg: (m: st
                       {p.lastUsedOn ? ` · last used ${p.lastUsedOn}` : ""}
                     </span>
                   </span>
-                  <svg aria-hidden viewBox="0 0 12 8" width="14" height="10" className="ad-caret">
+                  <svg aria-hidden viewBox="0 0 12 8" width="14" height="10" className="dv-caret">
                     <path d="M1 1.5 6 6.5l5-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
                   </svg>
                 </button>
-                <div className="ad-actions ad-last">
+                <div className="dv-actions dv-last">
                   <select aria-label={`Status of “${p.text}”`} value={p.status} onChange={(e) => save(p, { status: e.target.value })} className={`field px-2 py-1 text-xs font-medium ${p.status === "retired" ? "text-muted" : ""}`}>
                     <option value="draft">draft</option>
                     <option value="approved">approved</option>
@@ -449,7 +449,7 @@ function Prompts({ onMsg, onSaved, view, onViewed, onSchedule }: { onMsg: (m: st
                 </div>
                 {p.warnings.length > 0 && <p className="text-xs text-error">{p.warnings.join(" · ")}</p>}
                 {isOpen && (
-                  <div className="ad-inside flex flex-col gap-4 text-sm">
+                  <div className="dv-inside flex flex-col gap-4 text-sm">
                     <label className="flex flex-col gap-1 text-xs text-muted">
                       Prompt name
                       <textarea key={p.text} defaultValue={p.text} rows={2} maxLength={200} onBlur={(e) => e.target.value.trim() !== p.text && save(p, { text: e.target.value })} className="field p-2 text-sm" />
@@ -598,7 +598,7 @@ function Import({ onMsg, onSaved }: { onMsg: (m: string) => void; onSaved: (t: T
         big="Import"
         line="Add a prompt, or overwrite one"
         sand={
-          <div className="ad-actions">
+          <div className="dv-actions">
             <button className={primary} disabled={busy || !text.trim()} onClick={() => run(() => load())}>
               Preview
             </button>
@@ -608,7 +608,7 @@ function Import({ onMsg, onSaved }: { onMsg: (m: string) => void; onSaved: (t: T
           </div>
         }
       >
-        <details className="st-pcard ad-format">
+        <details className="st-pcard dv-format">
           <summary>How to write the file</summary>
           <ol>
             <li>The prompt.</li>

@@ -2,7 +2,7 @@ import { Mascot } from "@/components/theme/Mascot";
 
 /*
  * What every admin tab is drawn with: a card that is a dive, from the sky (what the tab is about,
- * big) through the water (its list, on pale cards) to the sand. Styles are the `st-` and `ad-`
+ * big) through the water (its list, on pale cards) to the sand. Styles are the `st-` and `dv-`
  * rules in admin.css.
  */
 
@@ -34,7 +34,7 @@ export function Sky({ big, children }: { big: React.ReactNode; children: React.R
   return (
     <div className="st-sky">
       <div className="min-w-0">
-        <p className={typeof big === "string" && /[a-z]/i.test(big) ? "st-huge ad-words" : "st-huge"}>{big}</p>
+        <p className={typeof big === "string" && /[a-z]/i.test(big) ? "st-huge dv-words" : "st-huge"}>{big}</p>
         <div className="st-sky-line">{children}</div>
       </div>
       <span className="st-sky-mascot">
@@ -52,8 +52,8 @@ export function DiveCard({ label, big, line, sand, children }: { label: string; 
   return (
     <section className="paper st-descent" aria-label={label}>
       <Sky big={big}>{line}</Sky>
-      <div className="st-water ad-water">{children}</div>
-      {sand && <div className="st-seabed ad-sand">{sand}</div>}
+      <div className="st-water dv-water">{children}</div>
+      {sand && <div className="st-seabed dv-sand">{sand}</div>}
     </section>
   );
 }
@@ -62,8 +62,8 @@ export function DiveCard({ label, big, line, sand, children }: { label: string; 
 export function DepthRow({ i, n, children, ...rest }: { i: number; n: number; children: React.ReactNode } & React.LiHTMLAttributes<HTMLLIElement>) {
   const { fill, text } = bandColor(i, n);
   return (
-    <li {...rest} className={`ad-depth ${rest.className ?? ""}`}>
-      <span className="ad-depth-num" aria-hidden style={{ background: fill, color: text }}>
+    <li {...rest} className={`dv-depth ${rest.className ?? ""}`}>
+      <span className="dv-depth-num" aria-hidden style={{ background: fill, color: text }}>
         {i + 1}
       </span>
       <div className="st-pcard">{children}</div>
@@ -74,7 +74,7 @@ export function DepthRow({ i, n, children, ...rest }: { i: number; n: number; ch
 /** A row of pills where one is on: the views of a list, or a filter. */
 export function Views<T extends string>({ label, value, options, onPick }: { label: string; value: T; options: [T, string, number][]; onPick: (value: T) => void }) {
   return (
-    <div role="group" aria-label={label} className="ad-views">
+    <div role="group" aria-label={label} className="dv-views">
       {options.map(([v, name, count]) => (
         <button key={v} type="button" aria-pressed={value === v} onClick={() => onPick(v)} className={`chunk ${value === v ? "bg-gold text-navy" : "bg-cream"}`}>
           {name} ({count})
