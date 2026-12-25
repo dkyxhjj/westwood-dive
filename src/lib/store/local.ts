@@ -242,6 +242,10 @@ export class LocalStore implements Store {
   async getRunTotals(keys: string[]) {
     return Object.fromEntries(keys.map((k) => [k, this.data.totals[k] ?? 0]));
   }
+  async bumpTotals(keys: string[]) {
+    for (const key of keys) this.data.totals[key] = (this.data.totals[key] ?? 0) + 1;
+    this.persist();
+  }
 
   // Copies in and out, as a database gives: otherwise two requests would change one shared object.
   async getRun(id: string) {

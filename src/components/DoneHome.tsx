@@ -14,6 +14,8 @@ import type { MyReferral } from "@/lib/referrals";
 import { FriendResult, shareOf, useDetails, YourAnswers } from "./ResultsSummary";
 import { tierLine } from "./ScoreSquares";
 import { RESULTS } from "./theme/parts";
+import { Roast } from "./theme/Roast";
+import { countShareTap } from "@/lib/shareTap";
 import { useTierTheme } from "./theme/TierThemeProvider";
 import { isReportCard } from "@/lib/tierThemes";
 import { googleReminderLink, REMINDER } from "@/lib/reminder";
@@ -143,6 +145,7 @@ export function DoneView({
   onColor = () => {},
   nextAt,
   reminders = false,
+  roasts = false,
   copy,
   onShare,
   onPractice,
@@ -150,6 +153,8 @@ export function DoneView({
   played: FinishSummary;
   /** The admin's "Remind me" switch. */
   reminders?: boolean;
+  /** The admin's "Roasts" switch. */
+  roasts?: boolean;
   streak: Streak | null;
   mine: MyStats | null;
   runs: PublicStats | null;
@@ -168,6 +173,8 @@ export function DoneView({
   const rc = isReportCard(theme);
   // only a report card lists the answers here
   const details = useDetails(played.runId, rc ? played.token : undefined);
+  // the bear's roast: a counted run, Report Card, and the admin's switch on; its bear replaces the corner one
+  const roasting = rc && roasts && played.counted && played.slots.length > 0;
   const stats = (
     <>
       <div className="flex w-full items-stretch gap-2">
@@ -191,7 +198,7 @@ export function DoneView({
     <div className={`pool -mt-4 -mb-6 flex flex-col items-center gap-3 text-center ${rc ? "rc-page" : ""}`}>
       <div className={`relative w-full ${Corner ? "mt-8" : "mt-3"}`}>
         <DiveTab dive={played.puzzleNumber} />
-        {Corner && <Corner total={played.totalScore} max={played.maxScore} />}
+        {Corner && !roasting && <Corner total={played.totalScore} max={played.maxScore} />}
         <section className={`paper pool-card relative w-full overflow-hidden ${results.bare ? results.card : "px-3 pb-8 pt-5"}`} style={cardColor(referral, rc)}>
           {results.wave && <Wave />}
           <div className="relative flex flex-col items-center gap-2">
@@ -199,6 +206,7 @@ export function DoneView({
             {rc && <FriendsInvited me={referral} />}
             <Tally slots={played.slots} />
             <FriendResult summary={played} />
+            {roasting && <Roast key={`roast-${played.runId}`} played={played} text={shareOf(theme, played, referral?.link)} onShared={() => countShareTap("roast", played.puzzleNumber)} />}
             {!results.bare && (
               <>
                 <FullDiveBadge slots={played.slots} />
@@ -245,7 +253,7 @@ const getJson = <T,>(url: string) =>
     .then((r) => (r.ok ? (r.json() as Promise<T>) : null))
     .catch(() => null);
 
-export function DoneHome({ played, streak, nextAt, reminders = false, onPractice }: { played: FinishSummary; streak: Streak | null; nextAt?: number | null; reminders?: boolean; onPractice: () => void }) {
+export function DoneHome({ played, streak, nextAt, reminders = false, roasts = false, onPractice }: { played: FinishSummary; streak: Streak | null; nextAt?: number | null; reminders?: boolean; roasts?: boolean; onPractice: () => void }) {
   const [mine, setMine] = useState<MyStats | null>(null);
   const [runs, setRuns] = useState<PublicStats | null>(null);
   const [copy, setCopy] = useState<"idle" | "copied" | "failed">("idle");
@@ -264,6 +272,8 @@ export function DoneHome({ played, streak, nextAt, reminders = false, onPractice
   /** The phone's share sheet where there is one, else the clipboard, as ShareButton does. */
   async function share() {
     const text = shareOf(theme, played, referral?.link);
+    // counted on the server without waiting, so it can never hold up the share sheet
+    countShareTap("result", played.puzzleNumber);
     try {
       if (navigator.share) {
         await navigator.share({ text });
@@ -283,5 +293,5 @@ export function DoneHome({ played, streak, nextAt, reminders = false, onPractice
     }
   }
 
-  return <DoneView nextAt={nextAt} reminders={reminders} played={played} streak={streak} mine={mine} runs={runs} betterThan={betterThan} referral={referral} onColor={setColor} copy={copy} onShare={share} onPractice={onPractice} />;
+  return <DoneView nextAt={nextAt} reminders={reminders} roasts={roasts} played={played} streak={streak} mine={mine} runs={runs} betterThan={betterThan} referral={referral} onColor={setColor} copy={copy} onShare={share} onPractice={onPractice} />;
 }

@@ -2,6 +2,7 @@
 
 import { ReferralsToggle } from "./ReferralsToggle";
 import { RemindersToggle } from "./RemindersToggle";
+import { RoastsToggle } from "./RoastsToggle";
 import { TierThemeToggle } from "./TierThemeToggle";
 import { DiveCard } from "./Water";
 
@@ -12,6 +13,7 @@ export function SettingsTab({ onMsg }: { onMsg: (m: string) => void }) {
       <TierThemeToggle onMsg={onMsg} />
       <ReferralsToggle onMsg={onMsg} />
       <RemindersToggle onMsg={onMsg} />
+      <RoastsToggle onMsg={onMsg} />
     </DiveCard>
   );
 }

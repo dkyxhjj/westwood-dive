@@ -1,6 +1,7 @@
 import { currentDive } from "@/lib/game";
 import { TIERS } from "@/lib/scoring";
 import { remindersOn } from "@/lib/reminderSetting";
+import { roastsOn } from "@/lib/roastSetting";
 import { handle, json } from "@/lib/http";
 import { getStore } from "@/lib/store";
 
@@ -23,6 +24,8 @@ export async function GET() {
       previous: dive && dive.puzzleNumber > 1 ? dive.puzzleNumber - 1 : null,
       /** The admin's "Remind me" switch. */
       reminders: await remindersOn(),
+      /** The admin's "Roasts" switch. */
+      roasts: await roastsOn(),
       // only the first queued time: nothing else about the queue is public
       nextAt: (await getStore().getQueue()).dives[0]?.at ?? null,
     });

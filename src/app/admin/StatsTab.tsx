@@ -44,10 +44,18 @@ function SummaryView({ data, onPick, onMsg }: { data: Summary; onPick: (dive: nu
       <PlaysPerDive data={data} onPick={onPick} />
       <TierMix data={data} />
       <Thoughts data={data} />
+      <p className="st-quiet">{sharesLine(data)}</p>
       <p className="st-quiet">
         Also on this dive: {plural(t.practice, "practice run")}, {num(t.quitButton)} quit with the button, {num(t.abandoned)} abandoned. {plural(t.allTime, "run")} all time. Scores, tiers and picks are counted runs only.
         {data.version > 1 && ` This dive was replaced: these numbers are for version ${data.version}.`}
       </p>
     </>
   );
+}
+
+/** "Shared by 12 of 80 finished runs (15%). Roast pictures: 9." Counted on the server per dive, by tap. */
+export function sharesLine({ shares, finished }: Pick<Summary, "shares" | "finished">): string {
+  if (shares.any + shares.result + shares.roast === 0) return "No share data";
+  const pct = finished > 0 ? ` (${Math.round((shares.any / finished) * 100)}%)` : "";
+  return `Shared by ${num(shares.any)} of ${plural(finished, "finished run")}${pct}. Roast pictures: ${num(shares.roast)}.`;
 }

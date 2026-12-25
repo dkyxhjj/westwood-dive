@@ -7,6 +7,7 @@ import { CLASSIC, styleOf } from "./tierThemes";
 import { fivePoint, MAX_RATING } from "./ratings";
 import { playerTag, ratingKey } from "./security";
 import { OVERALL_FLOORS, overallTier } from "./reportCard";
+import { shareKeys } from "./shares";
 import { getStore } from "./store";
 import { liveStreak, nextStreak, type Streak } from "./streak";
 import { activeAnswers, type Daily, type Run, type Submission } from "./types";
@@ -61,7 +62,8 @@ export async function diveSummary(number: string | null, now = Date.now()) {
   const version = daily.version ?? 1;
   const { groups } = await store.diveRunGroups(daily.date, version, now);
   // the same run counter /api/stats/public gives as "dive": every run started, practice and quits included
-  const totals = await store.getRunTotals(["all", daily.date]);
+  const shareKey = shareKeys(daily.date);
+  const totals = await store.getRunTotals(["all", daily.date, shareKey.any, shareKey.result, shareKey.roast]);
   const sum = (keep: (g: (typeof groups)[number]) => boolean) => groups.filter(keep).reduce((n, g) => n + g.runs, 0);
 
   const finished = groups.filter((g) => g.counted && g.done);
@@ -142,6 +144,8 @@ export async function diveSummary(number: string | null, now = Date.now()) {
     },
     /** Counted runs that finished. */
     finished: n,
+    /** Share taps on this dive: browsers that tapped either Share (`any`), and each kind. */
+    shares: { any: totals[shareKey.any] ?? 0, result: totals[shareKey.result] ?? 0, roast: totals[shareKey.roast] ?? 0 },
     /** The most a run of this dive can score. */
     maxScore: most,
     spread,
