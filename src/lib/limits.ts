@@ -19,6 +19,8 @@ export const LIMITS = {
   refMe: { player: 30, ip: 3_000 },
   refOpen: { player: 20, ip: 600 },
   refColor: { player: 30, ip: 600 },
+  /** A Share tap: the browser sends each kind once a dive, so a few a minute is plenty. */
+  share: { player: 10, ip: 600 },
 } as const;
 
 export type LimitBucket = keyof typeof LIMITS;

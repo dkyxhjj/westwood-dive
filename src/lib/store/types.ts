@@ -169,8 +169,13 @@ export interface Store {
   // Run counters, so nothing has to scan the runs
   /** Adds a run to the all-time count and its date's count. Safe to repeat: a run counts once. */
   countRun(runId: string, date: string): Promise<void>;
-  /** Keys are "all" or a date; a key with no runs is 0. */
+  /** Keys are "all" or a date (or another counter's key, such as `share:any:<dive id>`); a key with nothing counted is 0. */
   getRunTotals(keys: string[]): Promise<Record<string, number>>;
+  /**
+   * Adds 1 to each of these counters, in the same table as the run counts, in one step. Only for
+   * counters with their own prefix (such as `share:`): never "all" or a dive id, which are runs.
+   */
+  bumpTotals(keys: string[]): Promise<void>;
 
   // For counted runs, live counts and finals, `date` is an edition key (see editionKey): store it as text.
 

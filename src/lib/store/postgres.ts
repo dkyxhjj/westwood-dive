@@ -302,6 +302,15 @@ export class PgStore implements Store {
     for (const row of await this.run(`select key, count from wd_run_totals where key in (${marks})`, keys)) totals[row.key as string] = Number(row.count);
     return totals;
   }
+  async bumpTotals(keys: string[]) {
+    if (!keys.length) return;
+    // one statement, so every counter moves or none does
+    await this.run(
+      `insert into wd_run_totals (key, count) select k, 1 from unnest($1::text[]) as k
+       on conflict (key) do update set count = wd_run_totals.count + 1`,
+      [keys],
+    );
+  }
 
   async getRun(id: string) {
     return (await this.records<Run>(`select data from wd_runs where id = $1`, [id]))[0];

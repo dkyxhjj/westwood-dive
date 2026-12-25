@@ -36,6 +36,8 @@ interface Today {
   maxScore?: number | null;
   /** The admin's "Remind me" switch. */
   reminders?: boolean;
+  /** The admin's "Roasts" switch. */
+  roasts?: boolean;
   previous: number | null;
   /** When the next dive is scheduled for, ms UTC. */
   nextAt: number | null;
@@ -476,7 +478,7 @@ export function GameShell() {
         <div className="results-enter">
           {/* a counted run lands on the finished screen; a practice run shows what it scored */}
           {g.summary.counted ? (
-            <DoneScreen nextAt={today?.nextAt} reminders={!!today?.reminders} played={g.summary} streak={shown} onPractice={() => g.start()} />
+            <DoneScreen nextAt={today?.nextAt} reminders={!!today?.reminders} roasts={!!today?.roasts} played={g.summary} streak={shown} onPractice={() => g.start()} />
           ) : (
             <ResultsSummary summary={g.summary} onReplay={() => g.start()} nextAt={today?.nextAt} />
           )}
@@ -740,7 +742,7 @@ export function GameShell() {
       </>
     );
 
-  if (played) return <DoneScreen nextAt={today?.nextAt} reminders={!!today?.reminders} played={played} streak={shown} onPractice={() => g.start()} />;
+  if (played) return <DoneScreen nextAt={today?.nextAt} reminders={!!today?.reminders} roasts={!!today?.roasts} played={played} streak={shown} onPractice={() => g.start()} />;
 
   if (todayFailed && !today)
     return (

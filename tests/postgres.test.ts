@@ -77,6 +77,23 @@ describe.each([
     expect((await store.getPrompt("past"))?.answers).toEqual(base.answers.map((a) => expect.objectContaining({ id: a.id })));
   });
 
+  it("bumps other counters in the run totals table without moving any run count", async () => {
+    const store = make();
+    await store.countRun("a1", "dive-1");
+    await store.bumpTotals([]);
+    await store.bumpTotals(["share:result:dive-1", "share:any:dive-1"]);
+    await store.bumpTotals(["share:roast:dive-1"]);
+    await store.bumpTotals(["share:result:dive-1"]);
+    expect(await store.getRunTotals(["all", "dive-1", "share:any:dive-1", "share:result:dive-1", "share:roast:dive-1", "share:any:dive-2"])).toEqual({
+      all: 1,
+      "dive-1": 1,
+      "share:any:dive-1": 1,
+      "share:result:dive-1": 2,
+      "share:roast:dive-1": 1,
+      "share:any:dive-2": 0,
+    });
+  });
+
   it("totals plays per dive in one read: every run counted once, 0 for a dive with none", async () => {
     const store = make();
     await store.countRun("a1", "dive-1");
