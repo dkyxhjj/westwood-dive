@@ -13,6 +13,8 @@ export interface BankPrompt {
   lastDive: number | null;
   /** In one of the last few dives. */
   recent: boolean;
+  /** Number of the queued dive it's in: a prompt can only be in one. */
+  queued: number | null;
 }
 
 const KEY = "wd_dive_draft";

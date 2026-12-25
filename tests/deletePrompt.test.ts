@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DELETE, GET, POST } from "@/app/api/admin/[...path]/route";
 import { finishRun, getReveal, getRunPrompt, startRun, submitAnswer } from "@/lib/game";
-import { publishNewDive, replaceCurrentDive, scheduleDive } from "@/lib/schedule";
+import { publishNewDive, queueDive, replaceCurrentDive } from "@/lib/schedule";
 import { diveSummary } from "@/lib/stats";
 import { getStore, resetStore } from "@/lib/store";
 import { firstSeven } from "./helpers";
@@ -116,11 +116,11 @@ describe("deleting a prompt", () => {
     expect((await getStore().getPrompt(seven[2]))?.archivedAt).toBeUndefined();
   });
 
-  it("refuses a prompt in the scheduled dive", async () => {
+  it("refuses a prompt in a queued dive", async () => {
     const seven = await firstSeven();
     await publishNewDive(seven);
     const next = await eighth();
-    await scheduleDive([next, ...seven.slice(1)], "2035-01-01T10:00", 2);
+    await queueDive([...seven.slice(1, 7), next], 2);
     expect(await remove(next)).toMatchObject({ status: 409, data: { error: "prompt_in_scheduled_dive:2" } });
     expect((await usage(next)).data.blockedBy).toMatchObject({ puzzleNumber: 2, scheduled: true });
     expect(await getStore().getPrompt(next)).toBeDefined();

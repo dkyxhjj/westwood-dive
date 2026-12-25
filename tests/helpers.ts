@@ -1,5 +1,7 @@
 import { byPosition } from "@/lib/schedule";
 import { getStore } from "@/lib/store";
+import type { Store } from "@/lib/store/types";
+import type { ScheduledDive } from "@/lib/types";
 
 /** Seven approved prompts, the first in the Prompts tab's order. */
 export const firstSeven = async () =>
@@ -26,3 +28,10 @@ export const freshSeven = async () => {
     }),
   );
 };
+
+/** Writes the queue as given, straight to the store, the way saveQueue takes it. */
+export async function setQueue(dives: ScheduledDive[], store: Store = getStore()) {
+  const { version } = await store.getQueue();
+  const live = (await store.listDailies()).at(-1)?.puzzleNumber ?? 0;
+  if (!(await store.saveQueue(version, live, dives))) throw new Error("queue not saved");
+}

@@ -8,7 +8,7 @@ import { plural } from "./stats/shared";
 import { DepthRow, DiveCard } from "./Water";
 import { loadDraft, saveDraft, tidy, type BankPrompt, type Slots } from "@/lib/diveDraft";
 import type { CheckReport } from "@/lib/promptCheck";
-import { pacificDayTime, pacificInput } from "@/lib/time";
+import { nextSlot, pacificDay, pacificDayTime } from "@/lib/time";
 
 interface Dive {
   puzzleNumber: number;
@@ -18,12 +18,19 @@ interface Dive {
   runs: number;
 }
 
+interface Queued {
+  puzzleNumber: number;
+  promptIds: string[];
+  at: number;
+}
+
 interface Schedule {
   published: Dive[];
   approved: BankPrompt[];
   names: Record<string, string>;
   perDive: number;
-  scheduled: { puzzleNumber: number; promptIds: string[]; at: number } | null;
+  /** Queued dives, first to go live first. */
+  queue: Queued[];
 }
 
 function Confirm({ question, yes, onYes, onNo, busy, destructive }: { question: string; yes: string; onYes: () => void; onNo: () => void; busy: boolean; destructive?: boolean }) {
@@ -42,37 +49,29 @@ function Confirm({ question, yes, onYes, onNo, busy, destructive }: { question: 
   );
 }
 
-type Send = (url: string, method: string, body: object | undefined, used?: boolean) => Promise<void>;
+type Send = (url: string, method: string, body: object | undefined, used?: boolean) => Promise<boolean>;
 
-function TimeField({ value, onChange }: { value: string; onChange: (v: string) => void }) {
-  return (
-    <label className="flex flex-col gap-1 text-xs text-muted">
-      Date and time, Pacific (PT)
-      <input type="datetime-local" value={value} min={pacificInput(Date.now())} onChange={(e) => onChange(e.target.value)} className="field px-2 py-1 text-sm" />
-    </label>
-  );
-}
-
-function ScheduleDialog({ number, goesLive, notes, busy, onSchedule, onNow, onClose }: { number: number; goesLive: string; notes: React.ReactNode; busy: boolean; onSchedule: (at: string) => void; onNow: () => void; onClose: () => void }) {
+function AddDialog({ number, at, first, goesLive, notes, busy, onAdd, onNow, onClose }: { number: number; at: number; first: boolean; goesLive: string; notes: React.ReactNode; busy: boolean; onAdd: () => void; onNow: () => void; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
-  const [at, setAt] = useState("");
   useEffect(() => {
     if (!dialog.current?.open) dialog.current?.showModal();
   }, []);
   return (
-    <dialog ref={dialog} onClose={onClose} aria-label={`Schedule Dive #${number}`} className="paper m-auto w-[min(26rem,calc(100vw-2rem))] p-4 text-navy backdrop:bg-black/50">
+    <dialog ref={dialog} onClose={onClose} aria-label={`Add Dive #${number} to the queue`} className="paper m-auto w-[min(26rem,calc(100vw-2rem))] p-4 text-navy backdrop:bg-black/50">
       <div className="flex flex-col gap-3">
-        <p className="font-semibold">Schedule Dive #{number}</p>
-        <TimeField value={at} onChange={setAt} />
+        <p className="font-semibold">Add Dive #{number} to the queue?</p>
+        <p className="text-sm">It goes live {pacificDayTime(at)}, the next free night.</p>
         <p className="text-xs text-muted">When it goes live, it&apos;s published just like by hand{goesLive}.</p>
         {notes}
         <div className="flex flex-wrap gap-2">
-          <button className="chunk bg-gold px-4 py-1.5 text-sm font-medium text-navy disabled:opacity-40" disabled={busy || !at} onClick={() => onSchedule(at)}>
-            Schedule
+          <button className="chunk bg-gold px-4 py-1.5 text-sm font-medium text-navy disabled:opacity-40" disabled={busy} onClick={onAdd}>
+            Add to queue
           </button>
-          <button className={btn} disabled={busy} onClick={onNow}>
-            Publish now
-          </button>
+          {first && (
+            <button className={btn} disabled={busy} onClick={onNow}>
+              Publish now
+            </button>
+          )}
           <button className={btn} onClick={onClose}>
             Close
           </button>
@@ -82,50 +81,72 @@ function ScheduleDialog({ number, goesLive, notes, busy, onSchedule, onNow, onCl
   );
 }
 
-function Scheduled({ scheduled, names, goesLive, busy, send }: { scheduled: NonNullable<Schedule["scheduled"]>; names: Record<string, string>; goesLive: string; busy: boolean; send: Send }) {
-  const [doing, setDoing] = useState<"edit" | "cancel" | "publish" | null>(null);
-  const [at, setAt] = useState(() => pacificInput(scheduled.at));
-  const n = scheduled.puzzleNumber;
+/** One queued dive: its number and time, opening to its prompts and what can be done with it. */
+function QueueRow({ dive, i, count, names, goesLive, busy, editing, send, onEdit }: { dive: Queued; i: number; count: number; names: Record<string, string>; goesLive: string; busy: boolean; editing: boolean; send: Send; onEdit: () => void }) {
+  const [doing, setDoing] = useState<"remove" | "publish" | null>(null);
+  const n = dive.puzzleNumber;
+  const url = `/api/admin/schedule/queue/${n}`;
+  const was = dive.promptIds;
   return (
-    <DiveCard
-      label={`Scheduled Dive #${n}`}
-      big={`Dive #${n}`}
-      line={`goes live ${pacificDayTime(scheduled.at)}`}
-      sand={
-        <div className="flex flex-col gap-2">
-          {doing === null && (
-            <div className="flex flex-wrap gap-2">
-              <button className={btn} onClick={() => setDoing("edit")}>
-                Edit time
-              </button>
-              <button className={danger} onClick={() => setDoing("cancel")}>
-                Cancel
-              </button>
-              <button className={btn} onClick={() => setDoing("publish")}>
-                Publish now
-              </button>
-            </div>
+    <details className="dv-queued">
+      <summary>
+        <strong>Dive #{n}</strong>, {pacificDayTime(dive.at)}
+        {editing && <span className="st-caption">editing below</span>}
+      </summary>
+      <ol className="list-decimal pl-6 text-sm">
+        {dive.promptIds.map((id) => (
+          <li key={id}>{names[id] ?? id}</li>
+        ))}
+      </ol>
+      {doing === null && (
+        <div className="dv-actions">
+          <button className={btn} disabled={busy || editing} onClick={onEdit}>
+            Edit prompts
+          </button>
+          <button className={btn} disabled={busy || i === 0} onClick={() => send(`${url}/move`, "POST", { was, by: -1 })}>
+            Move up
+          </button>
+          <button className={btn} disabled={busy || i === count - 1} onClick={() => send(`${url}/move`, "POST", { was, by: 1 })}>
+            Move down
+          </button>
+          <button className={danger} disabled={busy} onClick={() => setDoing("remove")}>
+            Remove
+          </button>
+          {i === 0 && (
+            <button className={btn} disabled={busy} onClick={() => setDoing("publish")}>
+              Publish now
+            </button>
           )}
-          {doing === "edit" && (
-            <div className="flex flex-col items-start gap-2">
-              <TimeField value={at} onChange={setAt} />
-              <div className="flex gap-2">
-                <button className={primary} disabled={busy || !at} onClick={() => send("/api/admin/schedule/next", "PATCH", { at })}>
-                  Save time
-                </button>
-                <button className={btn} onClick={() => setDoing(null)}>
-                  Back
-                </button>
-              </div>
-            </div>
-          )}
-          {doing === "cancel" && <Confirm destructive question={`Cancel the scheduled Dive #${n}?`} yes="Yes, cancel it" busy={busy} onNo={() => setDoing(null)} onYes={() => send("/api/admin/schedule/next", "DELETE", undefined)} />}
-          {doing === "publish" && <Confirm question={`Publish Dive #${n} now? It goes live${goesLive}.`} yes="Yes, publish" busy={busy} onNo={() => setDoing(null)} onYes={() => send("/api/admin/schedule/publish", "POST", undefined)} />}
         </div>
-      }
-    >
-      <PromptList ids={scheduled.promptIds} names={names} />
-    </DiveCard>
+      )}
+      {doing === "remove" && (
+        <Confirm
+          destructive
+          question={`Remove Dive #${n} from the queue?${i < count - 1 ? " The dives after it move up a number and a night." : ""}`}
+          yes="Yes, remove it"
+          busy={busy}
+          onNo={() => setDoing(null)}
+          onYes={() => send(`${url}?was=${encodeURIComponent(was.join(","))}`, "DELETE", undefined)}
+        />
+      )}
+      {doing === "publish" && <Confirm question={`Publish Dive #${n} now? It goes live${goesLive}. The rest of the queue keeps its times.`} yes="Yes, publish" busy={busy} onNo={() => setDoing(null)} onYes={() => send("/api/admin/schedule/publish", "POST", { number: n })} />}
+    </details>
+  );
+}
+
+/** The queue, under the live dive: what goes live each night at 9 PM. */
+function UpNext({ queue, live, names, goesLive, busy, editing, send, onEdit }: { queue: Queued[]; live: number | null; names: Record<string, string>; goesLive: string; busy: boolean; editing: number | null; send: Send; onEdit: (d: Queued) => void }) {
+  const last = queue.at(-1);
+  return (
+    <section className="paper st-card dv-queue" aria-label="Up next">
+      <h2 className="st-h">Up next</h2>
+      <p className="text-sm">
+        {last ? `${plural(queue.length, "dive")} queued, covered through ${pacificDay(last.at)}` : `Nothing queued.${live ? ` Dive #${live} stays live.` : ""}`}
+      </p>
+      {queue.map((d, i) => (
+        <QueueRow key={`${d.puzzleNumber}-${d.promptIds.join()}`} dive={d} i={i} count={queue.length} names={names} goesLive={i === 0 ? goesLive : ""} busy={busy} editing={editing === d.puzzleNumber} send={send} onEdit={() => onEdit(d)} />
+      ))}
+    </section>
   );
 }
 
@@ -145,7 +166,9 @@ function PromptList({ ids, names }: { ids: string[]; names: Record<string, strin
 export function ScheduleTab({ onMsg }: { onMsg: (m: string) => void }) {
   const [data, setData] = useState<Schedule | null>(null);
   const [draft, setDraft] = useState<Slots | null>(null); // null: not changed since the page loaded
-  const [asking, setAsking] = useState<"new" | "replace" | null>(null);
+  /** A queued dive whose prompts are being changed, in the draft's place. */
+  const [editing, setEditing] = useState<{ number: number; was: string[]; slots: Slots } | null>(null);
+  const [asking, setAsking] = useState<"new" | "replace" | "edit" | null>(null);
   const [busy, setBusy] = useState(false);
   /** The matching check of the picks it was run on. */
   const [checked, setChecked] = useState<{ ids: string; reports: CheckReport[] | null } | null>(null);
@@ -155,23 +178,29 @@ export function ScheduleTab({ onMsg }: { onMsg: (m: string) => void }) {
   }, [load]);
   if (!data) return null;
 
+  // a prompt in a queued dive can't go in another one: only the dive being edited keeps its own
+  const bank = data.approved.filter((p) => p.queued === null || p.queued === editing?.number);
   // picks so far, else what was saved last time, else blank
   const slots = tidy(
-    draft ?? loadDraft(localStorage),
+    editing ? editing.slots : (draft ?? loadDraft(localStorage)),
     data.perDive,
-    data.approved.map((p) => p.id),
+    bank.map((p) => p.id),
   );
   const ids = slots.filter((id): id is string => id !== null);
   const left = data.perDive - ids.length;
   const change = (next: Slots) => {
-    setDraft(next);
-    saveDraft(localStorage, next);
+    if (editing) setEditing({ ...editing, slots: next });
+    else {
+      setDraft(next);
+      saveDraft(localStorage, next);
+    }
     setAsking(null); // the question on screen was about the old picks
   };
   const current = data.published.at(-1);
   const past = data.published.slice(0, -1).reverse();
-  const next = (current?.puzzleNumber ?? 0) + 1;
-  const scheduled = data.scheduled;
+  const queue = data.queue;
+  const next = (current?.puzzleNumber ?? 0) + 1 + queue.length;
+  const nextAt = nextSlot(Math.max(Date.now(), queue.at(-1)?.at ?? 0));
 
   const goesLive = current ? `, and Dive #${current.puzzleNumber} closes and its answers are revealed` : "";
 
@@ -195,27 +224,29 @@ export function ScheduleTab({ onMsg }: { onMsg: (m: string) => void }) {
     }
   }
   /** Asks, and checks the picks meanwhile: a problem warns but never blocks. */
-  const ask = (kind: "new" | "replace") => {
+  const ask = (kind: "new" | "replace" | "edit") => {
     setAsking(kind);
     void test();
   };
 
-  /** Sends one change to the schedule; `used` empties the draft it was made from. */
   const notes = (
     <>
       {asking && testing && <p className="text-xs text-muted">Checking matching…</p>}
       {asking && failing.length > 0 && (
         <p className="text-sm font-semibold text-error">
-          Warning: {failing.length} of these prompts {failing.length === 1 ? "has" : "have"} matching problems. You can still publish.
+          Warning: {failing.length} of these prompts {failing.length === 1 ? "has" : "have"} matching problems. You can still {asking === "new" ? "add it" : asking === "edit" ? "save" : "publish"}.
         </p>
       )}
     </>
   );
 
+  /** Sends one change to the schedule; `used` empties the draft it was made from. True if it was saved. */
   async function send(url: string, method: string, body: object | undefined, used = false) {
     setBusy(true);
+    let ok = false;
     try {
       await call(url, { method, ...(body ? { body: JSON.stringify(body) } : {}) });
+      ok = true;
       if (used) {
         saveDraft(localStorage, []);
         setDraft(null);
@@ -227,8 +258,16 @@ export function ScheduleTab({ onMsg }: { onMsg: (m: string) => void }) {
     // reload either way: the current dive may have changed since the list was drawn
     await load().catch(() => {});
     setBusy(false);
+    return ok;
   }
   const replace = () => send("/api/admin/schedule", "PUT", { promptIds: ids, number: current!.puzzleNumber, replace: true }, true);
+  async function saveEdit() {
+    if (await send(`/api/admin/schedule/queue/${editing!.number}`, "PATCH", { promptIds: ids, was: editing!.was })) setEditing(null);
+  }
+  const startEdit = (d: Queued) => {
+    setEditing({ number: d.puzzleNumber, was: d.promptIds, slots: d.promptIds });
+    setAsking(null);
+  };
 
   return (
     <div className="flex flex-col gap-5">
@@ -245,7 +284,7 @@ export function ScheduleTab({ onMsg }: { onMsg: (m: string) => void }) {
           line={`is live, with ${plural(current.runs, "run")} so far`}
           sand={
             <p>
-              Nothing changes until you publish it here. The current dive stays live until then.
+              {queue[0] ? `It stays live until Dive #${queue[0].puzzleNumber} goes up ${pacificDayTime(queue[0].at)}.` : "Nothing is queued, so it stays live until you publish another."}
               {current.version > 1 && ` This is version ${current.version}.`}
             </p>
           }
@@ -256,12 +295,12 @@ export function ScheduleTab({ onMsg }: { onMsg: (m: string) => void }) {
         <p className="st-quiet">Nothing is published yet.</p>
       )}
 
-      {scheduled && <Scheduled key={scheduled.at} scheduled={scheduled} names={data.names} goesLive={goesLive} busy={busy} send={send} />}
+      <UpNext queue={queue} live={current?.puzzleNumber ?? null} names={data.names} goesLive={goesLive} busy={busy} editing={editing?.number ?? null} send={send} onEdit={startEdit} />
 
       <DiveCard
-        label="Next dive (draft)"
-        big={`Dive #${scheduled ? scheduled.puzzleNumber + 1 : next}`}
-        line={left > 0 ? `is a draft, with ${plural(left, "slot")} left to fill` : "is a draft, with every slot filled"}
+        label={editing ? `Editing Dive #${editing.number}` : "Next dive (draft)"}
+        big={`Dive #${editing ? editing.number : next}`}
+        line={editing ? "is queued: change its prompts, then save" : left > 0 ? `is a draft, with ${plural(left, "slot")} left to fill` : "is a draft, with every slot filled"}
         sand={
           data.approved.length > 0 && (
             <div className="flex flex-col gap-3">
@@ -283,35 +322,56 @@ export function ScheduleTab({ onMsg }: { onMsg: (m: string) => void }) {
                   </div>
                 </details>
               ))}
-              {asking === "replace" && notes}
-              {asking === "new" ? (
-                <ScheduleDialog
-                  number={next}
-                  notes={notes}
-                  goesLive={goesLive}
-                  busy={busy || testing}
-                  onClose={() => setAsking(null)}
-                  onSchedule={(at) => send("/api/admin/schedule/next", "POST", { promptIds: ids, number: next, at }, true)}
-                  onNow={() => send("/api/admin/schedule", "PUT", { promptIds: ids, number: next }, true)}
-                />
-              ) : asking ? (
-                <Confirm question={question()} yes="Yes, replace" busy={busy || testing} onNo={() => setAsking(null)} onYes={replace} />
+              {editing ? (
+                asking === "edit" ? (
+                  <>
+                    {notes}
+                    <Confirm question={`Save these prompts to Dive #${editing.number}? Its number and time stay.`} yes="Yes, save" busy={busy || testing} onNo={() => setAsking(null)} onYes={saveEdit} />
+                  </>
+                ) : (
+                  <div className="dv-actions">
+                    <button className="chunk bg-gold px-4 py-2 font-medium text-navy disabled:opacity-40" disabled={left > 0} onClick={() => ask("edit")}>
+                      Save Dive #{editing.number}
+                    </button>
+                    <button className={btn} onClick={() => setEditing(null)}>
+                      Stop editing
+                    </button>
+                  </div>
+                )
               ) : (
-                <div className="flex flex-col items-start gap-2">
-                  <button className="chunk bg-gold px-4 py-2 font-medium text-navy disabled:opacity-40" disabled={left > 0 || !!scheduled} onClick={() => ask("new")}>
-                    Schedule next dive
-                  </button>
-                  {scheduled && <p className="text-xs">Dive #{scheduled.puzzleNumber} is already scheduled. Cancel or publish it to schedule another.</p>}
-                  <button className={btn} disabled={left > 0 || !current} onClick={() => ask("replace")}>
-                    Replace current dive
-                  </button>
-                </div>
+                <>
+                  {asking === "replace" && notes}
+                  {asking === "new" ? (
+                    <AddDialog
+                      number={next}
+                      at={nextAt}
+                      first={queue.length === 0}
+                      notes={notes}
+                      goesLive={goesLive}
+                      busy={busy || testing}
+                      onClose={() => setAsking(null)}
+                      onAdd={() => send("/api/admin/schedule/queue", "POST", { promptIds: ids, number: next }, true)}
+                      onNow={() => send("/api/admin/schedule", "PUT", { promptIds: ids, number: next }, true)}
+                    />
+                  ) : asking ? (
+                    <Confirm question={question()} yes="Yes, replace" busy={busy || testing} onNo={() => setAsking(null)} onYes={replace} />
+                  ) : (
+                    <div className="flex flex-col items-start gap-2">
+                      <button className="chunk bg-gold px-4 py-2 font-medium text-navy disabled:opacity-40" disabled={left > 0} onClick={() => ask("new")}>
+                        Add to queue
+                      </button>
+                      <button className={btn} disabled={left > 0 || !current} onClick={() => ask("replace")}>
+                        Replace current dive
+                      </button>
+                    </div>
+                  )}
+                </>
               )}
             </div>
           )
         }
       >
-        {data.approved.length === 0 ? <p className="st-pcard dv-empty">Approve a prompt to start a dive.</p> : <DraftDive slots={slots} bank={data.approved} onChange={change} />}
+        {data.approved.length === 0 ? <p className="st-pcard dv-empty">Approve a prompt to start a dive.</p> : <DraftDive slots={slots} bank={bank} onChange={change} />}
       </DiveCard>
 
       {past.length > 0 && (

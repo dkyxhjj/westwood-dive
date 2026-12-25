@@ -2,11 +2,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { GET, POST } from "@/app/api/admin/[...path]/route";
 import { finishRun, getReveal, getRunPrompt, goLive, startRun, submitAnswer } from "@/lib/game";
 import { importText } from "@/lib/importOverwrite";
-import { publishNewDive, scheduleDive } from "@/lib/schedule";
+import { publishNewDive, queueDive } from "@/lib/schedule";
 import { getStore, resetStore } from "@/lib/store";
-import { pacificInput } from "@/lib/time";
 import { activeAnswers, type Prompt } from "@/lib/types";
-import { firstSeven } from "./helpers";
+import { firstSeven, setQueue } from "./helpers";
 
 /** The browser's cookies. */
 const jar = new Map<string, string>();
@@ -116,8 +115,8 @@ describe("import, overwriting", () => {
     await publishNewDive(seven);
     const id = await eighth();
     const promptIds = [id, ...seven.slice(1)];
-    await scheduleDive(promptIds, pacificInput(Date.now() + 3_600_000));
-    const scheduled = structuredClone(await getStore().getScheduled());
+    await queueDive(promptIds);
+    const scheduled = structuredClone(await getStore().getQueue()).dives;
     const old = await prompt(id);
     const gone = activeAnswers(old).at(-1)!;
 
@@ -126,16 +125,17 @@ describe("import, overwriting", () => {
     expect(preview.data.blockers).toEqual([]);
     const r = await importCall({ text: edited(old), overwrite: id, keep: false, save: true, stamp: preview.data.existing.stamp });
     expect(r).toMatchObject({ status: 200, data: { ok: true, id, overwritten: true } });
-    expect(await getStore().getScheduled()).toEqual(scheduled);
+    expect((await getStore().getQueue()).dives).toEqual(scheduled);
     const now = await prompt(id);
     expect(now).toMatchObject({ id, status: "approved", fillers: old.fillers });
     expect(now.position).toBe(old.position);
     expect(activeAnswers(now).some((a) => a.canonical === "Brand New Answer")).toBe(true);
 
-    await goLive(Date.now() + 2 * 3_600_000);
-    const start = await startRun({ playerId: "player-0000009", ip: "1.1.1.1", now: Date.now() + 2 * 3_600_000 });
+    const live = scheduled[0].at + 60_000;
+    await goLive(live);
+    const start = await startRun({ playerId: "player-0000009", ip: "1.1.1.1", now: live });
     expect(start.puzzleNumber).toBe(2);
-    const t = (await getRunPrompt(start.runId, 0, Date.now() + 2 * 3_600_000)).startedAt + 10;
+    const t = (await getRunPrompt(start.runId, 0, live)).startedAt + 10;
     expect(await submitAnswer(start.runId, 0, gone.canonical, t)).toMatchObject({ valid: false });
     expect(await submitAnswer(start.runId, 0, "Brand New Answer", t)).toMatchObject({ valid: true, tier: "Rare" });
   });
@@ -176,7 +176,7 @@ describe("import, overwriting", () => {
 
     // scheduled, then due: the import makes it live first, so it's refused too
     const id = await eighth();
-    await getStore().addScheduled({ puzzleNumber: 2, at: Date.now() - 1, promptIds: [id, ...seven.slice(1)] });
+    await setQueue([{ puzzleNumber: 2, at: Date.now() - 1, promptIds: [id, ...seven.slice(1)] }]);
     const text = edited(await prompt(id));
     const duePreview = await importCall({ text, overwrite: id });
     expect(duePreview.data.existing).toMatchObject({ live: 2, scheduled: null });

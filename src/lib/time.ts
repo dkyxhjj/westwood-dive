@@ -31,6 +31,28 @@ export function fromPacific(local: string): number | null {
   return [7, 8].map((h) => utc + h * 3_600_000).find((ms) => pacificInput(ms) === local) ?? null;
 }
 
+/** A queued dive goes live at this time on a Pacific clock. */
+export const DIVE_HOUR = "21:00";
+
+/** "YYYY-MM-DD" one calendar day after `date`. */
+function dayAfter(date: string): string {
+  const [y, m, d] = date.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d + 1)).toISOString().slice(0, 10);
+}
+
+/**
+ * The first 9:00 PM Pacific strictly after `after` (ms UTC). Found by Pacific calendar date, never
+ * by adding 24 hours, so daylight saving can't move it.
+ */
+export function nextSlot(after: number): number {
+  let date = pacificDate(after);
+  for (;;) {
+    const at = fromPacific(`${date}T${DIVE_HOUR}`)!;
+    if (at > after) return at;
+    date = dayAfter(date);
+  }
+}
+
 const clock = (options: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("en-US", { timeZone: TIME_ZONE, ...options });
 const dayFormat = clock({ weekday: "short" });
 const dateFormat = clock({ month: "short", day: "numeric" });
@@ -40,6 +62,9 @@ const plain = (s: string) => s.replace(/\u202f/g, " ");
 
 /** "Dec 21, 9:00 AM PT" */
 export const pacificTime = (ms: number) => plain(`${dateFormat.format(ms)}, ${timeFormat.format(ms)} PT`);
+
+/** "Sun Dec 21" */
+export const pacificDay = (ms: number) => `${dayFormat.format(ms)} ${dateFormat.format(ms)}`;
 
 /** "Sun Dec 21, 9:00 AM PT" */
 export const pacificDayTime = (ms: number) => `${dayFormat.format(ms)} ${pacificTime(ms)}`;

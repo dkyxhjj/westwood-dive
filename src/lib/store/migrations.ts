@@ -43,4 +43,16 @@ export const MIGRATIONS: Migration[] = [
     up: [`create table if not exists wd_report_colors (player_id text primary key, color text not null, announced text not null default '')`],
     down: [`drop table if exists wd_report_colors`],
   },
+  {
+    // the dive queue (Store.getQueue): wd_scheduled holds one row per queued dive instead of the one
+    // row 'next', which stays as it is and is simply the first in the queue. Only the version row is new.
+    // Down keeps the first queued dive as 'next' for the old code and drops the rest of the queue.
+    id: "2026-12-24-dive-queue",
+    up: [`insert into wd_meta (key, value) values ('queue-version', 0) on conflict (key) do nothing`],
+    down: [
+      `delete from wd_scheduled where (data->>'puzzleNumber')::int > (select min((data->>'puzzleNumber')::int) from wd_scheduled)`,
+      `update wd_scheduled set id = 'next'`,
+      `delete from wd_meta where key = 'queue-version'`,
+    ],
+  },
 ];

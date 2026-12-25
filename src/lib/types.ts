@@ -67,7 +67,10 @@ export interface Rating {
   at: number;
 }
 
-/** The next dive, waiting for its time. There is at most one. */
+/**
+ * A queued dive, waiting for its time. The queue's numbers follow on from the live dive and its
+ * times are nightly 9 PM Pacific slots, both in queue order.
+ */
 export interface ScheduledDive {
   puzzleNumber: number;
   promptIds: string[];

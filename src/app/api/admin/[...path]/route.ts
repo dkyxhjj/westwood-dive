@@ -8,7 +8,7 @@ import { runImport, type ImportRequest } from "@/lib/importPrompt";
 import { addAlias, deleteAnswer, getPromptOr404, withEditedAnswer, withNewAnswer, type EditAnswerInput, type NewAnswerInput } from "@/lib/content";
 import { compileMatcher } from "@/lib/matcher";
 import { normalize } from "@/lib/normalize";
-import { byUse, pickable, playerCount, PROMPTS_PER_DIVE, cancelScheduledDive, publishNewDive, publishScheduledNow, removePrompt, replaceCurrentDive, rescheduleDive, restorePrompt, scheduleDive, useCounts } from "@/lib/schedule";
+import { byUse, pickable, playerCount, PROMPTS_PER_DIVE, editQueuedDive, moveQueuedDive, publishNewDive, publishScheduledNow, queueDive, removePrompt, removeQueuedDive, replaceCurrentDive, restorePrompt, useCounts } from "@/lib/schedule";
 import { TIERS } from "@/lib/scoring";
 import { savedTheme, THEME_SETTING } from "@/lib/activeTheme";
 import { TIER_THEMES } from "@/lib/tierThemes";
@@ -116,6 +116,7 @@ async function GETx(req: Request, ctx: Ctx) {
     }
     const prompts = (await store.listPrompts()).sort(byUse(useCounts(dailies)));
     const recent = dailies.slice(-3);
+    const { dives: queue } = await store.getQueue();
     const approved = prompts
       .filter(pickable)
       .map((p) => ({
@@ -126,10 +127,11 @@ async function GETx(req: Request, ctx: Ctx) {
         completeSet: !!p.completeSet,
         lastDive: dailies.filter((d) => d.promptIds.includes(p.id)).at(-1)?.puzzleNumber ?? null,
         recent: recent.some((d) => d.promptIds.includes(p.id)),
+        queued: queue.find((d) => d.promptIds.includes(p.id))?.puzzleNumber ?? null,
       }));
     return json({
       published,
-      scheduled: (await store.getScheduled()) ?? null,
+      queue,
       approved,
       names: Object.fromEntries(prompts.map((p) => [p.id, p.text])),
       perDive: PROMPTS_PER_DIVE,
@@ -182,14 +184,23 @@ async function POSTx(req: Request, ctx: Ctx) {
     return json({ ok: true });
   }
 
-  // POST /api/admin/schedule/next { promptIds, number, at }  at: Pacific "YYYY-MM-DDTHH:MM"
-  if (path[0] === "schedule" && path[1] === "next") {
-    const b = await body<{ promptIds?: unknown; number?: unknown; at?: unknown }>(req);
+  // POST /api/admin/schedule/queue { promptIds, number }  adds a dive to the end of the queue;
+  // `number` is the one the admin was shown
+  if (path[0] === "schedule" && path[1] === "queue" && path.length === 2) {
+    const b = await body<{ promptIds?: unknown; number?: unknown }>(req);
     if (typeof b.number !== "number") throw new GameError("bad_body");
-    return json({ ok: true, scheduled: await scheduleDive(b.promptIds, b.at, b.number) });
+    return json({ ok: true, queued: await queueDive(b.promptIds, b.number) });
   }
-  // POST /api/admin/schedule/publish  puts the scheduled dive up now
-  if (path[0] === "schedule" && path[1] === "publish") return json({ ok: true, daily: await publishScheduledNow() });
+  // POST /api/admin/schedule/queue/{number}/move { was, by }  by: -1 up, 1 down
+  if (path[0] === "schedule" && path[1] === "queue" && path[3] === "move" && path.length === 4) {
+    const b = await body<{ was?: unknown; by?: unknown }>(req);
+    return json({ ok: true, queue: await moveQueuedDive(Number(path[2]), b.was, b.by) });
+  }
+  // POST /api/admin/schedule/publish { number }  puts the first queued dive up now
+  if (path[0] === "schedule" && path[1] === "publish" && path.length === 2) {
+    const b = await body<{ number?: unknown }>(req);
+    return json({ ok: true, daily: await publishScheduledNow(b.number) });
+  }
 
   // POST /api/admin/check { promptIds }  tries each prompt's matcher; changes nothing
   if (path[0] === "check") {
@@ -277,10 +288,10 @@ async function PATCHx(req: Request, ctx: Ctx) {
   const path = (await ctx.params).path;
   await requireAdmin();
   const store = getStore();
-  // PATCH /api/admin/schedule/next { at }
-  if (path[0] === "schedule" && path[1] === "next") {
-    await rescheduleDive((await body<{ at?: unknown }>(req)).at);
-    return json({ ok: true });
+  // PATCH /api/admin/schedule/queue/{number} { promptIds, was }  new prompts for a queued dive
+  if (path[0] === "schedule" && path[1] === "queue" && path.length === 3) {
+    const b = await body<{ promptIds?: unknown; was?: unknown }>(req);
+    return json({ ok: true, queue: await editQueuedDive(Number(path[2]), b.promptIds, b.was) });
   }
   // PATCH /api/admin/prompts/{id}/answers/{answerId} EditAnswerInput  ({ tier: null } clears it)
   if (path[0] === "prompts" && path[2] === "answers" && path.length === 4) {
@@ -300,7 +311,8 @@ async function PATCHx(req: Request, ctx: Ctx) {
     if (next.status === "approved" && (b.status === "approved" || b.completeSet === false) && activeAnswers(p).length < min) {
       throw new GameError("too_few_answers", 400, { count: activeAnswers(p).length, min });
     }
-    if (next.status !== "approved" && (await store.getScheduled())?.promptIds.includes(p.id)) throw new GameError("in_scheduled_dive", 409);
+    const queued = (await store.getQueue()).dives.find((d) => d.promptIds.includes(p.id));
+    if (next.status !== "approved" && queued) throw new GameError(`in_scheduled_dive:${queued.puzzleNumber}`, 409);
     if (b.asOf && !isDateString(b.asOf)) throw new GameError("bad_date");
     let text: string | undefined;
     if (b.text !== undefined) {
@@ -373,10 +385,10 @@ async function PUTx(req: Request, ctx: Ctx) {
 async function DELETEx(req: Request, ctx: Ctx) {
   const path = (await ctx.params).path;
   await requireAdmin();
-  // DELETE /api/admin/schedule/next
-  if (path[0] === "schedule" && path[1] === "next") {
-    await cancelScheduledDive();
-    return json({ ok: true });
+  // DELETE /api/admin/schedule/queue/{number}?was=id,id,…  takes a dive out of the queue
+  if (path[0] === "schedule" && path[1] === "queue" && path.length === 3) {
+    const was = new URL(req.url).searchParams.get("was");
+    return json({ ok: true, queue: await removeQueuedDive(Number(path[2]), was === null ? undefined : was.split(",")) });
   }
   // DELETE /api/admin/prompts/{id}  deletes it if never used, archives it if used before
   if (path[0] === "prompts" && path[1] && path.length === 2) return json({ ok: true, ...(await removePrompt(path[1])) });

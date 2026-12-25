@@ -90,7 +90,7 @@ describe("the prompt picker", () => {
   });
 
   it("searches text and category, and filters by category", () => {
-    const row = (id: string, text: string, category: string): BankPrompt => ({ id, text, category, answers: 20, completeSet: false, lastDive: null, recent: false });
+    const row = (id: string, text: string, category: string): BankPrompt => ({ id, text, category, answers: 20, completeSet: false, lastDive: null, recent: false, queued: null });
     const bank = [row("a", "Name a boba shop", "food"), row("b", "Name a GE course", "classes")];
     const find = (q: string, c = "") => searchBank(bank, q, c).map((p) => p.id);
     expect([find("BOBA"), find("class"), find("name", "food"), find("zzz")]).toEqual([["a"], ["b"], ["a"], []]);

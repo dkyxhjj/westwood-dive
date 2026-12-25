@@ -1,7 +1,7 @@
 import { GameError } from "./errors";
 import { currentDive, finalizeDive, goLive, syncLastUsed } from "./game";
 import { getStore } from "./store";
-import { fromPacific } from "./time";
+import { nextSlot } from "./time";
 import type { Daily, Prompt, ScheduledDive } from "./types";
 
 export const PROMPTS_PER_DIVE = 7;
@@ -59,8 +59,8 @@ export async function playerCount(daily: Daily): Promise<number> {
  */
 export async function publishNewDive(promptIds: unknown, expected?: unknown, now = Date.now()): Promise<Daily> {
   const previous = await currentDive(now);
-  // it holds the next number, so it has to be published or cancelled first
-  if (await getStore().getScheduled()) throw new GameError("already_scheduled", 409);
+  // the queue holds the next numbers, so its first dive is published from there
+  if ((await getStore().getQueue()).dives.length > 0) throw new GameError("already_scheduled", 409);
   const puzzleNumber = (previous?.puzzleNumber ?? 0) + 1;
   if (expected !== undefined && expected !== puzzleNumber) throw new GameError("dive_changed", 409);
   const daily: Daily = { date: `dive-${puzzleNumber}`, puzzleNumber, promptIds: await checkPrompts(promptIds), publishedAt: now };
@@ -88,39 +88,110 @@ export async function replaceCurrentDive(promptIds: unknown, expected?: unknown,
   return next;
 }
 
-/** A Pacific "YYYY-MM-DDTHH:MM" that is still to come, as UTC ms. */
-function futureTime(local: unknown, now: number): number {
-  const at = typeof local === "string" ? fromPacific(local) : null;
-  if (at === null) throw new GameError("bad_time");
-  if (at <= now) throw new GameError("time_in_past");
-  return at;
+/** The queued dive that has a prompt, if any. */
+const queuedWith = (dives: ScheduledDive[], id: string) => dives.find((d) => d.promptIds.includes(id));
+
+/** Refuses a prompt that is already in another queued dive (not `except`). */
+function notQueued(promptIds: string[], dives: ScheduledDive[], except?: number) {
+  for (const id of promptIds) {
+    const other = queuedWith(
+      dives.filter((d) => d.puzzleNumber !== except),
+      id,
+    );
+    if (other) throw new GameError(`prompt_queued:${other.puzzleNumber}`, 409);
+  }
 }
 
-/** Sets the next dive to go live at a time. `expected` is the number the admin was shown. */
-export async function scheduleDive(promptIds: unknown, local: unknown, expected?: unknown, now = Date.now()): Promise<ScheduledDive> {
-  const puzzleNumber = ((await currentDive(now))?.puzzleNumber ?? 0) + 1;
-  if (expected !== undefined && expected !== puzzleNumber) throw new GameError("dive_changed", 409);
-  const scheduled = { puzzleNumber, at: futureTime(local, now), promptIds: await checkPrompts(promptIds) };
-  if (!(await getStore().addScheduled(scheduled))) throw new GameError("already_scheduled", 409);
-  return scheduled;
+/** Numbers follow on from the live dive, and times refill the queue's slots from the earliest. */
+function renumber(order: ScheduledDive[], slots: number[], live: number): ScheduledDive[] {
+  const times = [...slots].sort((a, b) => a - b);
+  return order.map((d, i) => ({ puzzleNumber: live + 1 + i, promptIds: d.promptIds, at: times[i] }));
 }
 
-export async function rescheduleDive(local: unknown, now = Date.now()) {
-  await goLive(now); // one that is already due can't be moved
-  if (!(await getStore().setScheduledTime(futureTime(local, now)))) throw new GameError("not_scheduled", 409);
+/**
+ * Changes the queue in one step: `change` gets the queue as it is (after anything due went live)
+ * and the live dive's number, and returns the new queue. If the queue or the live dive moved on in
+ * between, it's read again and `change` runs again.
+ */
+async function changeQueue(now: number, change: (dives: ScheduledDive[], live: number) => ScheduledDive[]): Promise<ScheduledDive[]> {
+  const store = getStore();
+  for (let tries = 0; tries < 5; tries++) {
+    await goLive(now);
+    const { dives, version } = await store.getQueue();
+    const live = (await store.listDailies()).at(-1)?.puzzleNumber ?? 0;
+    const next = change(dives, live);
+    if (await store.saveQueue(version, live, next)) return next;
+  }
+  throw new GameError("queue_busy", 409);
 }
 
-export async function cancelScheduledDive(now = Date.now()) {
-  await goLive(now);
-  if (!(await getStore().removeScheduled())) throw new GameError("not_scheduled", 409);
+/** The queued dive `number`, if it still has the prompts the admin was shown (`was`). */
+function find(dives: ScheduledDive[], number: unknown, was: unknown): number {
+  const i = dives.findIndex((d) => d.puzzleNumber === number);
+  if (i < 0 || (was !== undefined && (!Array.isArray(was) || was.join() !== dives[i].promptIds.join()))) throw new GameError("queue_changed", 409);
+  return i;
+}
+
+/**
+ * Adds a dive to the end of the queue: the next number, at the first 9 PM Pacific after both now
+ * and the last queued dive. `expected` is the number the admin was shown.
+ */
+export async function queueDive(promptIds: unknown, expected?: unknown, now = Date.now()): Promise<ScheduledDive> {
+  const ids = await checkPrompts(promptIds);
+  const queue = await changeQueue(now, (dives, live) => {
+    const puzzleNumber = live + 1 + dives.length;
+    if (expected !== undefined && expected !== puzzleNumber) throw new GameError("dive_changed", 409);
+    notQueued(ids, dives);
+    return [...dives, { puzzleNumber, promptIds: ids, at: nextSlot(Math.max(now, dives.at(-1)?.at ?? 0)) }];
+  });
+  return queue.at(-1)!;
+}
+
+/** New prompts for a queued dive; its number and time stay. */
+export async function editQueuedDive(number: unknown, promptIds: unknown, was: unknown, now = Date.now()) {
+  const ids = await checkPrompts(promptIds);
+  return changeQueue(now, (dives) => {
+    const i = find(dives, number, was);
+    notQueued(ids, dives, dives[i].puzzleNumber);
+    return dives.map((d, j) => (j === i ? { ...d, promptIds: ids } : d));
+  });
+}
+
+/** Takes a dive out of the queue; the ones after it move up a number and a night. */
+export async function removeQueuedDive(number: unknown, was: unknown, now = Date.now()) {
+  return changeQueue(now, (dives, live) => {
+    const i = find(dives, number, was);
+    return renumber(
+      dives.filter((_, j) => j !== i),
+      dives.map((d) => d.at),
+      live,
+    );
+  });
+}
+
+/** Swaps a queued dive with the one before (-1) or after (1); numbers and times stay in their places. */
+export async function moveQueuedDive(number: unknown, was: unknown, by: unknown, now = Date.now()) {
+  if (by !== -1 && by !== 1) throw new GameError("bad_body");
+  return changeQueue(now, (dives, live) => {
+    const i = find(dives, number, was);
+    const j = i + by;
+    if (j < 0 || j >= dives.length) throw new GameError("queue_changed", 409);
+    const order = [...dives];
+    [order[i], order[j]] = [order[j], order[i]];
+    return renumber(
+      order,
+      dives.map((d) => d.at),
+      live,
+    );
+  });
 }
 
 /**
  * The admin's Delete on a prompt. Never used: gone for good. Used before: archived, so past
- * results stay as they were. In the live or scheduled dive: refused until it's swapped out.
+ * results stay as they were. In the live dive or a queued one: refused until it's swapped out.
  */
 export async function removePrompt(id: string, now = Date.now()) {
-  await goLive(now); // a scheduled dive that is due is the live one now
+  await goLive(now); // a queued dive that is due is the live one now
   const { result, usage } = await getStore().removePrompt(id, now);
   if (result === "not_found") throw new GameError("prompt_not_found", 404);
   if (result === "blocked") {
@@ -135,8 +206,17 @@ export async function restorePrompt(id: string) {
   if (!(await getStore().restorePrompt(id))) throw new GameError("not_archived", 409);
 }
 
-export async function publishScheduledNow(now = Date.now()): Promise<Daily> {
-  const daily = (await goLive(now)) ?? (await goLive(now, true));
+/**
+ * Puts the first queued dive up now. `expected` is its number as the admin was shown it; the rest
+ * of the queue keeps its times.
+ */
+export async function publishScheduledNow(expected?: unknown, now = Date.now()): Promise<Daily> {
+  const first = (await getStore().getQueue()).dives[0];
+  if (!first) throw new GameError("not_scheduled", 409);
+  if (expected !== undefined && expected !== first.puzzleNumber) throw new GameError("queue_changed", 409);
+  // it may have come due meanwhile: then it goes live at its own time, with any others due
+  const due = await goLive(now);
+  const daily = due.find((d) => d.puzzleNumber === first.puzzleNumber) ?? (await goLive(now, first.puzzleNumber))[0];
   if (!daily) throw new GameError("not_scheduled", 409);
   return daily;
 }

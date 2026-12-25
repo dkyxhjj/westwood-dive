@@ -58,19 +58,24 @@ export async function syncLastUsed() {
 }
 
 /**
- * Publishes the scheduled dive if its time has come (or `force`). There is no timer: requests
- * that look at the dives call this first. Without a scheduled dive, nothing ever publishes.
+ * Publishes every queued dive whose time has come, oldest first, each at its own time, and closes
+ * the dive before each one. With `first`, only that dive instead, now, if it is first in the queue.
+ * There is no timer: requests that look at the dives call this first. With nothing queued,
+ * nothing ever publishes.
  */
-export async function goLive(now = Date.now(), force = false): Promise<Daily | undefined> {
+export async function goLive(now = Date.now(), first?: number): Promise<Daily[]> {
   const store = getStore();
-  const scheduled = await store.getScheduled();
-  if (!scheduled || (!force && scheduled.at > now)) return undefined;
-  const daily = await store.publishScheduled(now, force);
-  if (!daily) return undefined; // another request got there
+  const { dives } = await store.getQueue();
+  if (dives.length === 0 || (first === undefined && dives[0].at > now)) return [];
+  const published = await store.publishScheduled(now, first);
+  if (published.length === 0) return []; // another request got there
   await syncLastUsed();
-  const previous = (await store.listDailies()).filter((d) => d.puzzleNumber < daily.puzzleNumber).at(-1);
-  if (previous) await finalizeDive(previous.date, now, true);
-  return daily;
+  const all = await store.listDailies();
+  for (const daily of published) {
+    const previous = all.filter((d) => d.puzzleNumber < daily.puzzleNumber).at(-1);
+    if (previous) await finalizeDive(previous.date, daily.publishedAt, true);
+  }
+  return published;
 }
 
 /** Every published dive by number, with any that has come due among them. */

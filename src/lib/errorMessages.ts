@@ -94,11 +94,12 @@ export function errorMessage({ error = "", count, min }: ErrorBody): string {
   }
   if (code === "wrong_dive_size") return `Pick ${count} different prompts.`;
   if (code === "alias_belongs_to") return `That alias already belongs to "${detail}".`;
-  if (code === "bad_time") return "Pick a date and time that exists on a Pacific clock.";
-  if (code === "time_in_past") return "That time has already passed. Pick a later one.";
-  if (code === "already_scheduled") return "A dive is already scheduled. Cancel it or publish it first.";
-  if (code === "not_scheduled") return "Nothing is scheduled any more. It may have just gone live; reload.";
-  if (code === "in_scheduled_dive") return "This prompt is in the scheduled dive. Cancel that first.";
+  if (code === "already_scheduled") return "Dives are queued, and the first of them holds the next number. Use Publish now on it instead.";
+  if (code === "not_scheduled") return "Nothing is queued any more. It may have just gone live; reload.";
+  if (code === "in_scheduled_dive") return `This prompt is in the queued Dive #${detail}. Swap it out of that dive first.`;
+  if (code === "queue_changed") return "The queue changed since this page loaded (a dive may have just gone live). Reload and try again.";
+  if (code === "queue_busy") return "The queue kept changing while saving. Reload and try again.";
+  if (code === "prompt_queued") return `A prompt here is already in the queued Dive #${detail}. A prompt can only be in one queued dive.`;
   if (code === "bad_rating") return "A rating is a whole number from 1 to 10.";
   if (code === "comment_too_long") return "A comment can be 200 characters at most.";
   if (code === "rating_closed") return "Ratings for that dive closed when the next one was published.";
@@ -109,6 +110,6 @@ export function errorMessage({ error = "", count, min }: ErrorBody): string {
   if (code === "prompt_archived") return `The prompt "${detail}" is archived. Restore it first.`;
   if (code === "prompt_in_live_dive") return `This prompt is in the live Dive #${detail}. Swap it out first.`;
   if (code === "overwrite_in_live_dive") return `This prompt is in the live Dive #${detail}, so players are scored on its list. Wait until the next dive is out, then import again.`;
-  if (code === "prompt_in_scheduled_dive") return `This prompt is in the scheduled Dive #${detail}. Swap it out first.`;
+  if (code === "prompt_in_scheduled_dive") return `This prompt is in the queued Dive #${detail}. Swap it out first.`;
   return Object.hasOwn(MESSAGES, code) ? MESSAGES[code] : FALLBACK_MESSAGE;
 }

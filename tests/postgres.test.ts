@@ -3,7 +3,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { finalizeDive, finishRun, getReveal, getRunPrompt, startRun, submitAnswer } from "@/lib/game";
 import { submitReport } from "@/lib/reports";
 import { publishNewDive, replaceCurrentDive } from "@/lib/schedule";
-import { firstSeven, freshSeven } from "./helpers";
+import { firstSeven, freshSeven, setQueue } from "./helpers";
 import { getStore, resetStore } from "@/lib/store";
 import { LocalStore } from "@/lib/store/local";
 import { PgStore, type Query } from "@/lib/store/postgres";
@@ -54,7 +54,7 @@ describe.each([
     for (const id of ["unused", "past", "played", "live", "soon"]) await store.savePrompt(prompt(id));
     await store.saveDaily({ date: "dive-1", puzzleNumber: 1, promptIds: ["past"], publishedAt: T0 });
     await store.saveDaily({ date: "dive-2", puzzleNumber: 2, promptIds: ["live"], publishedAt: T0 + 1 });
-    await store.addScheduled({ puzzleNumber: 3, at: T0 + 9, promptIds: ["soon"] });
+    await setQueue([{ puzzleNumber: 3, at: T0 + 9, promptIds: ["soon"] }], store);
     await store.saveRun({ ...run("r-played"), slots: [{ promptId: "played", status: "answered" }] });
 
     expect(await store.removePrompt("unused", T0)).toMatchObject({ result: "deleted", usage: { used: false, dives: 0, blockedBy: null } });
@@ -125,7 +125,7 @@ describe.each([
     for (const id of ["free", "live", "soon", "old"]) await store.savePrompt(prompt(id));
     await store.saveDaily({ date: "dive-1", puzzleNumber: 1, promptIds: ["old"], publishedAt: T0 });
     await store.saveDaily({ date: "dive-2", puzzleNumber: 2, promptIds: ["live"], publishedAt: T0 + 1 });
-    await store.addScheduled({ puzzleNumber: 3, at: T0 + 9, promptIds: ["soon", "live"] });
+    await setQueue([{ puzzleNumber: 3, at: T0 + 9, promptIds: ["soon", "live"] }], store);
 
     const stamp = (await store.promptStamp("free"))!;
     expect(stamp).toMatch(/^[0-9a-f]{32}$/);
