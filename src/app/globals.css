@@ -369,6 +369,16 @@
   }
 }
 
+/* the small speaker beside Quit: only while the keyboard covers the header's */
+.sound-small {
+  display: none;
+}
+.play.typing .sound-small {
+  display: flex;
+  /* its 44px tap area and Quit's stay apart */
+  margin-right: 6px;
+}
+
 /* unlayered, so it wins over the utilities on the same elements */
 .play.typing {
   position: fixed;

@@ -25,6 +25,10 @@ import { announce } from "./tiers/announce";
 import { NotAccepted } from "./tiers/NotAccepted";
 import { TierGraphic } from "./tiers/TierGraphic";
 import { depthBefore } from "@/lib/dive";
+import { overallTier } from "@/lib/reportCard";
+import { hush, sound, unlock } from "@/lib/sound";
+import { SoundButton } from "./SoundButton";
+import { useGameSounds } from "./useGameSounds";
 
 interface Today {
   /** The current dive's id; null before the first publish. */
@@ -298,6 +302,7 @@ export function GameShell() {
 
   const invited = useInvite();
   const friend = useBeat(today);
+  const landSound = useGameSounds(g, isReportCard(theme));
 
   useEffect(() => {
     fetch("/api/stats/public")
@@ -438,7 +443,19 @@ export function GameShell() {
     if (g.suggestion) g.dismissSuggestion();
   }
 
+  /** Start, Play again and practice: inside the press, so a phone lets the sound start. */
+  function startDive() {
+    unlock();
+    sound.start();
+    void g.start();
+  }
+
   function next() {
+    hush();
+    if (g.run && g.prompt?.index === g.run.promptCount - 1) {
+      const total = g.results.reduce((s, r) => s + (r.points ?? 0), 0);
+      sound.finish(overallTier(total, g.run.maxScore));
+    } else sound.paper();
     setText("");
     void g.advance();
     // inside the press itself, or a phone won't raise its keyboard
@@ -479,9 +496,9 @@ export function GameShell() {
         <div className="results-enter">
           {/* a counted run lands on the finished screen; a practice run shows what it scored */}
           {g.summary.counted ? (
-            <DoneScreen nextAt={today?.nextAt} reminders={!!today?.reminders} roasts={!!today?.roasts} played={g.summary} streak={shown} onPractice={() => g.start()} />
+            <DoneScreen nextAt={today?.nextAt} reminders={!!today?.reminders} roasts={!!today?.roasts} played={g.summary} streak={shown} onPractice={startDive} />
           ) : (
-            <ResultsSummary summary={g.summary} onReplay={() => g.start()} nextAt={today?.nextAt} />
+            <ResultsSummary summary={g.summary} onReplay={startDive} nextAt={today?.nextAt} />
           )}
         </div>
         {leaving?.toDone &&
@@ -563,6 +580,8 @@ export function GameShell() {
               <DepthGauge count={g.run.promptCount} done={g.results.length} current={at} />
             )}
             {/* after the last prompt the run is over: nothing left to quit */}
+            {/* the header's speaker is under the keyboard's play screen; this one shows only then */}
+            <SoundButton small />
             {!(g.phase === "feedback" && p?.index === g.run.promptCount - 1) && (
               // a 44px tap area around the small link
               <button type="button" onClick={() => setQuitting(true)} className="relative text-sm text-link underline underline-offset-4 before:absolute before:-inset-x-2 before:-inset-y-3 before:content-['']">
@@ -656,7 +675,10 @@ export function GameShell() {
                   depth={depth}
                   max={g.run.maxScore}
                   landed={!!fb.restored}
-                  onLand={() => p && g.run && setLandedAt(`${g.run.runId}:${p.index}`)}
+                  onLand={(early) => {
+                    landSound(early);
+                    if (p && g.run) setLandedAt(`${g.run.runId}:${p.index}`);
+                  }}
                 />
               </div>
             )}
@@ -743,7 +765,7 @@ export function GameShell() {
       </>
     );
 
-  if (played) return <DoneScreen nextAt={today?.nextAt} reminders={!!today?.reminders} roasts={!!today?.roasts} played={played} streak={shown} onPractice={() => g.start()} />;
+  if (played) return <DoneScreen nextAt={today?.nextAt} reminders={!!today?.reminders} roasts={!!today?.roasts} played={played} streak={shown} onPractice={startDive} />;
 
   if (todayFailed && !today)
     return (
@@ -771,7 +793,7 @@ export function GameShell() {
         loading={g.phase === "loading"}
         disabled={!today || g.phase === "loading"}
         friend={friend}
-        onStart={() => g.start()}
+        onStart={startDive}
       />
       {today?.previous != null && <RevealPanel dive={today.previous} />}
     </div>

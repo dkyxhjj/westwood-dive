@@ -151,7 +151,7 @@ function replaced(e: unknown, run: RunInfo): boolean {
   return true;
 }
 
-interface GameState {
+export interface GameState {
   phase: Phase;
   run: RunInfo | null;
   prompt: PromptInfo | null;
