@@ -213,7 +213,9 @@ async function POSTx(req: Request, ctx: Ctx) {
     const reports = promptIds.map((id) => {
       const p = all.find((x) => x.id === id);
       if (!p) throw new GameError("prompt_not_found", 404);
-      return checkPrompt(p, all);
+      // the passed tests only as a number: the list can run to thousands
+      const { passedTests: _passed, ...report } = checkPrompt(p, all);
+      return report;
     });
     return json({ reports });
   }
