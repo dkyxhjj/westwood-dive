@@ -33,9 +33,16 @@
 .admin nav.paper {
   border-radius: 16px !important;
 }
-/* how many reports are open: a badge on the tab's corner, so the label keeps its room */
+/* eight tabs of one width; the label steps down on narrow phones instead of wrapping or clipping */
+.admin-tab {
+  font-size: 0.875rem;
+}
+@media (max-width: 359px) {
+  .admin-tab { font-size: 0.75rem; }
+}
+/* how many reports are open: a badge on the tab's corner, above the label and inside the tab's own width */
 .admin-tab-count {
-  position: absolute; top: -7px; right: -5px; min-width: 1.25rem; height: 1.25rem; padding: 0 0.3rem;
+  position: absolute; top: -8px; right: 0; min-width: 1.25rem; height: 1.25rem; padding: 0 0.3rem;
   border: 2px solid var(--wd-ink); border-radius: 9999px; background: var(--wd-coral); color: var(--wd-ink);
   font-size: 0.75rem; font-weight: 700; line-height: 1rem; text-align: center;
 }

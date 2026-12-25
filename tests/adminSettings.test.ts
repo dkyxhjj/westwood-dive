@@ -36,10 +36,10 @@ describe("the settings routes", () => {
 });
 
 describe("the admin tab bar", () => {
-  it("is two rows, four then three, with Settings last and Review first", () => {
+  it("is two rows of four, Players right after Stats, Settings last and Review first", () => {
     expect(TAB_ROWS).toEqual([
-      ["review", "reports", "stats", "schedule"],
-      ["prompts", "import", "settings"],
+      ["review", "reports", "stats", "players"],
+      ["schedule", "prompts", "import", "settings"],
     ]);
     expect(FIRST_TAB).toBe("review");
   });
