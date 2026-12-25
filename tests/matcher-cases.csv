@@ -167,3 +167,39 @@ campus-landmark,Fountain,REJECT,too vague
 campus-landmark,Bruin,REJECT,ambiguous stem
 campus-landmark,Hogwarts,REJECT,made-up
 campus-landmark,Bruin Bear Plaza,bruinplaza,full input is Bruin Plaza's alias; with the filler "plaza" out it is Bruin Bear's own name; the full input wins
+campus-building,Boulter Hall,now:boelter,one slip on 11 letters counts at once
+campus-building,Akerman,now:ackerman,one slip on 7 letters counts at once
+campus-building,Ackermann Union,now:ackerman,extra letter counts at once
+campus-building,Engneering V,now:eng5,the slip is in the long word; the short last word V is in the name
+campus-building,Melnits,now:melnitz,one slip counts at once
+campus-building,Bunches,now:bunche,extra final s on a long name is an ordinary one-slip typo
+campus-building,Engineering VII,ask:eng6,last word VII is not a word of Engineering VI so it is only offered
+campus-building,Engineering IIV,ask:eng4,last word IIV is not a word of Engineering IV so it is only offered
+campus-building,Boelter Hal,ask:boelter,last word hal is 3 letters and not a word of the name
+campus-building,Cerckhoff,ask:kerckhoff,one slip but the first letter changed
+campus-building,Kirckhofff,ask:kerckhoff,two slips are only offered
+campus-building,Pauly,ask:pauley,5 letters is too short to count a typo
+campus-building,Royse,ask:royce,5 letters is too short to count a typo
+campus-building,Kaplin Hal,ask:kaplan,two slips are only offered
+campus-building,csni,ask:cnsi,weak: two neighbours swapped in a 4-letter abbreviation
+campus-building,ryl,ask:yrl,weak: two neighbours swapped in a 3-letter abbreviation
+campus-building,Dodds,ask:dodd,weak: one extra final s
+campus-building,Bolterr,ask:boelter,weak: 2 edits on 7 letters with the same first letter
+campus-building,Knutsun,ask:knudsen,weak: 2 edits on 7 letters with the same first letter
+campus-building,Strathmoore Bildin,ask:strathmore,weak: 3 edits on 17 letters with the same first letter
+campus-building,physics astronomy,ask:pab,weak: two whole words of an alias and over half its letters
+campus-building,astronomy building,ask:pab,weak: two whole words of the name and over half its letters
+campus-building,student center,ask:sac,weak: whole words of one answer only (too few letters of Court of Sciences Student Center)
+campus-building,kerckhoff hall cafe,ask:kerckhoff,weak: every word of the name and the name is over half of what was typed
+campus-building,sciences building,NONE,whole words of several answers: nothing offered
+campus-building,science,NONE,a single vague word never gets a weak match
+campus-building,hall,NONE,a filler word alone offers nothing
+campus-building,Wasermann Fotbal Centr,NONE,too many slips even for a weak match
+dining,Rendezvou,now:rende,dropped final letter on 10 letters counts at once
+dining,Bruin Plates,now:bplate,extra final s counts at once
+dining,Starbucs,now:starbucks,one slip counts at once
+dining,Rubio,ask:rubios,5 letters is too short to count a typo
+dining,Jimmy,ask:jimmys,5 letters is too short to count a typo
+dining,Bombshellter Bistrot,ask:bombshelter-bistro,two slips are only offered
+dining,Bruin,NONE,the start of two answers offers nothing
+dining,coffee,NONE,a single word in several names offers nothing

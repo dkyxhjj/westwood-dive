@@ -156,8 +156,21 @@ describe.each([
 
   it("is an ordinary submit when sent well before 0, so Did you mean can't be skipped", async () => {
     const { runId } = await setUp();
-    expect(await final(runId, "Kerkhoff", T0 + ANSWER_MS - FINAL_EARLY_MS - 1)).toMatchObject({ status: "suggest" });
+    // "Cerckhoff" changes the first letter: an ordinary submit only offers it
+    expect(await final(runId, "Cerckhoff", T0 + ANSWER_MS - FINAL_EARLY_MS - 1)).toMatchObject({ status: "suggest" });
     expect((await slot(runId)).status).toBe("open");
+  });
+
+  it("counts a typo the matcher accepts even where an ordinary submit only offers it", async () => {
+    const { runId } = await setUp();
+    expect(await final(runId, "Cerckhoff")).toMatchObject({ valid: true, answer: "Kerckhoff", typed: "Cerckhoff" });
+  });
+
+  it("ignores a weak match: a miss, as before", async () => {
+    // "Kerkhof" is 2 slips on 7 letters: an ordinary submit offers it, time's up doesn't count it
+    const { runId } = await setUp();
+    expect(await final(runId, "Kerkhof")).toEqual({ valid: false, reason: "time_up", done: true });
+    expect(await slot(runId)).toMatchObject({ status: "timeout", rejected: "Kerkhof" });
   });
 });
 
@@ -388,18 +401,18 @@ describe("the browser at time's up", () => {
   it("with Enter pressed just before 0 on a typo, Did you mean gives way to the time's up submit", async () => {
     await wait(ANSWER_MS - 50);
     delays = [200];
-    const sent = game().submit("Kerkhoff");
+    const sent = game().submit("Cerckhoff");
     await wait(50);
-    game().timeUp("Kerkhoff");
+    game().timeUp("Cerckhoff");
     await wait(200);
     await sent;
     await wait(10);
     expect(game().suggestion).toBeNull();
     expect(answers).toEqual([
-      { text: "Kerkhoff", final: false },
-      { text: "Kerkhoff", final: true },
+      { text: "Cerckhoff", final: false },
+      { text: "Cerckhoff", final: true },
     ]);
-    expect(game().feedback).toMatchObject({ valid: true, answer: "Kerckhoff", typed: "Kerkhoff" });
+    expect(game().feedback).toMatchObject({ valid: true, answer: "Kerckhoff", typed: "Cerckhoff" });
     // turned down once, by the Enter
     expect((await getStore().runSubmissions([game().run!.runId])).map((s) => s.answerId)).toEqual([null, "kerckhoff"]);
   });
@@ -499,7 +512,7 @@ describe("the box while an answer is on its way", () => {
   });
 
   it("opens again with a Did you mean offer", async () => {
-    const sent = game().submit("Kerkhoff");
+    const sent = game().submit("Cerckhoff");
     await wait(300);
     await sent;
     expect(game().submitting).toBe(false);

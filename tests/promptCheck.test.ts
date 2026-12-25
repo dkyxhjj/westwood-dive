@@ -116,9 +116,12 @@ describe("trying a guess", () => {
 
   it("says which name matched, and how", () => {
     expect(preview("powell library")).toMatchObject({ answer: "Powell Library", result: "exact", alias: null, scores: true });
-    expect(preview("night powell")).toMatchObject({ answer: "Powell Library", result: "exact", alias: "Night Powell", scores: false });
-    expect(preview("powell librry")).toMatchObject({ answer: "Powell Library", result: "typo", distance: 1, alias: null, scores: false });
+    // an alias and a clear one-slip typo count at once
+    expect(preview("night powell")).toMatchObject({ answer: "Powell Library", result: "exact", alias: "Night Powell", scores: true });
+    expect(preview("powell librry")).toMatchObject({ answer: "Powell Library", result: "typo", distance: 1, alias: null, scores: true });
     expect(preview("nigt powell")).toMatchObject({ result: "typo", alias: "Night Powell" });
+    // a first letter changed is only offered
+    expect(preview("fowell library")).toMatchObject({ answer: "Powell Library", result: "typo", distance: 1, scores: false });
   });
 
   it("says why nothing matched", () => {

@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { SEED_PROMPTS } from "@/content/prompts";
-import { compileMatcher, maxEdits } from "@/lib/matcher";
+import { compileMatcher, countsAtOnce, maxEdits } from "@/lib/matcher";
 import { damerauLevenshtein } from "@/lib/damerau";
 import { normalize, stripFillers } from "@/lib/normalize";
 
@@ -27,7 +27,12 @@ describe("matcher test set (tests/matcher-cases.csv)", () => {
     const m = matchers.get(promptId);
     expect(m, `unknown prompt ${promptId}`).toBeDefined();
     const r = m!.match(input);
-    if (expected === "REJECT") expect(r.ok, JSON.stringify(r)).toBe(false);
+    const [how, id] = expected.includes(":") ? expected.split(":") : [null, expected];
+    // now:<id> counts at once; ask:<id> is only offered ("Did you mean"); NONE offers nothing at all
+    if (how === "now") expect([r.ok && r.answerId, countsAtOnce(r)], JSON.stringify(r)).toEqual([id, true]);
+    else if (how === "ask") expect([r.ok ? r.answerId : r.weak, countsAtOnce(r)], JSON.stringify(r)).toEqual([id, false]);
+    else if (expected === "NONE") expect([r.ok, r.ok || r.weak || r.close?.length || null], JSON.stringify(r)).toEqual([false, null]);
+    else if (expected === "REJECT") expect(r.ok, JSON.stringify(r)).toBe(false);
     else expect(r.ok && r.answerId, JSON.stringify(r)).toBe(expected);
   });
 });

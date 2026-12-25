@@ -4,7 +4,7 @@
  * is simply gone, and nothing has to run when a dive is published.
  */
 import { GameError } from "./errors";
-import { getMatcher } from "./matcher";
+import { countsAtOnce, getMatcher } from "./matcher";
 import { normalize } from "./normalize";
 import { getStore } from "./store";
 import { activeAnswers, type Prompt, type ReviewMark } from "./types";
@@ -40,10 +40,9 @@ export interface Dismissal {
   promptText: string | null;
 }
 
-/** Counted the moment it's typed: a typo match only gets a "did you mean". */
+/** Counted the moment it's typed (`countsAtOnce`): anything else near only gets a "did you mean". */
 function takes(prompt: Prompt, text: string): boolean {
-  const m = getMatcher(prompt).match(text);
-  return m.ok && m.matchedBy === "exact";
+  return countsAtOnce(getMatcher(prompt).match(text));
 }
 
 function junkReason(normalized: string, example: string, mostInARun: number): string | undefined {

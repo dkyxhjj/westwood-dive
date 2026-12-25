@@ -107,10 +107,17 @@ interface Tests {
 
 function describe(p: Preview): string {
   if (p.result === "too_short") return "Too short to be matched";
-  if (p.result === "no_match") return "No match";
+  if (p.result === "no_match") return p.weak ? `No match; might mean ${p.weak}` : "No match";
   if (p.result === "ambiguous") return "Ambiguous: equally close to two or more answers";
   const how = p.result === "typo" ? `typo, ${p.distance} ${p.distance === 1 ? "edit" : "edits"}` : "exact";
   return `${p.answer} (${how}${p.alias ? `, alias “${p.alias}”` : ""})`;
+}
+
+/** What the player gets for it: counted at once, a "Did you mean", or nothing. */
+function verdict(p: Preview): string {
+  if (p.scores) return p.result === "exact" && !p.alias ? "Scores as typed." : `Counts at once as ${p.answer}.`;
+  if (p.answer || p.close.length || p.weak) return "Doesn't count yet: the player is asked “did you mean”.";
+  return "Doesn't score.";
 }
 
 /** A test line can't hold its own separator. */
@@ -134,7 +141,7 @@ function TryGuess({ prompt, matcher, tests, busy }: { prompt: Prompt; matcher: C
         <div className="flex flex-col gap-1 text-xs" aria-live="polite">
           <p className="font-semibold">{describe(p)}</p>
           {p.close.length > 0 && <p>Also close: {p.close.join(", ")}</p>}
-          <p className="text-muted">{p.scores ? "Scores as typed." : p.answer || p.close.length ? "Doesn't score: the player is asked “did you mean”." : "Doesn't score."}</p>
+          <p className="text-muted">{verdict(p)}</p>
           <div className="flex flex-wrap items-center gap-2">
             <select aria-label="Expected answer for the test line" value={expected} onChange={(e) => setPicked(e.target.value)} className="field max-w-48 px-2 py-1 text-xs">
               <option value="none">none</option>

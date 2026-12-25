@@ -62,11 +62,9 @@ export function StepCard({ n, title, children }: { n: number; title: string; chi
 const LOOP = 60;
 const TYPED = "Bplate";
 const TYPE_FROM = 4; // starts typing at 0.4s, one letter every 0.2s
-const ASK_AT = 18;
-const PICK_AT = 30;
-const STAMP_AT = 38;
+const STAMP_AT = 22;
 
-/** A pretend prompt: types a nickname, gets asked what it meant, picks it and scores. Loops; still under reduced motion. */
+/** A pretend prompt: types a nickname, which counts at once as the real name. Loops; still under reduced motion. */
 export function Demo() {
   const theme = useTierTheme();
   const { Chip } = BADGES[theme.badge];
@@ -78,11 +76,11 @@ export function Demo() {
     const id = window.setInterval(() => setT((x) => (x + 1) % LOOP), 100);
     return () => window.clearInterval(id);
   }, []);
-  const typed = t >= PICK_AT ? "Bruin Plate" : TYPED.slice(0, Math.max(0, Math.floor((t - TYPE_FROM) / 2) + 1));
+  const typed = TYPED.slice(0, Math.max(0, Math.floor((t - TYPE_FROM) / 2) + 1));
   const used = Math.min(t, STAMP_AT) / 10;
   const left = SECONDS - used;
   return (
-    <div className="paper main-card flex flex-col gap-2.5 px-4 py-3.5 text-left" aria-label="Example: typing Bplate, picking Bruin Plate and scoring a C for 30 points" role="img">
+    <div className="paper main-card flex flex-col gap-2.5 px-4 py-3.5 text-left" aria-label="Example: typing Bplate, which counts as Bruin Plate and scores a C for 30 points" role="img">
       <div aria-hidden className="flex items-center justify-between gap-3">
         <p className="label text-muted">Example</p>
         <p className="font-display text-sm font-medium tabular-nums text-fg">{Math.ceil(left)}s</p>
@@ -104,12 +102,7 @@ export function Demo() {
         )}
       </div>
       <div aria-hidden className="flex h-8 items-center">
-        {t >= ASK_AT && t < PICK_AT && (
-          <span className="htp-pop flex items-center gap-2 text-sm">
-            <span className="font-semibold text-fg">Did you mean Bruin Plate?</span>
-            <span className="chunk bg-gold px-3 py-0.5 text-xs text-navy">Yes</span>
-          </span>
-        )}
+        {t >= STAMP_AT && <span className="htp-pop text-sm font-semibold text-fg">“Bplate” counted as Bruin Plate</span>}
       </div>
     </div>
   );
@@ -122,7 +115,7 @@ export function Nicknames() {
     <Rise>
       <section className="paper main-card flex flex-col gap-2 px-4 py-3.5 text-left">
         <h2 className="font-display text-base font-semibold text-heading">Nicknames and small typos work</h2>
-        <p className="text-sm text-fg">We&apos;ll ask what you meant. Pick it, then press Enter.</p>
+        <p className="text-sm text-fg">They count as the real name. If we&apos;re not sure what you meant, we&apos;ll ask: tap the one you meant.</p>
         <ul className="flex flex-wrap gap-2" aria-label="Examples">
           {NICKNAMES.map((n) => (
             <li key={n} className="rounded-full border-2 border-navy bg-white px-3 py-0.5 font-display text-sm font-medium text-navy">

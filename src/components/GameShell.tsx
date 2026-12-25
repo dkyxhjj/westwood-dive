@@ -5,7 +5,7 @@ import { rareText } from "@/lib/rareLine";
 import { countedAs } from "@/lib/countedAs";
 import { useEffect, useRef, useState } from "react";
 import { createPortal, flushSync } from "react-dom";
-import { inThisTab, liveStreak, onLastCard, readStreak, resultKey, useGame, type Feedback, type FinishSummary, type Streak, type Suggestion } from "@/store/game";
+import { enterTakes, inThisTab, liveStreak, onLastCard, readStreak, resultKey, useGame, type Feedback, type FinishSummary, type Streak, type Suggestion } from "@/store/game";
 import { categoryLabel } from "@/lib/categoryLabel";
 import { categoryColor } from "@/lib/categoryColor";
 import { BetaBanner } from "./BetaBanner";
@@ -118,7 +118,7 @@ function AnswerInput({ inputRef, value, onChange, open, locked, hidden, school, 
   );
 }
 
-/** The offer for a nickname or typo. Picking one only fills the box; nothing counts until it's submitted. */
+/** The offer for something the server wasn't sure of. Tapping a name submits it. */
 function DidYouMean({ suggestion, onPick, onEdit }: { suggestion: Suggestion; onPick: (answer: string) => void; onEdit: () => void }) {
   const { options } = suggestion;
   const one = options.length === 1;
@@ -411,18 +411,19 @@ export function GameShell() {
   function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (g.phase !== "answering" || g.closing) return;
-    // while a suggestion is up, Enter fills it in; submitting is the next press
-    if (g.suggestion) fill(g.suggestion.options[0].answer);
-    else void g.submit(text);
+    // while a suggestion is up, Enter takes a lone one once it has been up a moment; with several it does nothing
+    if (g.suggestion) {
+      const name = enterTakes(g.suggestion);
+      if (name) pick(name);
+    } else void g.submit(text);
   }
 
-  /** Puts an offered name in the box, ready to submit, with the cursor after it. */
-  function fill(answer: string) {
+  /** Submits an offered name, as typed by the player; the box shows it meanwhile. */
+  function pick(answer: string) {
     flushSync(() => setText(answer));
     g.dismissSuggestion();
-    const input = inputRef.current;
-    input?.focus();
-    input?.setSelectionRange(answer.length, answer.length);
+    inputRef.current?.focus();
+    void g.submit(answer);
   }
 
   function editSuggestion() {
@@ -696,12 +697,12 @@ export function GameShell() {
           {g.phase !== "feedback" && (
             <>
               {rc ? (
-                g.suggestion && <p className="play-help text-center text-xs text-[#fff8e7]/70">Pick a suggestion to fill it in, then press Enter.</p>
+                g.suggestion && <p className="play-help text-center text-xs text-[#fff8e7]/70">Tap the one you meant.</p>
               ) : (
-                g.suggestion && <p className="text-center text-sm text-muted">Pick a suggestion to fill it in, then press Enter.</p>
+                g.suggestion && <p className="text-center text-sm text-muted">Tap the one you meant.</p>
               )}
               <div className={`play-msgs flex flex-col gap-1 ${rc ? "" : "min-h-18"}`}>
-                {g.phase === "answering" && g.suggestion && <DidYouMean suggestion={g.suggestion} onPick={fill} onEdit={editSuggestion} />}
+                {g.phase === "answering" && g.suggestion && <DidYouMean suggestion={g.suggestion} onPick={pick} onEdit={editSuggestion} />}
                 <p className="text-center text-sm font-bold text-error" aria-live="polite">
                   {g.invalidMsg}
                 </p>

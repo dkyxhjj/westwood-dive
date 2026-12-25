@@ -9,6 +9,7 @@ import { LocalStore } from "@/lib/store/local";
 import { PgStore, type Query } from "@/lib/store/postgres";
 import type { Prompt } from "@/lib/types";
 import { ANSWER_MS, GRACE_MS } from "@/lib/time";
+import { enterTakes, PICK_ENTER_MS } from "@/store/game";
 import { firstSeven } from "./helpers";
 
 const T0 = Date.parse("2026-12-18T20:00:00Z");
@@ -46,15 +47,16 @@ describe.each([
     resetStore(make());
   });
 
-  it("offers a typo and scores nothing until the real name is submitted", async () => {
+  it("offers a typo it isn't sure of and scores nothing until one is picked", async () => {
     const { runId, promptId } = await setUp();
-    const res = await submitAnswer(runId, 0, "Kerkhoff", NOW);
+    // one slip, but in the first letter
+    const res = await submitAnswer(runId, 0, "Cerckhoff", NOW);
     expect(res).toMatchObject({ status: "suggest", options: [{ id: "kerckhoff", answer: "Kerckhoff" }] });
-    // "Yes" only fills the input: the server hears nothing more, and nothing has scored
-    expect(await slot(runId)).toMatchObject({ status: "open", rejected: "Kerkhoff" });
+    expect(await slot(runId)).toMatchObject({ status: "open", rejected: "Cerckhoff" });
     expect((await getStore().getRun(runId))!.totalScore).toBe(0);
     expect((await getStore().getCounts((await getStore().getRun(runId))!.date, promptId)).total).toBe(0);
 
+    // a tap submits the name it shows, an ordinary answer
     const name = "options" in res ? res.options[0].answer : "";
     expect(await submitAnswer(runId, 0, name, NOW + 500)).toMatchObject({ valid: true, answer: "Kerckhoff", matchedBy: "exact", done: true });
     expect((await getStore().getRun(runId))!.totalScore).toBeGreaterThan(0);
@@ -62,21 +64,22 @@ describe.each([
 
   it("logs what was first typed beside what was submitted, for Stats and Review", async () => {
     const { runId } = await setUp();
-    await submitAnswer(runId, 0, "Kerkhoff", NOW);
+    await submitAnswer(runId, 0, "Cerckhoff", NOW);
     await submitAnswer(runId, 0, "Kerckhoff", NOW + 500);
-    expect(await submissions(runId)).toMatchObject([{ rawText: "Kerkhoff", answerId: null }, { rawText: "Kerckhoff", answerId: "kerckhoff" }]);
-    expect((await runDetail(runId, NOW + 600)).answers[0]).toMatchObject({ turnedDown: ["Kerkhoff"], typed: "Kerckhoff", matched: "Kerckhoff" });
-    expect((await reviewQueue({ all: true })).items).toMatchObject([{ example: "Kerkhoff", submitted: [{ text: "Kerckhoff", players: 1 }] }]);
+    expect(await submissions(runId)).toMatchObject([{ rawText: "Cerckhoff", answerId: null }, { rawText: "Kerckhoff", answerId: "kerckhoff" }]);
+    expect((await runDetail(runId, NOW + 600)).answers[0]).toMatchObject({ turnedDown: ["Cerckhoff"], typed: "Kerckhoff", matched: "Kerckhoff" });
+    expect((await reviewQueue({ all: true })).items).toMatchObject([{ example: "Cerckhoff", submitted: [{ text: "Kerckhoff", players: 1 }] }]);
   });
 
   it("matches an edited fill afresh", async () => {
     const { runId } = await setUp();
-    await submitAnswer(runId, 0, "Kerkhoff", NOW);
-    // filled with "Kerckhoff", then changed by hand
-    expect(await submitAnswer(runId, 0, "Kerckhof", NOW + 1)).toMatchObject({ status: "suggest", options: [{ answer: "Kerckhoff" }] });
-    expect(await submitAnswer(runId, 0, "Daning", NOW + 2)).toMatchObject({ status: "suggest", options: [{ answer: "Danning" }] });
-    expect(await submitAnswer(runId, 0, "Zorbleville", NOW + 3)).toMatchObject({ valid: false, reason: "no_match" });
+    await submitAnswer(runId, 0, "Cerckhoff", NOW);
+    // changed by hand to two slips: still only offered
+    expect(await submitAnswer(runId, 0, "Kirckhofff", NOW + 1)).toMatchObject({ status: "suggest", options: [{ answer: "Kerckhoff" }] });
+    expect(await submitAnswer(runId, 0, "Zorbleville", NOW + 2)).toMatchObject({ valid: false, reason: "no_match" });
     expect((await getStore().getRun(runId))!.totalScore).toBe(0);
+    // and to one slip: it counts
+    expect(await submitAnswer(runId, 0, "Kerckhof", NOW + 3)).toMatchObject({ valid: true, answer: "Kerckhoff", typed: "Kerckhof" });
   });
 
   it("takes the answer's own name at once", async () => {
@@ -84,13 +87,40 @@ describe.each([
     expect(await submitAnswer(runId, 0, " kerckhoff! ", NOW)).toMatchObject({ valid: true, matchedBy: "exact" });
   });
 
-  it("asks before counting a listed alias", async () => {
+  it("counts a listed alias at once, and says what was typed", async () => {
     const { runId } = await setUp();
-    expect(await submitAnswer(runId, 0, "Coffee House", NOW)).toMatchObject({ status: "suggest", options: [{ id: "kerckhoff", answer: "Kerckhoff" }] });
-    expect((await getStore().getRun(runId))!.totalScore).toBe(0);
-    expect(await submitAnswer(runId, 0, "Kerckhoff", NOW + 1)).toMatchObject({ valid: true, matchedBy: "exact" });
+    expect(await submitAnswer(runId, 0, " Coffee House", NOW)).toMatchObject({ valid: true, answer: "Kerckhoff", matchedBy: "exact", typed: "Coffee House" });
+    expect((await getStore().getRun(runId))!.totalScore).toBeGreaterThan(0);
+    expect(await submissions(runId)).toMatchObject([{ rawText: " Coffee House", answerId: "kerckhoff" }]);
     // on the list already, so there's nothing for the admin to review
     expect((await reviewQueue({ all: true })).items).toEqual([]);
+  });
+
+  it("counts a clear one-slip typo at once, and says what was typed", async () => {
+    const { runId } = await setUp();
+    const r = await submitAnswer(runId, 0, "Kerkhoff", NOW);
+    expect(r).toMatchObject({ valid: true, answer: "Kerckhoff", matchedBy: "fuzzy", done: true, typed: "Kerkhoff" });
+    expect(await slot(runId)).toMatchObject({ status: "answered", answerId: "kerckhoff", matchedBy: "fuzzy" });
+    expect(await submissions(runId)).toMatchObject([{ rawText: "Kerkhoff", answerId: "kerckhoff" }]);
+  });
+
+  it("doesn't count an alias or a typo of an answer already used this run", async () => {
+    const { runId } = await setUp();
+    const store = getStore();
+    await store.saveRun({ ...(await store.getRun(runId))!, usedKeys: ["kerckhoff"] });
+    expect(await submitAnswer(runId, 0, "Coffee House", NOW)).toEqual({ valid: false, reason: "already_used", done: false });
+    expect(await submitAnswer(runId, 0, "Kerkhoff", NOW + 1)).toEqual({ valid: false, reason: "already_used", done: false });
+    expect((await slot(runId)).status).toBe("open");
+  });
+
+  it("offers a weak match only, when exactly one answer fits", async () => {
+    const { runId } = await setUp();
+    // 7 letters, 2 slips, same first letter: Kerckhoff alone
+    expect(await submitAnswer(runId, 0, "Kerkhof", NOW)).toMatchObject({ status: "suggest", options: [{ answer: "Kerckhoff" }] });
+    // a longer way of saying it
+    expect(await submitAnswer(runId, 0, "kerckhoff building", NOW + 1)).toMatchObject({ status: "suggest", options: [{ answer: "Kerckhoff" }] });
+    expect((await slot(runId)).status).toBe("open");
+    expect((await getStore().getRun(runId))!.totalScore).toBe(0);
   });
 
   it("offers at most three of several close answers", async () => {
@@ -101,10 +131,21 @@ describe.each([
 
   it("scores nothing if time runs out before the submit, and keeps what was typed", async () => {
     const { runId, promptId } = await setUp();
-    await submitAnswer(runId, 0, "Kerkhoff", NOW);
+    await submitAnswer(runId, 0, "Cerckhoff", NOW);
     const late = T0 + ANSWER_MS + GRACE_MS + 1;
     expect(await submitAnswer(runId, 0, "Kerckhoff", late)).toMatchObject({ valid: false, reason: "time_up" });
-    expect(await slot(runId)).toMatchObject({ status: "timeout", points: 0, rejected: "Kerkhoff" });
-    expect((await reviewQueue({ all: true })).items).toMatchObject([{ example: "Kerkhoff", promptId, submitted: [] }]);
+    expect(await slot(runId)).toMatchObject({ status: "timeout", points: 0, rejected: "Cerckhoff" });
+    expect((await reviewQueue({ all: true })).items).toMatchObject([{ example: "Cerckhoff", promptId, submitted: [] }]);
+  });
+});
+
+describe("Enter while Did you mean is up", () => {
+  const one = { text: "Cerckhoff", options: [{ id: "kerckhoff", answer: "Kerckhoff" }], at: 1_000 };
+  it("takes the only name, but not in its first 500 ms", () => {
+    expect(enterTakes(one, 1_000 + PICK_ENTER_MS - 1)).toBeNull();
+    expect(enterTakes(one, 1_000 + PICK_ENTER_MS)).toBe("Kerckhoff");
+  });
+  it("does nothing with several", () => {
+    expect(enterTakes({ ...one, options: [...one.options, { id: "danning", answer: "Danning" }] }, 60_000)).toBeNull();
   });
 });
