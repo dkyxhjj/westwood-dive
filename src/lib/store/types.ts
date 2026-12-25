@@ -182,13 +182,6 @@ export interface Store {
   // Admin statistics. `date` is the dive's id; versions are told apart by the runs.
   diveRunGroups(date: string, version: number, now: number): Promise<{ groups: RunGroup[]; players: number }>;
   diveSlotGroups(date: string, version: number, now: number): Promise<SlotGroup[]>;
-  /** Different players (by player id) with any run of `before`, any version, and how many of them have any run of `date`. */
-  cameBack(before: string, date: string): Promise<{ before: number; back: number }>;
-  /**
-   * For each dive, in the order given: different players (by player id) with any run of it, any
-   * version, and how many of them also have a run of `before`; `back` is null when `before` is.
-   */
-  diveReturns(dives: { date: string; before: string | null }[]): Promise<{ players: number; back: number | null }[]>;
   /** Runs of every version, newest first, and how many match in all. */
   pageRuns(date: string, page: RunPage): Promise<{ runs: Run[]; total: number }>;
   listPlayerRuns(playerId: string): Promise<Run[]>;

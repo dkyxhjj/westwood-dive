@@ -20,31 +20,28 @@ const percent = (n: number, of: number) => (of ? Math.round((n / of) * 1000) / 1
 const average = (sum: number, n: number) => (n ? Math.round((sum / n) * 10) / 10 : null);
 
 /** The dive with this number, or the current one. */
-async function diveFor(number: string | null): Promise<{ daily: Daily; dives: number[]; before?: Daily; dailies: Daily[] }> {
+async function diveFor(number: string | null): Promise<{ daily: Daily; dives: number[]; dailies: Daily[] }> {
   const dailies = await getStore().listDailies();
   const daily = number ? dailies.find((d) => String(d.puzzleNumber) === number) : dailies.at(-1);
   if (!daily) throw new GameError(number ? "no_such_dive" : "no_dive", 404);
-  const before = dailies.find((d) => d.puzzleNumber === daily.puzzleNumber - 1);
-  return { daily, dives: dailies.map((d) => d.puzzleNumber).reverse(), before, dailies };
+  return { daily, dives: dailies.map((d) => d.puzzleNumber).reverse(), dailies };
 }
 
-/** How many dives the "coming back" chart shows. */
+/** How many dives the "Plays per dive" chart shows. */
 export const HISTORY_DIVES = 8;
 
 /**
- * Players per dive for the latest HISTORY_DIVES dives, oldest first, and how many of them also
- * played the dive numbered one lower (null when there is none). A dive older than those is shown
- * among the eight that end on the dive after it, so its column and the one it's compared with are there.
+ * Total plays (every run started, practice and quits included: the run counter) for the latest
+ * HISTORY_DIVES dives, oldest first, in one read. A dive older than those is shown among the eight
+ * that end on the dive after it. A dive with no runs is 0.
  */
 async function diveHistory(dailies: Daily[], selected: Daily) {
   const sorted = [...dailies].sort((a, b) => a.puzzleNumber - b.puzzleNumber);
   const at = sorted.findIndex((d) => d.puzzleNumber === selected.puzzleNumber);
   const end = at >= sorted.length - HISTORY_DIVES ? sorted.length : at + 2;
   const shown = sorted.slice(Math.max(0, end - HISTORY_DIVES), end);
-  const byNumber = new Map(sorted.map((d) => [d.puzzleNumber, d]));
-  // players are matched by id inside the store; only counts come back
-  const counts = await getStore().diveReturns(shown.map((d) => ({ date: d.date, before: byNumber.get(d.puzzleNumber - 1)?.date ?? null })));
-  return shown.map((d, i) => ({ dive: d.puzzleNumber, ...counts[i] }));
+  const totals = shown.length ? await getStore().getRunTotals(shown.map((d) => d.date)) : {};
+  return shown.map((d) => ({ dive: d.puzzleNumber, plays: totals[d.date] ?? 0 }));
 }
 
 /** The middle of scores given as sorted [score, runs] pairs. */
@@ -60,11 +57,9 @@ function median(scores: [number, number][], n: number): number | null {
 /** The newest version of one dive. Averages, scores and picks are counted runs only. */
 export async function diveSummary(number: string | null, now = Date.now()) {
   const store = getStore();
-  const { daily, dives, before, dailies } = await diveFor(number);
+  const { daily, dives, dailies } = await diveFor(number);
   const version = daily.version ?? 1;
-  // players are matched by id inside the store; only the two counts come back
-  const back = before ? { dive: before.puzzleNumber, ...(await store.cameBack(before.date, daily.date)) } : null;
-  const { groups, players } = await store.diveRunGroups(daily.date, version, now);
+  const { groups } = await store.diveRunGroups(daily.date, version, now);
   // the same run counter /api/stats/public gives as "dive": every run started, practice and quits included
   const totals = await store.getRunTotals(["all", daily.date]);
   const sum = (keep: (g: (typeof groups)[number]) => boolean) => groups.filter(keep).reduce((n, g) => n + g.runs, 0);
@@ -134,11 +129,10 @@ export async function diveSummary(number: string | null, now = Date.now()) {
     dive: daily.puzzleNumber,
     version,
     tiles: {
-      /** Every run started on this dive, practice and quits included; only the headline uses it. */
+      /** Every run started on this dive, practice and quits included: the headline and this dive's bar in Plays per dive. */
       plays: totals[daily.date] ?? 0,
       counted: sum((g) => g.counted),
       practice: sum((g) => !g.counted),
-      players,
       average: average(finished.reduce((t, g) => t + g.score * g.runs, 0), n),
       median: median(scores, n),
       highest: scores.at(-1)?.[0] ?? null,
@@ -146,8 +140,6 @@ export async function diveSummary(number: string | null, now = Date.now()) {
       abandoned: sum((g) => g.counted && !g.done && !g.quit && !g.active),
       allTime: totals.all ?? 0,
     },
-    /** Players of the dive before who started any run on this one; null on the first dive. */
-    cameBack: back,
     /** Counted runs that finished. */
     finished: n,
     /** The most a run of this dive can score. */
@@ -156,7 +148,7 @@ export async function diveSummary(number: string | null, now = Date.now()) {
     dropOff,
     /** Counted runs that were quit or abandoned on each prompt. */
     leftAt,
-    /** The latest dives, oldest first: different players, and how many also played the dive before. */
+    /** The latest dives, oldest first, with each one's total plays (the same counter as tiles.plays). */
     history: await diveHistory(dailies, daily),
     quitsAfterMiss: stops ? Math.round((stopped.reduce((t, g) => t + (g.afterMiss ? g.runs : 0), 0) / stops) * 100) : null,
     tiers,

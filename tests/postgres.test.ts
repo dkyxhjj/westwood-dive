@@ -77,45 +77,14 @@ describe.each([
     expect((await store.getPrompt("past"))?.answers).toEqual(base.answers.map((a) => expect.objectContaining({ id: a.id })));
   });
 
-  it("counts players of the dive before who came back, by player id, any version", async () => {
+  it("totals plays per dive in one read: every run counted once, 0 for a dive with none", async () => {
     const store = make();
-    const of = (id: string, date: string, playerId: string, extra: Partial<Run> = {}) => store.saveRun({ ...run(id), date, playerId, ...extra });
-    expect(await store.cameBack("dive-1", "dive-2")).toEqual({ before: 0, back: 0 });
-    await of("a1", "dive-1", "amy");
-    await of("a1b", "dive-1", "amy", { counted: false }); // practice: same player
-    await of("b1", "dive-1", "bo", { version: 2 }); // a replaced version still counts
-    await of("c1", "dive-1", "cy");
-    await of("a2", "dive-2", "amy", { counted: false }); // any run counts as coming back
-    await of("b2", "dive-2", "bo");
-    await of("d2", "dive-2", "di"); // new player: not in either count
-    await of("c3", "dive-3", "cy"); // skipped a dive
-    expect(await store.cameBack("dive-1", "dive-2")).toEqual({ before: 3, back: 2 });
-    expect(await store.cameBack("dive-2", "dive-3")).toEqual({ before: 3, back: 0 });
-  });
-
-  it("counts players per dive and who also played the dive before, any version, in one go", async () => {
-    const store = make();
-    const of = (id: string, date: string, playerId: string, extra: Partial<Run> = {}) => store.saveRun({ ...run(id), date, playerId, ...extra });
-    expect(await store.diveReturns([])).toEqual([]);
-    await of("a1", "dive-1", "amy");
-    await of("a1b", "dive-1", "amy", { counted: false }); // same player twice: one
-    await of("b1", "dive-1", "bo", { version: 2 }); // a replaced version still counts
-    await of("a2", "dive-2", "amy", { counted: false });
-    await of("d2", "dive-2", "di");
-    await of("c3", "dive-3", "cy");
-    expect(
-      await store.diveReturns([
-        { date: "dive-1", before: null },
-        { date: "dive-2", before: "dive-1" },
-        { date: "dive-3", before: "dive-2" },
-        { date: "dive-4", before: "dive-3" },
-      ]),
-    ).toEqual([
-      { players: 2, back: null },
-      { players: 2, back: 1 },
-      { players: 1, back: 0 },
-      { players: 0, back: 0 },
-    ]);
+    await store.countRun("a1", "dive-1");
+    await store.countRun("a1b", "dive-1"); // a practice run is a play too
+    await store.countRun("q1", "dive-1"); // and so is one quit later
+    await store.countRun("a1", "dive-1"); // the same run again: once
+    await store.countRun("b2", "dive-2");
+    expect(await store.getRunTotals(["dive-1", "dive-2", "dive-3"])).toEqual({ "dive-1": 3, "dive-2": 1, "dive-3": 0 });
   });
 
   it("overwrites a prompt only while it is as previewed, not archived and not in the live dive", async () => {

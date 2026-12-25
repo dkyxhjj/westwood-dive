@@ -528,20 +528,21 @@
   color: var(--wd-muted);
 }
 
-/* coming back: players per dive, with those who played the dive before at the bottom in navy */
-.admin .st-back {
+/* plays per dive: one solid bar per dive, the selected one yellow; the dive number sits under it */
+.admin .st-plays {
   display: flex;
   align-items: stretch;
   gap: 0.75rem;
   height: 150px;
+  margin-bottom: 1.5rem;
   border-bottom: 2px solid var(--wd-ink);
 }
-.admin .st-back > li {
+.admin .st-plays > li {
   flex: 1 1 0;
   max-width: 3.25rem;
   min-width: 0;
 }
-.admin .st-back-col {
+.admin .st-plays-col {
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
@@ -552,7 +553,7 @@
   cursor: pointer;
   border-radius: 6px 6px 0 0;
 }
-.admin .st-back-count {
+.admin .st-plays-count {
   position: absolute;
   bottom: calc(100% + 2px);
   left: -0.5rem;
@@ -563,26 +564,20 @@
   text-align: center;
   font-variant-numeric: tabular-nums;
 }
-.admin .st-back-bar {
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
+.admin .st-plays-bar {
+  display: block;
   position: relative;
   min-height: 2px;
   border-radius: 6px 6px 0 0;
   background: #9cc7ec;
 }
-.admin .st-back-bar[data-selected] {
+.admin .st-plays-bar[data-selected] {
   background: var(--wd-yellow);
 }
-.admin .st-back-col:hover .st-back-bar:not([data-selected]) {
+.admin .st-plays-col:hover .st-plays-bar:not([data-selected]) {
   background: #86b8e3;
 }
-.admin .st-back-navy {
-  display: block;
-  background: var(--wd-ink);
-}
-.admin .st-back-label {
+.admin .st-plays-label {
   position: absolute;
   top: calc(100% + 4px);
   left: 0;
@@ -591,8 +586,8 @@
   text-align: center;
   color: var(--wd-muted);
 }
-/* the selected dive, also marked under its column: a mostly navy column shows little yellow */
-.admin .st-back-label[data-selected] {
+/* the selected dive, also marked under its bar */
+.admin .st-plays-label[data-selected] {
   left: 50%;
   right: auto;
   padding: 0 0.375rem;
@@ -602,9 +597,6 @@
   color: var(--wd-ink);
   font-weight: 700;
   transform: translateX(-50%);
-}
-.admin .st-back + .st-legend {
-  margin-top: 1.5rem;
 }
 
 /* legends: a coloured square, the name and the number */
@@ -626,7 +618,7 @@
   border-radius: 3px;
 }
 
-/* what they came up with: one bar split by tier */
+/* what they came up with: one bar split by report-card grade, A+ to F */
 .admin .st-mix {
   display: flex;
   gap: 2px;

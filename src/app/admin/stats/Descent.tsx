@@ -49,11 +49,10 @@ export function Descent({ data, onMsg }: { data: Summary; onMsg: OnMsg }) {
   const pills = pillsOf(data);
   const width = (count: number) => (first > 0 ? Math.min(1, count / first) : 0);
   const plays = data.tiles.plays;
-  const players = data.tiles.players;
   const reachedLine =
     plays === 0
       ? "Nobody has dived yet"
-      : `${plays === 1 ? "play" : "plays"} from ${num(players)} ${players === 1 ? "Bruin" : "Bruins"}, and ${num(data.finished)} ${current ? `${data.finished === 1 ? "has" : "have"} reached the bottom so far` : "reached the bottom"}`;
+      : `${plays === 1 ? "play" : "plays"}, and ${num(data.finished)} ${current ? `${data.finished === 1 ? "has" : "have"} reached the bottom so far` : "reached the bottom"}`;
 
   return (
     <section className="paper st-descent" aria-label="The descent" style={{ "--st-step": `${Math.round(900 / Math.max(1, n))}ms` } as React.CSSProperties}>
