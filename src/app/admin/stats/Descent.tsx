@@ -141,7 +141,15 @@ export function Descent({ data, onMsg }: { data: Summary; onMsg: OnMsg }) {
           <p className="font-display text-base">Nobody has reached the bottom yet</p>
         )}
         {data.quitsAfterMiss !== null && <p className="text-sm">{data.quitsAfterMiss}% of quits came right after a miss</p>}
+        <p className="st-breakdown">{breakdownLine(data)}</p>
       </div>
     </section>
   );
+}
+
+/** The foot of the plays card: the runs the headline counts but the water doesn't, and a replaced dive's version. */
+export function breakdownLine(data: Pick<Summary, "tiles" | "version">): string {
+  const t = data.tiles;
+  const line = `${num(t.practice)} practice · ${num(t.quitButton)} quit · ${num(t.abandoned)} abandoned`;
+  return data.version > 1 ? `${line} · replaced, numbers are for version ${data.version}` : line;
 }

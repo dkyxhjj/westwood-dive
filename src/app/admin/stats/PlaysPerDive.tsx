@@ -9,7 +9,10 @@ export function PlaysPerDive({ data, onPick }: { data: Summary; onPick: (dive: n
   const max = Math.max(1, ...data.history.map((h) => h.plays));
   return (
     <section className="paper st-card">
-      <h2 className="st-h">Plays per dive</h2>
+      <div className="st-h-row">
+        <h2 className="st-h">Plays per dive</h2>
+        <span className="st-h-side">{num(data.tiles.allTime)} all time</span>
+      </div>
       <ol className="st-plays" aria-label="Plays per dive">
         {data.history.map((h, i) => {
           const selected = h.dive === data.dive;
