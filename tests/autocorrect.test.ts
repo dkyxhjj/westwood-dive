@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { compileMatcher, countsAtOnce, weakEdits, type MatchResult } from "@/lib/matcher";
+import { compileMatcher, countsAtOnce, lastWordCounts, weakEdits, type MatchResult } from "@/lib/matcher";
 import type { Answer, Prompt } from "@/lib/types";
 
 const ans = (id: string, canonical: string, aliases: string[] = [], abbr: string[] = []): Answer => ({
@@ -31,6 +31,7 @@ const CLUBS = prompt([
   ans("cola", "Sparkling Cherry Cola"),
   ans("cherry-pie", "Cherry Pie"),
   ans("royce", "Royce Hall"),
+  ans("lifesci", "Life Sciences"),
   ans("bear", "Bruin Bear"),
   ans("walk", "Bruin Walk"),
 ], ["hall"]);
@@ -66,14 +67,37 @@ describe("counts at once", () => {
 
   it("not when the first letter changes", () => expect(of("Voelter")).toBe("ask:boelter"));
 
-  it("not when a short last word isn't a word of the name", () => {
-    expect(of("Engineering V")).toBe("ask:eng4");
-    expect(of("Engineering IVV")).toBe("ask:eng4");
-    // the same slip in the long word, with the short last word in the name, counts
+  it("a typed last word that is a word of the name always can", () => {
     expect(of("Engineerng IV")).toBe("now:eng4");
+    expect(of("Boultr Hall")).toBe("ask:boelter"); // two slips: no
   });
 
-  it("never two slips", () => expect(of("Boultr Hall")).toBe("ask:boelter"));
+  it("not with a last word of 1 or 2 letters, a digit or a Roman numeral", () => {
+    expect(of("Engineering V")).toBe("ask:eng4");
+    expect(of("Engineering 5")).toBe("ask:eng4");
+    expect(of("Life Science 1")).toBe("ask:lifesci");
+    expect(of("Life Science B")).toBe("ask:lifesci");
+    expect(of("Engineering IVV")).toBe("ask:eng4");
+  });
+
+  it("a 3-letter last word only when the name's last word has 4 or more letters", () => {
+    expect(of("Boelter Hal")).toBe("now:boelter");
+    expect(of("Royce Hal")).toBe("now:royce");
+  });
+
+  it("a last word of 4 or more letters", () => expect(of("Life Sciencs")).toBe("now:lifesci"));
+
+  it("lastWordCounts, rule by rule", () => {
+    expect(lastWordCounts("iv", ["engineering", "iv"])).toBe(true); // in the name
+    expect(lastWordCounts("v", ["engineering", "iv"])).toBe(false); // 1 letter
+    expect(lastWordCounts("hi", ["boelter", "hall"])).toBe(false); // 2 letters
+    expect(lastWordCounts("4th", ["boelter", "hall"])).toBe(false); // a digit
+    expect(lastWordCounts("xii", ["boelter", "hall"])).toBe(false); // Roman numeral
+    expect(lastWordCounts("hal", ["boelter", "hall"])).toBe(true); // 3 letters, name ends in 4
+    expect(lastWordCounts("ivv", ["engineering", "iv"])).toBe(false); // 3 letters, name ends in 2
+    expect(lastWordCounts("halls", ["boelter", "hall"])).toBe(true); // 4 or more
+  });
+
 });
 
 describe("weak matches: offered only, when nothing else matched and exactly one answer fits", () => {

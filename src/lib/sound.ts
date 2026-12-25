@@ -209,26 +209,4 @@ export const sound = {
   start: () => make(() => [262, 330, 392].forEach((hz, i) => tone(hz, hz, i * 0.08, 0.22, 0.24, "triangle"))),
   /** The report card: stamp, then a chord for the overall grade (null is an F). */
   finish: (tier: TierName | null) => make(() => (tier ? landing(tier, 0.1) : [196, 185, 165].forEach((hz, i) => tone(hz, hz * 0.97, i * 0.2, 0.34, 0.28, "triangle")))),
-  /** The bear mumbling a line: one low syllable for every few letters. `mood` lifts or drops it. */
-  bear: (line: string, mood: "up" | "flat" | "down" = "flat") =>
-    make(() => {
-      const n = Math.min(9, Math.max(2, Math.round(line.replace(/[^a-z]/gi, "").length / 3.5)));
-      const base = mood === "up" ? 150 : mood === "down" ? 100 : 122;
-      for (let i = 0; i < n; i++) {
-        const seed = (line.charCodeAt((i * 3) % line.length) % 7) - 3;
-        const hz = base * (1 + seed * 0.05) * (mood === "up" ? 1 + i * 0.03 : 1 - i * 0.02);
-        const at = ctx!.currentTime + i * 0.095;
-        const o = ctx!.createOscillator();
-        o.type = "sawtooth";
-        o.frequency.setValueAtTime(hz * 1.12, at);
-        o.frequency.exponentialRampToValueAtTime(hz * 0.9, at + 0.085);
-        const f = ctx!.createBiquadFilter();
-        f.type = "bandpass";
-        f.Q.value = 2.2;
-        f.frequency.setValueAtTime(380 + (seed + 3) * 70, at);
-        f.frequency.exponentialRampToValueAtTime(620 + (seed + 3) * 60, at + 0.085);
-        o.connect(f).connect(envelope(at, 0.09, 0.9, 0.012)).connect(out!);
-        keep(o, at, 0.09);
-      }
-    }),
 };
