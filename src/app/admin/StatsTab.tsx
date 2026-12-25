@@ -5,7 +5,7 @@ import { Descent } from "./stats/Descent";
 import { DivePicker } from "./stats/DivePicker";
 import { Landed } from "./stats/Landed";
 import { PlaysPerDive } from "./stats/PlaysPerDive";
-import { api, num, plural, useData, type OnMsg, type Summary } from "./stats/shared";
+import { api, num, plural, share, shortPct, useData, type OnMsg, type Summary } from "./stats/shared";
 import { Thoughts } from "./stats/Thoughts";
 import { TierMix } from "./stats/TierMix";
 
@@ -36,26 +36,43 @@ export function StatsTab({ dive, dives, onPick, onDives, onPlayers, onMsg }: { d
 }
 
 function SummaryView({ data, onPick, onMsg }: { data: Summary; onPick: (dive: number) => void; onMsg: OnMsg }) {
-  const t = data.tiles;
   return (
     <>
       <Descent data={data} onMsg={onMsg} />
+      <SharesCard data={data} />
       <Landed data={data} />
+      <CountedOnly />
       <PlaysPerDive data={data} onPick={onPick} />
       <TierMix data={data} />
+      <CountedOnly />
       <Thoughts data={data} />
-      <p className="st-quiet">{sharesLine(data)}</p>
-      <p className="st-quiet">
-        Also on this dive: {plural(t.practice, "practice run")}, {num(t.quitButton)} quit with the button, {num(t.abandoned)} abandoned. {plural(t.allTime, "run")} all time. Scores, tiers and picks are counted runs only.
-        {data.version > 1 && ` This dive was replaced: these numbers are for version ${data.version}.`}
-      </p>
     </>
   );
 }
 
-/** "Shared by 12 of 80 finished runs (15%). Roast pictures: 9." Counted on the server per dive, by tap. */
-export function sharesLine({ shares, finished }: Pick<Summary, "shares" | "finished">): string {
-  if (shares.any + shares.result + shares.roast === 0) return "No share data";
-  const pct = finished > 0 ? ` (${Math.round((shares.any / finished) * 100)}%)` : "";
-  return `Shared by ${num(shares.any)} of ${plural(finished, "finished run")}${pct}. Roast pictures: ${num(shares.roast)}.`;
+/** Under a card built from counted runs alone. */
+function CountedOnly() {
+  return <p className="st-under">Counted runs only</p>;
+}
+
+/**
+ * The Shares card's words: the share rate (browsers that tapped either Share, out of finished
+ * counted runs), what it's out of, and roast pictures. Counted on the server per dive, by tap.
+ */
+export function sharesView({ shares, finished }: Pick<Summary, "shares" | "finished">): { big: string | null; line: string; roast: string } {
+  const roast = `Roast pictures: ${num(shares.roast)}`;
+  if (finished === 0) return { big: null, line: "No finished runs yet", roast };
+  return { big: shortPct(share(shares.any, finished)), line: `${num(shares.any)} of ${plural(finished, "finished run")} shared`, roast };
+}
+
+function SharesCard({ data }: { data: Summary }) {
+  const v = sharesView(data);
+  return (
+    <section className="paper st-card st-shares">
+      <h2 className="st-h">Shares</h2>
+      {v.big !== null && <p className="st-shares-num">{v.big}</p>}
+      <p className={v.big === null ? "font-display text-base" : "st-caption"}>{v.line}</p>
+      <p className="st-caption">{v.roast}</p>
+    </section>
+  );
 }

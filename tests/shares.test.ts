@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { POST as shareRoute } from "@/app/api/stats/share/route";
 import { GET as adminGet, PUT as adminPut } from "@/app/api/admin/[...path]/route";
 import { GET as todayRoute } from "@/app/api/daily/today/route";
-import { sharesLine } from "@/app/admin/StatsTab";
+import { sharesView } from "@/app/admin/StatsTab";
+import { breakdownLine } from "@/app/admin/stats/Descent";
 import { LIMITS } from "@/lib/limits";
 import { publishNewDive } from "@/lib/schedule";
 import { shareKeys } from "@/lib/shares";
@@ -69,10 +70,16 @@ describe("counting Share taps", () => {
     expect(shareToSend("roast", { roast: true, result: true })).toBeNull();
   });
 
-  it("gives the admin one line for the dive", async () => {
-    expect(sharesLine({ finished: 80, shares: { any: 12, result: 10, roast: 9 } })).toBe("Shared by 12 of 80 finished runs (15%). Roast pictures: 9.");
-    expect(sharesLine({ finished: 1, shares: { any: 1, result: 1, roast: 0 } })).toBe("Shared by 1 of 1 finished run (100%). Roast pictures: 0.");
-    expect(sharesLine({ finished: 50, shares: { any: 0, result: 0, roast: 0 } })).toBe("No share data");
+  it("gives the admin a Shares card and the plays card's breakdown line", async () => {
+    expect(sharesView({ finished: 80, shares: { any: 12, result: 10, roast: 9 } })).toEqual({ big: "15%", line: "12 of 80 finished runs shared", roast: "Roast pictures: 9" });
+    expect(sharesView({ finished: 76, shares: { any: 1, result: 1, roast: 1 } })).toEqual({ big: "1%", line: "1 of 76 finished runs shared", roast: "Roast pictures: 1" });
+    expect(sharesView({ finished: 1, shares: { any: 1, result: 1, roast: 0 } }).line).toBe("1 of 1 finished run shared");
+    // under 1% keeps a decimal, so a few shares don't read as none
+    expect(sharesView({ finished: 400, shares: { any: 1, result: 1, roast: 0 } }).big).toBe("0.3%");
+    expect(sharesView({ finished: 0, shares: { any: 0, result: 0, roast: 0 } })).toEqual({ big: null, line: "No finished runs yet", roast: "Roast pictures: 0" });
+    const tiles = { practice: 13, quitButton: 4, abandoned: 24 } as Parameters<typeof breakdownLine>[0]["tiles"];
+    expect(breakdownLine({ tiles, version: 1 })).toBe("13 practice · 4 quit · 24 abandoned");
+    expect(breakdownLine({ tiles, version: 2 })).toBe("13 practice · 4 quit · 24 abandoned · replaced, numbers are for version 2");
     await tap({ kind: "roast", first: true });
     const res = await adminGet(new Request("http://test/?"), { params: Promise.resolve({ path: ["stats", "summary"] }) });
     expect((await res.json()).shares).toEqual({ any: 1, result: 0, roast: 1 });
