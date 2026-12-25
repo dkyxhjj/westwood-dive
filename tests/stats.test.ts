@@ -96,23 +96,11 @@ describe.each([
     }
   });
 
-  it("says how many players of the dive before came back, without player ids", async () => {
-    await seed();
-    expect((await get("stats/summary")).body.cameBack).toBeNull(); // first dive: a dash
-    await publishNewDive(await firstSeven(), 2, T0);
-    await play(TWO, ["slow"], T0 + 1000);
-    await play("someone-new-cookie", ["slow"], T0 + 2000);
-    const { body, text } = await get("stats/summary");
-    expect(body.cameBack).toEqual({ dive: 1, before: 3, back: 1 });
-    for (const id of [...PLAYERS, "someone-new-cookie"]) expect(text).not.toContain(id);
-    expect((await get("stats/summary?dive=1")).body.cameBack).toBeNull();
-  });
-
   it("counts the seeded runs, leaving practice out of averages and picks", async () => {
     const { scores } = await seed();
     const { body } = await get("stats/summary");
     const average = (scores[0] + scores[1]) / 2;
-    expect(body.tiles).toEqual({ plays: 4, counted: 3, practice: 1, players: 3, average, median: average, highest: Math.max(...scores), quitButton: 0, abandoned: 1, allTime: 4 });
+    expect(body.tiles).toEqual({ plays: 4, counted: 3, practice: 1, average, median: average, highest: Math.max(...scores), quitButton: 0, abandoned: 1, allTime: 4 });
     expect(body.spread.reduce((a: number, b: number) => a + b)).toBe(2);
     // one row per overall grade, F first, each finished counted run under the grade it earned
     expect(body.spread).toHaveLength(OVERALL_FLOORS.length);
@@ -160,40 +148,46 @@ describe.each([
     expect((await get("stats/summary")).body.leftAt).toEqual([1, 0, 1, 0, 0, 0, 0]);
   });
 
-  it("counts a replay in plays but not in players or finished", async () => {
+  it("counts a replay in plays but not in finished", async () => {
     await publishNewDive(await firstSeven(), undefined, T0 - HOUR);
     await play(ONE, all("good"), T0 - HOUR);
     await play(ONE, all("good"), T0 - HOUR + 1000); // practice
     const { body } = await get("stats/summary");
-    expect(body.tiles).toMatchObject({ plays: 2, players: 1, counted: 1, practice: 1 });
+    expect(body.tiles).toMatchObject({ plays: 2, counted: 1, practice: 1 });
+    expect(body.tiles).not.toHaveProperty("players");
+    expect(body).not.toHaveProperty("cameBack");
     expect(body.finished).toBe(1);
     expect(body.dropOff[0]).toBe(1);
   });
 
-  it("gives players per dive for the latest eight, and who also played the dive before, without player ids", async () => {
-    await seed(); // dive 1: three players
+  it("gives total plays per dive for the latest eight, practice and quits included, 0 for none", async () => {
+    await seed(); // dive 1: two counted finished, one practice, one abandoned
     let body = (await get("stats/summary")).body;
-    expect(body.history).toEqual([{ dive: 1, players: 3, back: null }]);
+    expect(body.history).toEqual([{ dive: 1, plays: 4 }]);
     await publishNewDive(await firstSeven(), 2, T0);
-    await play(TWO, ["slow"], T0 + 1000);
-    await play("someone-new-cookie", ["slow"], T0 + 2000);
+    await play(TWO, ["slow"], T0 + 1000); // left unfinished
+    await play(TWO, all("slow"), T0 + 2000); // practice
+    await quitRun(await play("someone-new-cookie", ["slow"], T0 + 3000), T0 + 4000); // the quit button
     const { text } = await get("stats/summary");
     body = JSON.parse(text);
     expect(body.history).toEqual([
-      { dive: 1, players: 3, back: null },
-      { dive: 2, players: 2, back: 1 },
+      { dive: 1, plays: 4 },
+      { dive: 2, plays: 3 },
     ]);
+    // the selected dive's bar is the big card's number
+    expect(body.history.find((h: { dive: number }) => h.dive === body.dive).plays).toBe(body.tiles.plays);
+    const one = (await get("stats/summary?dive=1")).body;
+    expect(one.history).toEqual(body.history);
+    expect(one.history[0].plays).toBe(one.tiles.plays);
     for (const id of [...PLAYERS, "someone-new-cookie"]) expect(text).not.toContain(id);
-    // an older dive sees the same columns
-    expect((await get("stats/summary?dive=1")).body.history).toEqual(body.history);
 
-    // eight at most: the newest eight, oldest first
+    // eight at most: the newest eight, oldest first; a dive nobody played is 0
     for (let n = 3; n <= 10; n++) await publishNewDive(await firstSeven(), n, T0 + n * HOUR);
     await play(TWO, ["slow"], T0 + 10 * HOUR + 1000);
     const latest = (await get("stats/summary")).body.history;
     expect(latest.map((h: { dive: number }) => h.dive)).toEqual([3, 4, 5, 6, 7, 8, 9, 10]);
-    expect(latest[0]).toEqual({ dive: 3, players: 0, back: 0 });
-    expect(latest.at(-1)).toEqual({ dive: 10, players: 1, back: 0 });
+    expect(latest[0]).toEqual({ dive: 3, plays: 0 });
+    expect(latest.at(-1)).toEqual({ dive: 10, plays: 1 });
     // a dive older than those is shown with the dive after it
     expect((await get("stats/summary?dive=1")).body.history.map((h: { dive: number }) => h.dive)).toEqual([1, 2]);
     expect((await get("stats/summary?dive=2")).body.history.map((h: { dive: number }) => h.dive)).toEqual([1, 2, 3]);

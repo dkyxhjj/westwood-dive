@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect } from "react";
-import { ComingBack } from "./stats/ComingBack";
 import { Descent } from "./stats/Descent";
 import { DivePicker } from "./stats/DivePicker";
 import { Landed } from "./stats/Landed";
+import { PlaysPerDive } from "./stats/PlaysPerDive";
 import { api, num, plural, useData, type OnMsg, type Summary } from "./stats/shared";
 import { Thoughts } from "./stats/Thoughts";
 import { TierMix } from "./stats/TierMix";
@@ -41,7 +41,7 @@ function SummaryView({ data, onPick, onMsg }: { data: Summary; onPick: (dive: nu
     <>
       <Descent data={data} onMsg={onMsg} />
       <Landed data={data} />
-      <ComingBack data={data} onPick={onPick} />
+      <PlaysPerDive data={data} onPick={onPick} />
       <TierMix data={data} />
       <Thoughts data={data} />
       <p className="st-quiet">

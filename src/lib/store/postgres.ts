@@ -381,29 +381,6 @@ export class PgStore implements Store {
       players: Number(players),
     };
   }
-  async cameBack(before: string, date: string) {
-    const [row] = await this.run(
-      `with was as (select distinct data->>'playerId' as player from wd_runs where date = $1),
-            now as (select distinct data->>'playerId' as player from wd_runs where date = $2)
-       select (select count(*) from was)::int as before, (select count(*) from was join now using (player))::int as back`,
-      [before, date],
-    );
-    return { before: Number(row.before), back: Number(row.back) };
-  }
-  async diveReturns(dives: { date: string; before: string | null }[]) {
-    if (!dives.length) return [];
-    const rows = await this.run(
-      `with wanted as (select * from unnest($1::text[], $2::text[]) with ordinality as w(date, before, i)),
-            p as (select distinct date, data->>'playerId' as player from wd_runs
-                  where date in (select date from wanted union select before from wanted where before is not null))
-       select w.i, (select count(*) from p where p.date = w.date)::int as players,
-         case when w.before is null then null
-              else (select count(*) from p a join p b using (player) where a.date = w.date and b.date = w.before)::int end as back
-       from wanted w order by w.i`,
-      [dives.map((d) => d.date), dives.map((d) => d.before)],
-    );
-    return rows.map((r) => ({ players: Number(r.players), back: r.back === null ? null : Number(r.back) }));
-  }
   async diveSlotGroups(date: string, version: number, now: number) {
     const rows = await this.run(
       `select s->>'promptId' as prompt_id,
