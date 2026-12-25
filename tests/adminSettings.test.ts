@@ -27,7 +27,7 @@ describe("a settings switch", () => {
 
 describe("the settings routes", () => {
   it("need the admin login, like the rest of admin", async () => {
-    for (const section of ["theme", "referrals", "reminders", "roasts"]) {
+    for (const section of ["theme", "referrals", "reminders", "roasts", "christmas"]) {
       const ctx = { params: Promise.resolve({ path: [section] }) };
       expect((await GET(new Request("http://test/x"), ctx)).status, section).toBe(401);
       expect((await PUT(new Request("http://test/x", { method: "PUT", body: JSON.stringify({ enabled: true, theme: "classic" }) }), ctx)).status, section).toBe(401);

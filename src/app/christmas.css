@@ -1,0 +1,100 @@
+/*
+ * The Christmas look: a layer over the current theme, on while the admin's "Christmas look" switch
+ * is (`data-christmas` on <html>, set in layout.tsx). Looks only: grades, scoring, sounds and
+ * timers don't change, and the admin pages keep their own look.
+ */
+:root[data-christmas]:not(:has(.admin)) {
+  /* the page and the pool screens go from blue to pine */
+  --color-blue: #14503f;
+  --wd-deep: #14503f;
+}
+
+/* snow behind everything: one tile drifting down by exactly its own height, so the loop has no jump */
+:root[data-christmas]:not(:has(.admin))::before {
+  content: "";
+  position: fixed;
+  inset: -240px 0 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 30px 40px, #fff 2.5px, transparent 3px),
+    radial-gradient(circle at 130px 100px, #fff 1.5px, transparent 2px),
+    radial-gradient(circle at 85px 190px, #fff 3.5px, transparent 4px),
+    radial-gradient(circle at 170px 215px, #fff 2px, transparent 2.5px);
+  background-size: 200px 240px;
+  opacity: 0.5;
+  animation: christmas-snow 14s linear infinite;
+}
+@keyframes christmas-snow {
+  to { translate: 0 240px; }
+}
+/* it holds still while a question is up, so nothing moves beside the timer */
+:root[data-christmas]:has(.play)::before { animation-play-state: paused; }
+
+/* string lights along the top, with room for them above the header */
+:root[data-christmas]:not(:has(.admin)) body { padding-top: 22px; }
+:root[data-christmas]:not(:has(.admin)) body > .min-h-dvh { min-height: calc(100dvh - 22px); }
+:root[data-christmas]:not(:has(.admin)) body::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 34px;
+  pointer-events: none;
+  background: url("/christmas/lights.svg") center top / 240px 34px repeat-x;
+}
+
+/* the bear's Santa hat; the round frame stops clipping so it can stick out, the picture stays round */
+:root[data-christmas]:not(:has(.admin)) .rc-mascot[data-loaded] { position: relative; overflow: visible; }
+:root[data-christmas]:not(:has(.admin)) .rc-mascot[data-loaded] img { border-radius: 9999px; }
+:root[data-christmas]:not(:has(.admin)) .rc-mascot[data-loaded]::after {
+  content: "";
+  position: absolute;
+  left: 10%;
+  top: -17%;
+  width: 66%;
+  aspect-ratio: 730 / 480;
+  pointer-events: none;
+  background: url("/christmas/hat.svg") center / contain no-repeat;
+}
+
+/* the diving bear on the answer card wears one too */
+:root[data-christmas] .sea-bear::after {
+  content: "";
+  position: absolute;
+  left: 21%;
+  top: 10%;
+  width: 48%;
+  aspect-ratio: 730 / 480;
+  pointer-events: none;
+  background: url("/christmas/hat.svg") center / contain no-repeat;
+  /* bobs with the bear's drawing (sea.css), so the hat stays on */
+  animation: sea-bob 2.4s ease-in-out calc(var(--sea-land) + 0.4s) 2;
+}
+:root[data-christmas] .sea-flop .sea-bear::after { animation: sea-bob 2s ease-in-out 0.9s 2; }
+
+/* the question sheet's top edge is a candy cane, over the category's colour (its dot still shows it) */
+:root[data-christmas] .rc-sheet > .q-enter[aria-hidden]:first-child {
+  background: repeating-linear-gradient(-45deg, #c8102e 0 9px, #fff 9px 18px) !important;
+  height: 8px;
+}
+
+/* snow lying along the top of the home card and the report card */
+:root[data-christmas] :is(.title-home .pool-card, .rc-page .rc-card)::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 16px;
+  border-radius: 14px 14px 0 0;
+  pointer-events: none;
+  background: url("/christmas/snowcap.svg") left top / 160px 16px repeat-x;
+}
+
+/* Start is Santa red (white on it is 5.9:1) */
+:root[data-christmas] .title-home > .chunk { background-color: #c8102e; color: #fff; }
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-christmas]::before,
+  :root[data-christmas] .sea-bear::after { animation: none !important; }
+}
