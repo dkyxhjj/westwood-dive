@@ -781,9 +781,6 @@
 .admin .st-pcard[hidden] {
   display: none;
 }
-.admin .dv-sand .st-pcard.dv-report {
-  margin-top: 0.375rem;
-}
 .admin .dv-sand {
   font-size: 0.875rem;
 }
@@ -1009,4 +1006,158 @@
 }
 .admin .dv-past details .st-caption {
   margin-left: 0.5rem;
+}
+
+/*
+ * "Test this dive" on the Schedule tab (DiveTest.tsx): a full-screen page on the pool's blue,
+ * one prompt at a time, then what each guess does, one row each.
+ */
+.admin .dv-test {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: var(--wd-deep);
+  color: var(--wd-ink);
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+.admin .dv-test::backdrop {
+  background: var(--wd-deep);
+}
+.admin .dv-test-page {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  max-width: 30rem;
+  margin: 0 auto;
+  padding: 0.875rem 0.75rem 2.5rem;
+}
+.admin .dv-test-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.admin .dv-test-tabs {
+  display: grid;
+  gap: 0.375rem;
+  padding-top: 0.5rem;
+}
+.admin .dv-test-tabs > button {
+  position: relative;
+  min-width: 0;
+  height: 2.75rem;
+  border-radius: 12px;
+  box-shadow: none;
+  font-size: 1rem;
+  font-weight: 700;
+}
+.admin .dv-test-tabs > .dv-test-done {
+  background: var(--wd-green-soft);
+}
+.admin .dv-test-count {
+  position: absolute;
+  top: -0.5rem;
+  right: -0.375rem;
+  min-width: 1.25rem;
+  padding: 0 0.3rem;
+  border-radius: 9999px;
+  background: #c93a3a;
+  color: #fff;
+  font-size: 0.75rem;
+  line-height: 1.25rem;
+}
+.admin .dv-test-q {
+  font-family: var(--font-display);
+  font-size: 1.4rem;
+  font-weight: 600;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+.admin .dv-test-form {
+  display: flex;
+  gap: 0.5rem;
+}
+.admin .dv-test-form > input {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 0.625rem 0.875rem;
+  border-radius: 9999px;
+  background: #fff;
+  font-size: 1.0625rem;
+  font-weight: 600;
+}
+.admin .dv-test-form > button {
+  flex: none;
+  padding: 0.5rem 1.125rem;
+  font-weight: 600;
+}
+.admin .dv-test-rows {
+  display: flex;
+  flex-direction: column;
+}
+.admin .dv-test-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 0;
+  border-top: 1px solid rgb(15 31 58 / 0.13);
+}
+.admin .dv-test-rows > .dv-test-row:first-child {
+  border-top: 0;
+}
+.admin .dv-test-last > .dv-test-row {
+  padding: 0.625rem;
+  border: var(--wd-border);
+  border-radius: 14px;
+  background: #fff;
+  font-size: 1.0625rem;
+}
+.admin .dv-test-said {
+  flex: 1 1 9rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.admin .dv-test-fix {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  width: 100%;
+}
+.admin .dv-test-tiers {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem;
+}
+.admin .dv-test-tier {
+  display: grid;
+  place-items: center;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  border-radius: 10px;
+  cursor: pointer;
+}
+.admin .dv-test-tier:disabled {
+  opacity: 0.4;
+}
+.admin .dv-test-easy {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  font-size: 0.875rem;
+  color: var(--wd-muted);
+}
+.admin .dv-test button:focus-visible,
+.admin .dv-test input:focus-visible,
+.admin .dv-test select:focus-visible {
+  outline: 3px solid var(--wd-coral);
+  outline-offset: 2px;
 }

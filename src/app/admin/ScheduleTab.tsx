@@ -1,13 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { DiveTest } from "./DiveTest";
 import { DraftDive } from "./DraftDive";
-import { MatchReport, runCheck } from "./MatchReport";
 import { btn, call, primary, danger } from "./shared";
 import { plural } from "./stats/shared";
 import { DepthRow, DiveCard } from "./Water";
 import { loadDraft, saveDraft, tidy, type BankPrompt, type Slots } from "@/lib/diveDraft";
-import type { CheckReport } from "@/lib/promptCheck";
 import { nextSlot, pacificDay, pacificDayTime } from "@/lib/time";
 
 interface Dive {
@@ -33,7 +32,7 @@ interface Schedule {
   queue: Queued[];
 }
 
-function Confirm({ question, yes, onYes, onNo, busy, destructive }: { question: string; yes: string; onYes: () => void; onNo: () => void; busy: boolean; destructive?: boolean }) {
+export function Confirm({ question, yes, onYes, onNo, busy, destructive }: { question: string; yes: string; onYes: () => void; onNo: () => void; busy: boolean; destructive?: boolean }) {
   return (
     <div role="alertdialog" aria-label={question} className="flex flex-col gap-2">
       <p className="text-sm font-semibold">{question}</p>
@@ -51,7 +50,7 @@ function Confirm({ question, yes, onYes, onNo, busy, destructive }: { question: 
 
 type Send = (url: string, method: string, body: object | undefined, used?: boolean) => Promise<boolean>;
 
-function AddDialog({ number, at, first, goesLive, notes, busy, onAdd, onNow, onClose }: { number: number; at: number; first: boolean; goesLive: string; notes: React.ReactNode; busy: boolean; onAdd: () => void; onNow: () => void; onClose: () => void }) {
+export function AddDialog({ number, at, first, goesLive, busy, onAdd, onNow, onClose }: { number: number; at: number; first: boolean; goesLive: string; busy: boolean; onAdd: () => void; onNow: () => void; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     if (!dialog.current?.open) dialog.current?.showModal();
@@ -62,7 +61,6 @@ function AddDialog({ number, at, first, goesLive, notes, busy, onAdd, onNow, onC
         <p className="font-semibold">Add Dive #{number} to the queue?</p>
         <p className="text-sm">It goes live {pacificDayTime(at)}, the next free night.</p>
         <p className="text-xs text-muted">When it goes live, it&apos;s published just like by hand{goesLive}.</p>
-        {notes}
         <div className="flex flex-wrap gap-2">
           <button className="chunk bg-gold px-4 py-1.5 text-sm font-medium text-navy disabled:opacity-40" disabled={busy} onClick={onAdd}>
             Add to queue
@@ -170,8 +168,8 @@ export function ScheduleTab({ onMsg }: { onMsg: (m: string) => void }) {
   const [editing, setEditing] = useState<{ number: number; was: string[]; slots: Slots } | null>(null);
   const [asking, setAsking] = useState<"new" | "replace" | "edit" | null>(null);
   const [busy, setBusy] = useState(false);
-  /** The matching check of the picks it was run on. */
-  const [checked, setChecked] = useState<{ ids: string; reports: CheckReport[] | null } | null>(null);
+  /** "Test this dive" is open. */
+  const [testing, setTesting] = useState(false);
   const load = useCallback(() => call<Schedule>("/api/admin/schedule").then(setData), []);
   useEffect(() => {
     void load();
@@ -210,35 +208,7 @@ export function ScheduleTab({ onMsg }: { onMsg: (m: string) => void }) {
     return `Replace the current Dive #${current!.puzzleNumber}? ${played}`;
   }
 
-  const tested = checked?.ids === ids.join() ? checked.reports : null;
-  const testing = checked?.ids === ids.join() && !checked.reports;
-  const failing = tested?.filter((r) => r.failed > 0) ?? [];
-  async function test() {
-    const key = ids.join();
-    setChecked({ ids: key, reports: null });
-    try {
-      setChecked({ ids: key, reports: await runCheck(ids) });
-    } catch (e) {
-      setChecked(null);
-      onMsg((e as Error).message);
-    }
-  }
-  /** Asks, and checks the picks meanwhile: a problem warns but never blocks. */
-  const ask = (kind: "new" | "replace" | "edit") => {
-    setAsking(kind);
-    void test();
-  };
-
-  const notes = (
-    <>
-      {asking && testing && <p className="text-xs text-muted">Checking matching…</p>}
-      {asking && failing.length > 0 && (
-        <p className="text-sm font-semibold text-error">
-          Warning: {failing.length} of these prompts {failing.length === 1 ? "has" : "have"} matching problems. You can still {asking === "new" ? "add it" : asking === "edit" ? "save" : "publish"}.
-        </p>
-      )}
-    </>
-  );
+  const ask = (kind: "new" | "replace" | "edit") => setAsking(kind);
 
   /** Sends one change to the schedule; `used` empties the draft it was made from. True if it was saved. */
   async function send(url: string, method: string, body: object | undefined, used = false) {
@@ -305,29 +275,16 @@ export function ScheduleTab({ onMsg }: { onMsg: (m: string) => void }) {
           data.approved.length > 0 && (
             <div className="flex flex-col gap-3">
               <div className="dv-actions">
-                <button className={primary} disabled={left > 0 || testing} onClick={test}>
-                  {testing ? "Testing…" : "Test this dive"}
+                <button className={primary} disabled={ids.length === 0} onClick={() => setTesting(true)}>
+                  Test this dive
                 </button>
                 <button className={btn} disabled={ids.length === 0} onClick={() => change(slots.map(() => null))}>
                   Clear all
                 </button>
               </div>
-              {tested?.map((r) => (
-                <details key={r.promptId}>
-                  <summary className={`text-xs font-semibold ${r.failed ? "text-error" : "text-success"}`}>
-                    {r.failed ? `${r.failed} failed` : "OK"}: {r.text}
-                  </summary>
-                  <div className="st-pcard dv-report">
-                    <MatchReport report={r} onChanged={test} />
-                  </div>
-                </details>
-              ))}
               {editing ? (
                 asking === "edit" ? (
-                  <>
-                    {notes}
-                    <Confirm question={`Save these prompts to Dive #${editing.number}? Its number and time stay.`} yes="Yes, save" busy={busy || testing} onNo={() => setAsking(null)} onYes={saveEdit} />
-                  </>
+                  <Confirm question={`Save these prompts to Dive #${editing.number}? Its number and time stay.`} yes="Yes, save" busy={busy} onNo={() => setAsking(null)} onYes={saveEdit} />
                 ) : (
                   <div className="dv-actions">
                     <button className="chunk bg-gold px-4 py-2 font-medium text-navy disabled:opacity-40" disabled={left > 0} onClick={() => ask("edit")}>
@@ -340,21 +297,19 @@ export function ScheduleTab({ onMsg }: { onMsg: (m: string) => void }) {
                 )
               ) : (
                 <>
-                  {asking === "replace" && notes}
                   {asking === "new" ? (
                     <AddDialog
                       number={next}
                       at={nextAt}
                       first={queue.length === 0}
-                      notes={notes}
                       goesLive={goesLive}
-                      busy={busy || testing}
+                      busy={busy}
                       onClose={() => setAsking(null)}
                       onAdd={() => send("/api/admin/schedule/queue", "POST", { promptIds: ids, number: next }, true)}
                       onNow={() => send("/api/admin/schedule", "PUT", { promptIds: ids, number: next }, true)}
                     />
                   ) : asking ? (
-                    <Confirm question={question()} yes="Yes, replace" busy={busy || testing} onNo={() => setAsking(null)} onYes={replace} />
+                    <Confirm question={question()} yes="Yes, replace" busy={busy} onNo={() => setAsking(null)} onYes={replace} />
                   ) : (
                     <div className="flex flex-col items-start gap-2">
                       <button className="chunk bg-gold px-4 py-2 font-medium text-navy disabled:opacity-40" disabled={left > 0} onClick={() => ask("new")}>
@@ -373,6 +328,8 @@ export function ScheduleTab({ onMsg }: { onMsg: (m: string) => void }) {
       >
         {data.approved.length === 0 ? <p className="st-pcard dv-empty">Approve a prompt to start a dive.</p> : <DraftDive slots={slots} bank={bank} onChange={change} />}
       </DiveCard>
+
+      {testing && <DiveTest number={editing ? editing.number : next} ids={ids} lastDive={Object.fromEntries(bank.map((p) => [p.id, p.lastDive]))} onClose={() => setTesting(false)} />}
 
       {past.length > 0 && (
         <details className="paper st-card dv-past">

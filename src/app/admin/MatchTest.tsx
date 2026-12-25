@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { MatchReport, runCheck } from "./MatchReport";
+import { MatchReport, runCheck, type SentReport } from "./MatchReport";
 import { btn, call, primary } from "./shared";
 import { compileMatcher, type CompiledMatcher } from "@/lib/matcher";
-import { formatGuesses, previewGuess, type CheckReport, type Preview } from "@/lib/promptCheck";
+import { formatGuesses, previewGuess, type Preview } from "@/lib/promptCheck";
 import { activeAnswers, type Prompt } from "@/lib/types";
 
 /**
@@ -19,7 +19,7 @@ export function MatchTest({ prompt, onChanged }: { prompt: Prompt; onChanged: ()
 
   /** How often a report was asked for; 0 is never. */
   const [asked, setAsked] = useState(0);
-  const [result, setResult] = useState<{ report: CheckReport; key: string } | null>(null);
+  const [result, setResult] = useState<{ report: SentReport; key: string } | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   // everything a report depends on in this prompt: it's rerun when any of it changes
   const key = `${asked}:${JSON.stringify([prompt.fillers, prompt.guesses, activeAnswers(prompt).map((a) => [a.id, a.canonical, a.aliases])])}`;

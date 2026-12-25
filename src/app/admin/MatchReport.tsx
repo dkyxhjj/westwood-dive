@@ -2,13 +2,16 @@
 
 import { useState } from "react";
 import { call, danger, primary } from "./shared";
-import { describeFix, describeIssue, type CheckReport, type Issue, type PassedTest } from "@/lib/promptCheck";
+import { describeFix, describeIssue, type CheckReport, type Issue } from "@/lib/promptCheck";
 import type { Prompt } from "@/lib/types";
 
-export const runCheck = (promptIds: string[]) => call<{ reports: CheckReport[] }>("/api/admin/check", { method: "POST", body: JSON.stringify({ promptIds }) }).then((d) => d.reports);
+/** A report as `/api/admin/check` sends it: the passed tests only as a number. */
+export type SentReport = Omit<CheckReport, "passedTests">;
+
+export const runCheck = (promptIds: string[]) => call<{ reports: SentReport[] }>("/api/admin/check", { method: "POST", body: JSON.stringify({ promptIds }) }).then((d) => d.reports);
 
 /** Saves the answer's aliases without this one, read afresh so no newer alias is lost. */
-async function removeAlias(promptId: string, answerId: string, text: string) {
+export async function removeAlias(promptId: string, answerId: string, text: string) {
   const { prompts } = await call<{ prompts: Prompt[] }>("/api/admin/prompts");
   const answer = prompts.find((p) => p.id === promptId)?.answers.find((a) => a.id === answerId);
   if (!answer) throw new Error("That answer is no longer there.");
@@ -17,7 +20,7 @@ async function removeAlias(promptId: string, answerId: string, text: string) {
 }
 
 /** One prompt's check, with a button for each alias it suggests adding or removing. */
-export function MatchReport({ report, onChanged }: { report: CheckReport; onChanged: () => Promise<unknown> }) {
+export function MatchReport({ report, onChanged }: { report: SentReport; onChanged: () => Promise<unknown> }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -66,27 +69,6 @@ export function MatchReport({ report, onChanged }: { report: CheckReport; onChan
           {list(report.warnings)}
         </details>
       )}
-      <Passed tests={report.passedTests} />
     </div>
-  );
-}
-
-/** Collapsed, and only drawn once opened: a long list has thousands. */
-function Passed({ tests }: { tests: PassedTest[] }) {
-  const [open, setOpen] = useState(false);
-  if (!tests.length) return null;
-  return (
-    <details onToggle={(e) => setOpen(e.currentTarget.open)}>
-      <summary>Show {tests.length} passed tests</summary>
-      {open && (
-        <ul className="flex max-h-72 flex-col gap-0.5 overflow-y-auto break-words pt-1 text-muted">
-          {tests.map((t, n) => (
-            <li key={n}>
-              “{t.input}” → {t.expected ?? "nothing"}
-            </li>
-          ))}
-        </ul>
-      )}
-    </details>
   );
 }
