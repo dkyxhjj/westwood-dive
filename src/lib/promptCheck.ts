@@ -121,12 +121,14 @@ export interface Preview {
   scores: boolean;
   /** No match, but "Did you mean" would offer this one answer (a weak match). */
   weak: string | null;
+  /** It hit a narrower alias (`isNarrower`), so the player is asked first even though it's on the list. */
+  narrower: boolean;
 }
 
 export function previewGuess(prompt: Prompt, m: CompiledMatcher, input: string): Preview {
   const r = m.match(input);
   const close = (r.close ?? []).filter((id) => !r.ok || id !== r.answerId).map((id) => m.canonicalById.get(id)!);
-  if (!r.ok) return { answerId: null, answer: null, result: r.reason, distance: 0, alias: null, close, scores: false, weak: r.weak ? m.canonicalById.get(r.weak)! : null };
+  if (!r.ok) return { answerId: null, answer: null, result: r.reason, distance: 0, alias: null, close, scores: false, weak: r.weak ? m.canonicalById.get(r.weak)! : null, narrower: false };
   const answer = activeAnswers(prompt).find((a) => a.id === r.answerId)!;
   const fillers = new Set(m.fillers.flatMap(tokens));
   const strip = (text: string) => tokens(text).filter((t) => !fillers.has(t)).join("");
@@ -140,7 +142,7 @@ export function previewGuess(prompt: Prompt, m: CompiledMatcher, input: string):
     const best = answer.aliases.reduce((found, x) => (far(x.text) < found.d ? { d: far(x.text), text: x.text } : found), { d: far(answer.canonical), text: null as string | null });
     alias = best.text;
   }
-  return { answerId: r.answerId, answer: r.canonical, result: r.matchedBy === "fuzzy" ? "typo" : "exact", distance: r.distance, alias, close, scores: countsAtOnce(r), weak: null };
+  return { answerId: r.answerId, answer: r.canonical, result: r.matchedBy === "fuzzy" ? "typo" : "exact", distance: r.distance, alias, close, scores: countsAtOnce(r), weak: null, narrower: !!r.narrower };
 }
 
 export function checkPrompt(prompt: Prompt, others: Prompt[]): CheckReport {

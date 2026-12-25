@@ -61,7 +61,7 @@ export function quickCheck(prompt: Prompt, dive: Prompt[], matchers: Map<string,
   for (const g of prompt.guesses ?? []) {
     const r = m.match(g.input);
     const counted = r.ok && countsAtOnce(r) ? r.answerId : null;
-    const offered = r.ok ? (r.close ?? []) : (r.close ?? (r.weak ? [r.weak] : []));
+    const offered = r.ok ? (r.matchedBy === "exact" ? [r.answerId] : (r.close ?? [])) : (r.close ?? (r.weak ? [r.weak] : []));
     const fine = g.answerId === null ? counted === null : counted === g.answerId || (counted === null && offered.includes(g.answerId));
     if (!fine) out.push({ kind: "guess", input: g.input, answer: counted && canonical(counted), expected: g.answerId && (canonical(g.answerId) ?? "a deleted answer") });
   }

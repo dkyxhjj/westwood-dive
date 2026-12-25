@@ -116,6 +116,7 @@ function describe(p: Preview): string {
 /** What the player gets for it: counted at once, a "Did you mean", or nothing. */
 function verdict(p: Preview): string {
   if (p.scores) return p.result === "exact" && !p.alias ? "Scores as typed." : `Counts at once as ${p.answer}.`;
+  if (p.narrower) return `Asks first: narrower than ${p.answer}, so the player gets “Did you mean ${p.answer}?”.`;
   if (p.answer || p.close.length || p.weak) return "Doesn't count yet: the player is asked “did you mean”.";
   return "Doesn't score.";
 }

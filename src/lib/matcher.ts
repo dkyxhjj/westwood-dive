@@ -19,6 +19,8 @@ export type MatchResult =
       distance: number;
       close?: string[];
       alias?: boolean;
+      /** It matched a narrower alias (`isNarrower`): asked about first, never counted at once. */
+      narrower?: boolean;
       /** A typo: the form of what was typed that matched, and the words of the name it matched. */
       via?: { typed: string[]; name: string[] };
     }
@@ -55,6 +57,34 @@ export function maxEdits(len: number): number {
   return 2;
 }
 
+/** Small words that never make two names different. */
+const SMALL = new Set(
+  "a an and as at by for from in into of on or the to up with i me my our we you your it is was were am be been got get getting had have has just really so too very did do ucla".split(" "),
+);
+/** Words that only say where something is or what kind of place or thing it is. */
+const KIND = new Set(
+  "westwood la building hall center campus school college university community city county national state park beach island district village restaurant cafe shop store truck apartment apt fee cost charge jr sr ii iii day weekend dj men women".split(" "),
+);
+
+/** A word without its plural ending, for comparing names. */
+function singular(w: string): string {
+  if (w.length > 4 && w.endsWith("ies")) return `${w.slice(0, -3)}y`;
+  return w.length > 3 && w.endsWith("s") && !w.endsWith("ss") ? w.slice(0, -1) : w;
+}
+
+/**
+ * Whether an alias is a narrower thing filed under a broader answer: it has every word of the
+ * answer's own name plus a word that adds meaning ("Diddy Riese Cookie" under "Cookie"). `plain`
+ * are words that add none on this prompt: its own wording and its fillers.
+ */
+export function isNarrower(alias: string[], name: string[], plain: Set<string>): boolean {
+  const has = new Set(alias.map(singular));
+  const own = new Set(name.map(singular));
+  const key = [...own].filter((w) => !SMALL.has(w));
+  if (!key.length || !key.every((w) => has.has(w))) return false;
+  return [...has].some((w) => !own.has(w) && !SMALL.has(w) && !KIND.has(w) && !plain.has(w) && w.length > 1 && !/\p{N}/u.test(w));
+}
+
 /** A Roman numeral, as typed in a name ("iv", "xii"). */
 const ROMAN = /^(?=[mdclxvi])m*(c[md]|d?c{0,3})(x[cl]|l?x{0,3})(i[xv]|v?i{0,3})$/;
 
@@ -77,7 +107,7 @@ export function lastWordCounts(last: string, name: string[]): boolean {
  * letter, and its last word passes `lastWordCounts`. Anything else near gets "Did you mean".
  */
 export function countsAtOnce(m: MatchResult): boolean {
-  if (!m.ok) return false;
+  if (!m.ok || m.narrower) return false;
   if (m.matchedBy === "exact") return true;
   if (m.distance !== 1 || !m.via) return false;
   const typed = m.via.typed.join("");
@@ -121,6 +151,9 @@ export function compileMatcher(prompt: Prompt): CompiledMatcher {
   const canonicalById = new Map<string, string>();
   const warnings: string[] = [];
   const fuzzyKeys = new Map<string, KeyInfo>();
+  /** Keys of aliases that are narrower than their answer. */
+  const narrow = new Set<string>();
+  const plain = new Set([...fillerSet, ...tokens(prompt.text)].map(singular));
 
   // Pass 1: full normalized keys for every name (canonical + aliases).
   const names: { answerId: string; text: string; words: string[]; abbr: boolean; canonical: boolean }[] = [];
@@ -140,6 +173,7 @@ export function compileMatcher(prompt: Prompt): CompiledMatcher {
       }
       exact.set(key, a.id);
       if (canonical) own.add(key);
+      else if (!own.has(key) && isNarrower(words, tokens(a.canonical), plain)) narrow.add(key);
       if (!abbr) fuzzyKeys.set(key, { key, words, answerId: a.id });
     }
   }
@@ -185,7 +219,7 @@ export function compileMatcher(prompt: Prompt): CompiledMatcher {
       const id = exact.get(key)!;
       // the answer's own name, where either form is it (for this same answer)
       const named = own.has(key) || (key === full && !!bare && exact.get(bare) === id && own.has(bare));
-      return { ok: true, answerId: id, canonical: canonicalById.get(id)!, matchedBy: "exact", normalized: full, distance: 0, alias: !named };
+      return { ok: true, answerId: id, canonical: canonicalById.get(id)!, matchedBy: "exact", normalized: full, distance: 0, alias: !named, ...(!named && narrow.has(key) ? { narrower: true } : {}) };
     }
 
     // Fuzzy: best distance per answer, within the edit limit for the input's length.
@@ -215,7 +249,7 @@ export function compileMatcher(prompt: Prompt): CompiledMatcher {
     // Accept a single candidate, or a clear winner. Two equally close answers: reject.
     if (ranked.length > 1 && ranked[0][1].d === ranked[1][1].d) return { ok: false, reason: "ambiguous", normalized: full, close };
     const [id, { d, typed, name }] = ranked[0];
-    return { ok: true, answerId: id, canonical: canonicalById.get(id)!, matchedBy: "fuzzy", normalized: full, distance: d, close, via: { typed, name } };
+    return { ok: true, answerId: id, canonical: canonicalById.get(id)!, matchedBy: "fuzzy", normalized: full, distance: d, close, via: { typed, name }, ...(narrow.has(name.join("")) ? { narrower: true } : {}) };
   }
 
   /**
