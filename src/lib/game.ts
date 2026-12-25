@@ -1,4 +1,4 @@
-import { getMatcher, MAX_SUGGESTIONS, reuseKey } from "./matcher";
+import { countsAtOnce, getMatcher, MAX_SUGGESTIONS, reuseKey } from "./matcher";
 import { isDone } from "./runState";
 import { scoreAnswer, TIERS } from "./scoring";
 import { GameError } from "./errors";
@@ -267,10 +267,10 @@ export interface RunPrompt {
 
 export type AnswerResponse =
   /** `rare`: only in this reply, on a counted run, once the prompt has enough answers (rareLine.ts). */
-  /** `typed`: only from a submit at time's up that was corrected to another answer (see `closeAtTimeUp`). */
+  /** `typed`: what was typed, when it counted as another name (an alias or a typo; see `countsAtOnce` and `closeAtTimeUp`). */
   | { valid: true; answer: string; tier: TierName; points: number; matchedBy: "exact" | "fuzzy"; done: true; rare?: RareNote; typed?: string }
   | { valid: false; reason: string; done: boolean }
-  /** An alias or typo match: nothing is scored. The player fills one in and submits its real name. */
+  /** Not sure what was meant (a bigger typo, a tie, a weak match): nothing is scored. Tapping one submits its name. */
   | { status: "suggest"; valid: false; done: false; options: { id: string; answer: string }[] };
 
 type OpenSlot =
@@ -342,21 +342,21 @@ export async function submitAnswer(runId: string, index: number, rawText: string
   const text = String(rawText ?? "").slice(0, 80);
   if (final && slot.deadline !== undefined && now >= slot.deadline - FINAL_EARLY_MS) return closeAtTimeUp(run, slot, was, prompt, text, now);
   const m = getMatcher(prompt).match(text);
+  const used = (canonical: string) => run.usedKeys.includes(reuseKey(canonical));
 
-  const alias = m.ok && !!m.alias;
-  if (m.ok && m.matchedBy === "exact" && !alias) {
-    if (run.usedKeys.includes(reuseKey(m.canonical))) {
-      return { valid: false, reason: "already_used", done: false };
-    }
-    return accept(run, slot, was, prompt, m.answerId, "exact", text, now);
+  // its own name, an alias or a clear one-slip typo counts at once; a used one falls through to already_used
+  if (m.ok && countsAtOnce(m) && !used(m.canonical)) {
+    const r = await accept(run, slot, was, prompt, m.answerId, m.matchedBy, text, now);
+    const own = m.matchedBy === "exact" && !m.alias;
+    return own || !r.valid ? r : { ...r, typed: text.trim() };
   }
 
   const canonical = getMatcher(prompt).canonicalById;
-  const near = m.ok && alias ? [m.answerId] : (m.close ?? []);
-  const options = near.filter((id) => !run.usedKeys.includes(reuseKey(canonical.get(id)!))).slice(0, MAX_SUGGESTIONS);
+  const near = m.ok ? (m.matchedBy === "exact" ? [m.answerId] : (m.close ?? [])) : (m.close ?? (m.weak ? [m.weak] : []));
+  const options = near.filter((id) => !used(canonical.get(id)!)).slice(0, MAX_SUGGESTIONS);
   if (near.length && !options.length) return { valid: false, reason: "already_used", done: false };
 
-  // Offered or not, what was typed is turned down: only the answer's own name is ever scored.
+  // Offered or not, what was typed is turned down: an offer only counts once it is picked.
   if (m.ok || m.reason !== "too_short") {
     slot.rejected = text;
     // saved only while the prompt is still open, so this can't undo an answer accepted meanwhile

@@ -214,7 +214,7 @@ describe("what the answer box says", () => {
   });
 
   it("says what to do after No, edit, and nothing when a suggestion is just closed", () => {
-    const suggestion = { text: "x", options: [{ id: "a", answer: "A" }] };
+    const suggestion = { text: "x", options: [{ id: "a", answer: "A" }], at: 0 };
     useGame.setState({ suggestion, invalidMsg: null });
     game().dismissSuggestion(true);
     expect([game().suggestion, game().invalidMsg]).toEqual([null, EDIT_TEXT]);

@@ -20,7 +20,7 @@ const reducedMotion = () => typeof window !== "undefined" && window.matchMedia("
  * (0 where there is no run, as in the admin's preview) and `max` the most the run can score, its
  * sea floor. `landed` shows it already landed (a card brought back by a reload). `onLand` is
  * called once, when the bear lands: at once if it is shown landed, tapped, or motion is reduced,
- * and at once for Classic, which has no dive.
+ * and at once for Classic, which has no dive. Its `early` is true only when a tap cut the dive short.
  */
 export function TierGraphic({
   timeout,
@@ -43,7 +43,7 @@ export function TierGraphic({
   depth?: number;
   max?: number;
   landed?: boolean;
-  onLand?: () => void;
+  onLand?: (early: boolean) => void;
 }) {
   const [skip, setSkip] = useState(landed);
   const name = timeout || !tier ? null : tierByName(tier).name;
@@ -56,17 +56,17 @@ export function TierGraphic({
   const done = useRef(false);
   const onLandRef = useRef(onLand);
   onLandRef.current = onLand;
-  const land = useRef(() => {
+  const land = useRef((early: boolean) => {
     if (done.current) return;
     done.current = true;
     setDown(true);
-    onLandRef.current?.();
+    onLandRef.current?.(early);
   });
 
   useEffect(() => {
     const tap = () => {
       setSkip(true);
-      land.current();
+      land.current(true);
     };
     // a tap to skip must not close the phone keyboard
     const keepFocus = (e: MouseEvent) => {
@@ -81,8 +81,8 @@ export function TierGraphic({
   }, []);
 
   useEffect(() => {
-    if (!dives || landed || reducedMotion()) return land.current();
-    const t = setTimeout(() => land.current(), landMs(kind, name));
+    if (!dives || landed || reducedMotion()) return land.current(false);
+    const t = setTimeout(() => land.current(false), landMs(kind, name));
     return () => clearTimeout(t);
   }, [dives, landed, kind, name]);
 

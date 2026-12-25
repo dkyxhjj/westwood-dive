@@ -10,8 +10,26 @@ import { activeAnswers, type Prompt } from "./types";
  */
 
 export type MatchResult =
-  | { ok: true; answerId: string; canonical: string; matchedBy: "exact" | "fuzzy"; normalized: string; distance: number; close?: string[]; alias?: boolean }
-  | { ok: false; reason: "too_short" | "no_match" | "ambiguous"; normalized: string; close?: string[] };
+  | {
+      ok: true;
+      answerId: string;
+      canonical: string;
+      matchedBy: "exact" | "fuzzy";
+      normalized: string;
+      distance: number;
+      close?: string[];
+      alias?: boolean;
+      /** A typo: the form of what was typed that matched, and the words of the name it matched. */
+      via?: { typed: string[]; name: string[] };
+    }
+  | {
+      ok: false;
+      reason: "too_short" | "no_match" | "ambiguous";
+      normalized: string;
+      close?: string[];
+      /** No match, but one answer is a likely meaning (`weakMatch`): only ever offered, never counted. */
+      weak?: string;
+    };
 
 export interface CompiledMatcher {
   promptId: string;
@@ -36,6 +54,38 @@ export function maxEdits(len: number): number {
   if (len <= 8) return 1;
   return 2;
 }
+
+/**
+ * Whether a match counts the moment it's submitted: the answer's own name, a listed alias, or a
+ * clear-winner typo of one slip, when what was typed has 6 or more letters, keeps the name's first
+ * letter, and ends in a word of 3 letters or fewer only if that word is in the name too (so
+ * "Engineering V" doesn't become "Engineering IV"). Anything else near gets "Did you mean".
+ */
+export function countsAtOnce(m: MatchResult): boolean {
+  if (!m.ok) return false;
+  if (m.matchedBy === "exact") return true;
+  if (m.distance !== 1 || !m.via) return false;
+  const typed = m.via.typed.join("");
+  const name = m.via.name.join("");
+  const last = m.via.typed.at(-1)!;
+  return typed.length >= 6 && typed[0] === name[0] && (last.length > 3 || m.via.name.includes(last));
+}
+
+/** Edits allowed for a weak match of this length: one more than a typo gets from 7 letters on. */
+export function weakEdits(len: number): number {
+  if (len < 7) return 0;
+  if (len <= 11) return 2;
+  return 3;
+}
+
+/** `a` and `b` differ only by two neighbouring letters swapped. */
+function swapped(a: string, b: string): boolean {
+  if (a.length !== b.length || a === b) return false;
+  const i = [...a].findIndex((c, k) => c !== b[k]);
+  return i < a.length - 1 && a[i] === b[i + 1] && a[i + 1] === b[i] && a.slice(i + 2) === b.slice(i + 2);
+}
+
+const letters = (words: string[]) => words.reduce((n, w) => n + w.length, 0);
 
 interface KeyInfo {
   key: string;
@@ -126,7 +176,7 @@ export function compileMatcher(prompt: Prompt): CompiledMatcher {
 
     // Fuzzy: best distance per answer, within the edit limit for the input's length.
     // An input that only adds or drops whole words ("Michigan St" vs "Michigan") is not a typo.
-    const best = new Map<string, number>();
+    const best = new Map<string, { d: number; typed: string[]; name: string[] }>();
     const forms: [string, string[]][] = [[full, words]];
     if (bare && bare !== full) forms.push([bare, bareWords]);
     for (const [form, fw] of forms) {
@@ -137,18 +187,50 @@ export function compileMatcher(prompt: Prompt): CompiledMatcher {
         const d = damerauLevenshtein(form, fk.key, limit);
         if (d <= limit) {
           const prev = best.get(fk.answerId);
-          if (prev === undefined || d < prev) best.set(fk.answerId, d);
+          if (prev === undefined || d < prev.d) best.set(fk.answerId, { d, typed: fw, name: fk.words });
         }
       }
     }
-    if (best.size === 0) return { ok: false, reason: "no_match", normalized: full };
-    const ranked = [...best].sort((a, b) => a[1] - b[1] || canonicalById.get(a[0])!.localeCompare(canonicalById.get(b[0])!));
+    if (best.size === 0) {
+      const weak = weakMatch(forms);
+      return { ok: false, reason: "no_match", normalized: full, ...(weak ? { weak } : {}) };
+    }
+    const ranked = [...best].sort((a, b) => a[1].d - b[1].d || canonicalById.get(a[0])!.localeCompare(canonicalById.get(b[0])!));
     // every answer within reach, closest first, for the player to choose from
     const close = ranked.map(([id]) => id);
     // Accept a single candidate, or a clear winner. Two equally close answers: reject.
-    if (ranked.length > 1 && ranked[0][1] === ranked[1][1]) return { ok: false, reason: "ambiguous", normalized: full, close };
-    const [id, d] = ranked[0];
-    return { ok: true, answerId: id, canonical: canonicalById.get(id)!, matchedBy: "fuzzy", normalized: full, distance: d, close };
+    if (ranked.length > 1 && ranked[0][1].d === ranked[1][1].d) return { ok: false, reason: "ambiguous", normalized: full, close };
+    const [id, { d, typed, name }] = ranked[0];
+    return { ok: true, answerId: id, canonical: canonicalById.get(id)!, matchedBy: "fuzzy", normalized: full, distance: d, close, via: { typed, name } };
+  }
+
+  /**
+   * Tried only when nothing else matched: the one answer what was typed most likely means, or
+   * nothing when none or several fit, so a vague word never lists answers.
+   */
+  function weakMatch(forms: [string, string[]][]): string | undefined {
+    const fits = new Set<string>();
+    for (const [form, fw] of forms) {
+      for (const n of names) {
+        const key = n.words.join("");
+        // two neighbours swapped in a short name ("csni" for CNSI)
+        if (form.length >= 3 && form.length <= 5 && swapped(form, key)) fits.add(n.answerId);
+        // one final "s" missing or extra
+        if (form === `${key}s` || key === `${form}s`) fits.add(n.answerId);
+        // two or more words, all whole words of the name, at least half its letters
+        if (fw.length >= 2 && fw.every((w) => n.words.includes(w)) && letters(fw) * 2 >= key.length) fits.add(n.answerId);
+        // the name's every word, said at more length, the name at least half of it
+        if (fw.length >= 2 && fw.length > n.words.length && n.words.every((w) => fw.includes(w)) && key.length * 2 >= form.length) fits.add(n.answerId);
+      }
+      // one more edit than a typo gets, with the same first letter
+      const limit = weakEdits(form.length);
+      if (limit === 0) continue;
+      for (const fk of fuzzy) {
+        if (fk.key[0] !== form[0] || startsWithWords(fw, fk.words) || startsWithWords(fk.words, fw)) continue;
+        if (damerauLevenshtein(form, fk.key, limit) <= limit) fits.add(fk.answerId);
+      }
+    }
+    return fits.size === 1 ? [...fits][0] : undefined;
   }
 
   return { promptId: prompt.id, exact, fuzzy, canonicalById, fillers, warnings, match };

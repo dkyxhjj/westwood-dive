@@ -5,7 +5,7 @@ import { rareText } from "@/lib/rareLine";
 import { countedAs } from "@/lib/countedAs";
 import { useEffect, useRef, useState } from "react";
 import { createPortal, flushSync } from "react-dom";
-import { inThisTab, liveStreak, onLastCard, readStreak, resultKey, useGame, type Feedback, type FinishSummary, type Streak, type Suggestion } from "@/store/game";
+import { enterTakes, inThisTab, liveStreak, onLastCard, readStreak, resultKey, useGame, type Feedback, type FinishSummary, type Streak, type Suggestion } from "@/store/game";
 import { categoryLabel } from "@/lib/categoryLabel";
 import { categoryColor } from "@/lib/categoryColor";
 import { BetaBanner } from "./BetaBanner";
@@ -25,6 +25,10 @@ import { announce } from "./tiers/announce";
 import { NotAccepted } from "./tiers/NotAccepted";
 import { TierGraphic } from "./tiers/TierGraphic";
 import { depthBefore } from "@/lib/dive";
+import { overallTier } from "@/lib/reportCard";
+import { hush, sound, unlock } from "@/lib/sound";
+import { SoundButton } from "./SoundButton";
+import { useGameSounds } from "./useGameSounds";
 
 interface Today {
   /** The current dive's id; null before the first publish. */
@@ -118,7 +122,7 @@ function AnswerInput({ inputRef, value, onChange, open, locked, hidden, school, 
   );
 }
 
-/** The offer for a nickname or typo. Picking one only fills the box; nothing counts until it's submitted. */
+/** The offer for something the server wasn't sure of. Tapping a name submits it. */
 function DidYouMean({ suggestion, onPick, onEdit }: { suggestion: Suggestion; onPick: (answer: string) => void; onEdit: () => void }) {
   const { options } = suggestion;
   const one = options.length === 1;
@@ -298,6 +302,7 @@ export function GameShell() {
 
   const invited = useInvite();
   const friend = useBeat(today);
+  const landSound = useGameSounds(g, isReportCard(theme));
 
   useEffect(() => {
     fetch("/api/stats/public")
@@ -411,18 +416,19 @@ export function GameShell() {
   function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (g.phase !== "answering" || g.closing) return;
-    // while a suggestion is up, Enter fills it in; submitting is the next press
-    if (g.suggestion) fill(g.suggestion.options[0].answer);
-    else void g.submit(text);
+    // while a suggestion is up, Enter takes a lone one once it has been up a moment; with several it does nothing
+    if (g.suggestion) {
+      const name = enterTakes(g.suggestion);
+      if (name) pick(name);
+    } else void g.submit(text);
   }
 
-  /** Puts an offered name in the box, ready to submit, with the cursor after it. */
-  function fill(answer: string) {
+  /** Submits an offered name, as typed by the player; the box shows it meanwhile. */
+  function pick(answer: string) {
     flushSync(() => setText(answer));
     g.dismissSuggestion();
-    const input = inputRef.current;
-    input?.focus();
-    input?.setSelectionRange(answer.length, answer.length);
+    inputRef.current?.focus();
+    void g.submit(answer);
   }
 
   function editSuggestion() {
@@ -437,7 +443,19 @@ export function GameShell() {
     if (g.suggestion) g.dismissSuggestion();
   }
 
+  /** Start, Play again and practice: inside the press, so a phone lets the sound start. */
+  function startDive() {
+    unlock();
+    sound.start();
+    void g.start();
+  }
+
   function next() {
+    hush();
+    if (g.run && g.prompt?.index === g.run.promptCount - 1) {
+      const total = g.results.reduce((s, r) => s + (r.points ?? 0), 0);
+      sound.finish(overallTier(total, g.run.maxScore));
+    } else sound.paper();
     setText("");
     void g.advance();
     // inside the press itself, or a phone won't raise its keyboard
@@ -478,9 +496,9 @@ export function GameShell() {
         <div className="results-enter">
           {/* a counted run lands on the finished screen; a practice run shows what it scored */}
           {g.summary.counted ? (
-            <DoneScreen nextAt={today?.nextAt} reminders={!!today?.reminders} roasts={!!today?.roasts} played={g.summary} streak={shown} onPractice={() => g.start()} />
+            <DoneScreen nextAt={today?.nextAt} reminders={!!today?.reminders} roasts={!!today?.roasts} played={g.summary} streak={shown} onPractice={startDive} />
           ) : (
-            <ResultsSummary summary={g.summary} onReplay={() => g.start()} nextAt={today?.nextAt} />
+            <ResultsSummary summary={g.summary} onReplay={startDive} nextAt={today?.nextAt} />
           )}
         </div>
         {leaving?.toDone &&
@@ -562,6 +580,8 @@ export function GameShell() {
               <DepthGauge count={g.run.promptCount} done={g.results.length} current={at} />
             )}
             {/* after the last prompt the run is over: nothing left to quit */}
+            {/* the header's speaker is under the keyboard's play screen; this one shows only then */}
+            <SoundButton small />
             {!(g.phase === "feedback" && p?.index === g.run.promptCount - 1) && (
               // a 44px tap area around the small link
               <button type="button" onClick={() => setQuitting(true)} className="relative text-sm text-link underline underline-offset-4 before:absolute before:-inset-x-2 before:-inset-y-3 before:content-['']">
@@ -655,7 +675,10 @@ export function GameShell() {
                   depth={depth}
                   max={g.run.maxScore}
                   landed={!!fb.restored}
-                  onLand={() => p && g.run && setLandedAt(`${g.run.runId}:${p.index}`)}
+                  onLand={(early) => {
+                    landSound(early);
+                    if (p && g.run) setLandedAt(`${g.run.runId}:${p.index}`);
+                  }}
                 />
               </div>
             )}
@@ -696,12 +719,12 @@ export function GameShell() {
           {g.phase !== "feedback" && (
             <>
               {rc ? (
-                g.suggestion && <p className="play-help text-center text-xs text-[#fff8e7]/70">Pick a suggestion to fill it in, then press Enter.</p>
+                g.suggestion && <p className="play-help text-center text-xs text-[#fff8e7]/70">Tap the one you meant.</p>
               ) : (
-                g.suggestion && <p className="text-center text-sm text-muted">Pick a suggestion to fill it in, then press Enter.</p>
+                g.suggestion && <p className="text-center text-sm text-muted">Tap the one you meant.</p>
               )}
               <div className={`play-msgs flex flex-col gap-1 ${rc ? "" : "min-h-18"}`}>
-                {g.phase === "answering" && g.suggestion && <DidYouMean suggestion={g.suggestion} onPick={fill} onEdit={editSuggestion} />}
+                {g.phase === "answering" && g.suggestion && <DidYouMean suggestion={g.suggestion} onPick={pick} onEdit={editSuggestion} />}
                 <p className="text-center text-sm font-bold text-error" aria-live="polite">
                   {g.invalidMsg}
                 </p>
@@ -742,7 +765,7 @@ export function GameShell() {
       </>
     );
 
-  if (played) return <DoneScreen nextAt={today?.nextAt} reminders={!!today?.reminders} roasts={!!today?.roasts} played={played} streak={shown} onPractice={() => g.start()} />;
+  if (played) return <DoneScreen nextAt={today?.nextAt} reminders={!!today?.reminders} roasts={!!today?.roasts} played={played} streak={shown} onPractice={startDive} />;
 
   if (todayFailed && !today)
     return (
@@ -770,7 +793,7 @@ export function GameShell() {
         loading={g.phase === "loading"}
         disabled={!today || g.phase === "loading"}
         friend={friend}
-        onStart={() => g.start()}
+        onStart={startDive}
       />
       {today?.previous != null && <RevealPanel dive={today.previous} />}
     </div>

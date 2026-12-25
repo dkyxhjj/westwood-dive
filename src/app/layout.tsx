@@ -1,3 +1,4 @@
+import { SoundButton } from "@/components/SoundButton";
 import type { Metadata, Viewport } from "next";
 import { Bricolage_Grotesque, Fredoka, Nunito } from "next/font/google";
 import Link from "next/link";
@@ -57,9 +58,12 @@ export default async function RootLayout({ children }: { children: React.ReactNo
               {GAME_NAME}
               <BetaPill />
             </Link>
-            <Link href="/how-to-play" className="chunk flex h-11 w-11 items-center justify-center bg-cream text-base" aria-label="How to play">
-              ?
-            </Link>
+            <span className="flex items-center gap-2">
+              <SoundButton />
+              <Link href="/how-to-play" className="chunk flex h-11 w-11 items-center justify-center bg-cream text-base" aria-label="How to play">
+                ?
+              </Link>
+            </span>
           </header>
           <main className="flex-1 pb-10 pt-2 sm:pt-5">
             <TierThemeProvider id={theme.id}>{children}</TierThemeProvider>

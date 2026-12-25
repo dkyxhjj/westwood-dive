@@ -3,7 +3,7 @@
  * inputs that are matched wrongly (they fail); "warnings" are lists that look risky.
  */
 import { damerauLevenshtein } from "./damerau";
-import { compileMatcher, maxEdits, type CompiledMatcher } from "./matcher";
+import { compileMatcher, countsAtOnce, maxEdits, type CompiledMatcher } from "./matcher";
 import { normalize, tokens } from "./normalize";
 import { activeAnswers, type Answer, type Guess, type Prompt } from "./types";
 
@@ -117,14 +117,16 @@ export interface Preview {
   alias: string | null;
   /** Other answers within reach. */
   close: string[];
-  /** Only an answer's own name scores; anything else near gets "did you mean". */
+  /** Counts the moment it's submitted: its own name, an alias or a clear one-slip typo (`countsAtOnce`). */
   scores: boolean;
+  /** No match, but "Did you mean" would offer this one answer (a weak match). */
+  weak: string | null;
 }
 
 export function previewGuess(prompt: Prompt, m: CompiledMatcher, input: string): Preview {
   const r = m.match(input);
   const close = (r.close ?? []).filter((id) => !r.ok || id !== r.answerId).map((id) => m.canonicalById.get(id)!);
-  if (!r.ok) return { answerId: null, answer: null, result: r.reason, distance: 0, alias: null, close, scores: false };
+  if (!r.ok) return { answerId: null, answer: null, result: r.reason, distance: 0, alias: null, close, scores: false, weak: r.weak ? m.canonicalById.get(r.weak)! : null };
   const answer = activeAnswers(prompt).find((a) => a.id === r.answerId)!;
   const fillers = new Set(m.fillers.flatMap(tokens));
   const strip = (text: string) => tokens(text).filter((t) => !fillers.has(t)).join("");
@@ -138,7 +140,7 @@ export function previewGuess(prompt: Prompt, m: CompiledMatcher, input: string):
     const best = answer.aliases.reduce((found, x) => (far(x.text) < found.d ? { d: far(x.text), text: x.text } : found), { d: far(answer.canonical), text: null as string | null });
     alias = best.text;
   }
-  return { answerId: r.answerId, answer: r.canonical, result: r.matchedBy === "fuzzy" ? "typo" : "exact", distance: r.distance, alias, close, scores: r.matchedBy === "exact" && !r.alias };
+  return { answerId: r.answerId, answer: r.canonical, result: r.matchedBy === "fuzzy" ? "typo" : "exact", distance: r.distance, alias, close, scores: countsAtOnce(r), weak: null };
 }
 
 export function checkPrompt(prompt: Prompt, others: Prompt[]): CheckReport {

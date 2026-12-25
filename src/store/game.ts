@@ -68,11 +68,21 @@ export interface FinishSummary {
   }[];
 }
 
-/** A "did you mean" offer for something typed with a typo. */
+/** A "did you mean" offer for something the server wasn't sure of. Tapping one submits it. */
 export interface Suggestion {
   text: string;
   /** Closest first. */
   options: { id: string; answer: string }[];
+  /** When it was shown (`Date.now()`), so Enter right after it can be ignored (`PICK_ENTER_MS`). */
+  at: number;
+}
+
+/** Enter takes a lone "Did you mean" only after this long, so a fast double Enter can't pick a name nobody read. */
+export const PICK_ENTER_MS = 500;
+
+/** What Enter submits while "Did you mean" is up: its only name, once up `PICK_ENTER_MS`; with several, nothing. */
+export function enterTakes(s: Suggestion, now = Date.now()): string | null {
+  return s.options.length === 1 && now - s.at >= PICK_ENTER_MS ? s.options[0].answer : null;
 }
 
 type AnswerReply =
@@ -141,7 +151,7 @@ function replaced(e: unknown, run: RunInfo): boolean {
   return true;
 }
 
-interface GameState {
+export interface GameState {
   phase: Phase;
   run: RunInfo | null;
   prompt: PromptInfo | null;
@@ -473,7 +483,7 @@ export const useGame = create<GameState>((set, get) => {
       // the timer reached 0 meanwhile: the time's up submit decides now
       if (get().closing) return;
       if (r.status === "suggest") {
-        set({ suggestion: { text: typed, options: r.options }, invalidMsg: null, rejected: null });
+        set({ suggestion: { text: typed, options: r.options, at: Date.now() }, invalidMsg: null, rejected: null });
       } else if (r.reason === "time_up") {
         showTimeUp(prompt.index, true);
       } else {
