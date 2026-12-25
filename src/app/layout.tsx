@@ -2,11 +2,14 @@ import { SoundButton } from "@/components/SoundButton";
 import type { Metadata, Viewport } from "next";
 import { Bricolage_Grotesque, Fredoka, Nunito } from "next/font/google";
 import Link from "next/link";
+import { connection } from "next/server";
 import "./globals.css";
+import "./christmas.css";
 import { BetaPill } from "@/components/BetaPill";
 import { Mascot } from "@/components/theme/Mascot";
 import { TierThemeProvider } from "@/components/theme/TierThemeProvider";
 import { activeTheme } from "@/lib/activeTheme";
+import { christmasOn } from "@/lib/christmasSetting";
 import { GAME_NAME } from "@/lib/share";
 import { isReportCard } from "@/lib/tierThemes";
 
@@ -28,13 +31,17 @@ export const metadata: Metadata = {
 };
 
 // on Android the keyboard shrinks the page, as it already does the visual viewport on iPhone
-export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#2774ae", interactiveWidget: "resizes-content" };
+export async function generateViewport(): Promise<Viewport> {
+  await connection();
+  return { width: "device-width", initialScale: 1, themeColor: (await christmasOn()) ? "#14503f" : "#2774ae", interactiveWidget: "resizes-content" };
+}
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   // every page is rendered per request, so a new preset shows without a redeploy
   const theme = await activeTheme();
+  const christmas = await christmasOn();
   return (
-    <html lang="en" className={`${fredoka.variable} ${nunito.variable} ${bricolage.variable}`}>
+    <html lang="en" data-christmas={christmas ? "" : undefined} className={`${fredoka.variable} ${nunito.variable} ${bricolage.variable}`}>
       <body className="min-h-dvh">
         <div className="relative mx-auto flex min-h-dvh w-full max-w-md flex-col px-4">
           <header className="flex items-center justify-between py-2.5 sm:py-5">
