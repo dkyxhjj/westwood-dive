@@ -43,8 +43,8 @@ export const SCHEMA = [
 ];
 
 /**
- * How prompt $1 is used (see PromptUsage). With `lock`, the prompt row and the scheduled dive are
- * held until the statement ends, so an edit or a reschedule waits for the delete. `target` also
+ * How prompt $1 is used (see PromptUsage). With `lock`, the prompt row and the first queued dive
+ * that has it are held until the statement ends, so a change to the queue waits for the delete. `target` also
  * carries the row's stamp (see STAMP) and whether it's archived, read from the row it locked.
  */
 const promptUsage = (lock: boolean) => `target as (select id, ${STAMP} as stamp, (data->>'archivedAt') is not null as archived
@@ -52,11 +52,13 @@ const promptUsage = (lock: boolean) => `target as (select id, ${STAMP} as stamp,
   dives as (select (data->>'puzzleNumber')::int as n, (data->>'publishedAt')::bigint as at, data->'promptIds' ? $1 as has from wd_dailies),
   live as (select n as "puzzleNumber", at, false as scheduled from dives where has and n = (select max(n) from dives)),
   sched as (select (data->>'puzzleNumber')::int as "puzzleNumber", (data->>'at')::bigint as at, true as scheduled
-    from wd_scheduled where id = 'next' and data->'promptIds' ? $1${lock ? " for update" : ""}),
+    from wd_scheduled where data->'promptIds' ? $1 order by (data->>'puzzleNumber')::int limit 1${lock ? " for update" : ""}),
   blocker as (select * from live union all select * from sched limit 1),
   used as (select 1 from dives where has
     union all select 1 from wd_runs r where exists (select 1 from jsonb_array_elements(r.data->'slots') s where s->>'promptId' = $1)
     limit 1)`;
+/** The wd_meta key of the queue's version (see Store.getQueue). */
+export const QUEUE_VERSION = "queue-version";
 /** A prompt's stamp: of the raw stored record, since getPrompt returns an upgraded copy. */
 const STAMP = `md5(data::text)`;
 const USAGE_COLUMNS = `exists (select 1 from target) as found, exists (select 1 from used) as used,
@@ -244,32 +246,50 @@ export class PgStore implements Store {
     return this.records<Daily>(`select data from wd_dailies order by (data->>'puzzleNumber')::int`);
   }
 
-  async getScheduled() {
-    return (await this.records<ScheduledDive>(`select data from wd_scheduled where id = 'next'`))[0];
+  async getQueue() {
+    // one statement, so the dives and the version are read together
+    const [row] = await this.run(
+      `select coalesce((select value from wd_meta where key = '${QUEUE_VERSION}'), 0) as version,
+        coalesce((select jsonb_agg(data order by (data->>'puzzleNumber')::int) from wd_scheduled), '[]'::jsonb) as dives`,
+    );
+    return { dives: row.dives as ScheduledDive[], version: Number(row.version) };
   }
-  async addScheduled(s: ScheduledDive) {
-    return (await this.run(`insert into wd_scheduled (id, data) values ('next', $1::jsonb) on conflict do nothing returning id`, [JSON.stringify(s)])).length === 1;
+  async saveQueue(version: number, live: number, dives: ScheduledDive[]) {
+    // One statement is one transaction. Moving the version on takes its row's lock: a second change
+    // (or a publish) made at the same moment waits, then finds the version gone and changes nothing.
+    // The prompts are locked for share, so a delete of one waits too.
+    const [row] = await this.run(
+      `with wanted as (select distinct x as id from jsonb_array_elements($3::jsonb) e, jsonb_array_elements_text(e->'promptIds') x),
+       picked as (select id from wd_prompts where id in (select id from wanted) and data->>'status' = 'approved' and archived_at is null for share),
+       ok as (select (select count(*) from picked) = (select count(*) from wanted)
+         and coalesce((select max((data->>'puzzleNumber')::int) from wd_dailies), 0) = $2::int as ok),
+       bumped as (update wd_meta set value = value + 1 where key = '${QUEUE_VERSION}' and value = $1::bigint and (select ok from ok) returning value),
+       gone as (delete from wd_scheduled where exists (select 1 from bumped) returning id),
+       added as (insert into wd_scheduled (id, data) select 'q-' || gen_random_uuid(), e from jsonb_array_elements($3::jsonb) e where exists (select 1 from bumped) returning id)
+       select exists (select 1 from bumped) as saved`,
+      [version, live, JSON.stringify(dives)],
+    );
+    return !!row.saved;
   }
-  async setScheduledTime(at: number) {
-    return (await this.run(`update wd_scheduled set data = jsonb_set(data, '{at}', to_jsonb($1::bigint)) where id = 'next' returning id`, [at])).length === 1;
-  }
-  async removeScheduled() {
-    return (await this.run(`delete from wd_scheduled where id = 'next' returning id`)).length === 1;
-  }
-  async publishScheduled(now: number, force: boolean) {
-    // one statement is one transaction: a second request waits on the row, then finds it gone
-    return (
-      await this.records<Daily>(
-        `with due as (delete from wd_scheduled where id = 'next' and ($2::boolean or (data->>'at')::bigint <= $1::bigint) returning data)
-         insert into wd_dailies (date, data)
-         select 'dive-' || (data->>'puzzleNumber'), jsonb_build_object(
-           'date', 'dive-' || (data->>'puzzleNumber'), 'puzzleNumber', (data->>'puzzleNumber')::int, 'promptIds', data->'promptIds',
-           'publishedAt', case when $2::boolean then $1::bigint else (data->>'at')::bigint end)
-         from due
-         on conflict (date) do nothing returning data`,
-        [now, force],
-      )
-    )[0];
+  async publishScheduled(now: number, first?: number) {
+    // One statement is one transaction. The version row is locked first, as saveQueue does, so the
+    // two never wait on each other in a circle; a second request waits, then finds the rows gone.
+    // Times rise with numbers, so what is due is always the front of the queue.
+    const rows = await this.records<Daily>(
+      `with held as (select value from wd_meta where key = '${QUEUE_VERSION}' for update),
+       due as (delete from wd_scheduled where exists (select 1 from held) and case when $2::int is null then (data->>'at')::bigint <= $1::bigint
+           else (data->>'puzzleNumber')::int = $2::int and $2::int = (select min((data->>'puzzleNumber')::int) from wd_scheduled) end
+         returning data),
+       bumped as (update wd_meta set value = value + 1 where key = '${QUEUE_VERSION}' and exists (select 1 from due) returning value)
+       insert into wd_dailies (date, data)
+       select 'dive-' || (data->>'puzzleNumber'), jsonb_build_object(
+         'date', 'dive-' || (data->>'puzzleNumber'), 'puzzleNumber', (data->>'puzzleNumber')::int, 'promptIds', data->'promptIds',
+         'publishedAt', case when $2::int is null then (data->>'at')::bigint else $1::bigint end)
+       from due
+       on conflict (date) do nothing returning data`,
+      [now, first ?? null],
+    );
+    return rows.sort((a, b) => a.puzzleNumber - b.puzzleNumber);
   }
 
   async countRun(runId: string, date: string) {

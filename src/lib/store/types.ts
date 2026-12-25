@@ -35,7 +35,7 @@ export interface SlotGroup {
   points: number;
 }
 
-/** A dive that uses a prompt, so it can't be deleted: the live dive or the scheduled one. */
+/** A dive that uses a prompt, so it can't be deleted: the live dive or a queued one (the first that has it). */
 export interface BlockingDive {
   puzzleNumber: number;
   /** When it went live, or goes live if scheduled (ms epoch). */
@@ -45,7 +45,7 @@ export interface BlockingDive {
 
 /**
  * What deleting a prompt does. Never in a dive or a run: it goes, answers and all. Played before:
- * archived. In the live or scheduled dive: refused.
+ * archived. In the live dive or any queued one: refused.
  */
 export interface PromptUsage {
   found: boolean;
@@ -128,18 +128,25 @@ export interface Store {
   /** Every published dive, by number. */
   listDailies(): Promise<Daily[]>;
 
-  // The one scheduled dive
-  getScheduled(): Promise<ScheduledDive | undefined>;
-  /** Returns false, saving nothing, if one is already scheduled. */
-  addScheduled(s: ScheduledDive): Promise<boolean>;
-  /** Returns false if nothing is scheduled. */
-  setScheduledTime(at: number): Promise<boolean>;
-  removeScheduled(): Promise<boolean>;
+  // The queue of dives waiting for their time
   /**
-   * In one step, so it can only happen once: takes the scheduled dive if it's due (or `force`) and
-   * saves it as published. Returns it only to the caller that did so.
+   * Queued dives by number (and so by time), read together with the queue's version, which every
+   * change to the queue moves on.
    */
-  publishScheduled(now: number, force: boolean): Promise<Daily | undefined>;
+  getQueue(): Promise<{ dives: ScheduledDive[]; version: number }>;
+  /**
+   * In one step: replaces the whole queue with `dives`, only if its version is still `version`, the
+   * newest published dive is still number `live` (0 for none) and every prompt in `dives` is
+   * approved and not archived. Returns false, changing nothing, otherwise.
+   */
+  saveQueue(version: number, live: number, dives: ScheduledDive[]): Promise<boolean>;
+  /**
+   * In one step, so each dive is published once and none is skipped: publishes every queued dive
+   * whose time has come, oldest first, each with its own time as publishedAt. With `first`, only
+   * that dive instead, now, if it is still the first in the queue. Returns what it published, only
+   * to the caller that did so.
+   */
+  publishScheduled(now: number, first?: number): Promise<Daily[]>;
 
   // Runs
   getRun(id: string): Promise<Run | undefined>;

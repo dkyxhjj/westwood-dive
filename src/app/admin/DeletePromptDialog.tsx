@@ -11,7 +11,7 @@ const when = (at: number) => new Date(at).toLocaleDateString("en-US", { month: "
 
 /**
  * Confirms deleting a prompt, saying first what will happen: deleted for good if it was never
- * played, archived if it was, refused while the live or scheduled dive uses it. The server
+ * played, archived if it was, refused while the live dive or a queued one uses it. The server
  * checks all of it again when Delete is pressed.
  */
 export function DeletePromptDialog({
@@ -68,7 +68,7 @@ export function DeletePromptDialog({
         {!usage && !error && <p className="text-xs text-muted">Checking where it&apos;s used…</p>}
         {blocked && (
           <p className="text-error">
-            It&apos;s in the {blocked.scheduled ? "scheduled" : "live"} Dive #{blocked.puzzleNumber} ({blocked.scheduled ? "goes live" : "live since"} {when(blocked.at)}). Swap it out first.
+            It&apos;s in the {blocked.scheduled ? "queued" : "live"} Dive #{blocked.puzzleNumber} ({blocked.scheduled ? "goes live" : "live since"} {when(blocked.at)}). Swap it out first.
           </p>
         )}
         {usage && !blocked && archive && (

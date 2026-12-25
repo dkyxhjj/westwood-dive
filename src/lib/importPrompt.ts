@@ -44,7 +44,7 @@ export interface OverwriteTarget {
   /** "text": the file's wording matches it; "picked": chosen in the preview. */
   found: "text" | "picked";
   archived: boolean;
-  /** Dive numbers: the live one it's in, the scheduled one, the last one it was in. */
+  /** Dive numbers: the live one it's in, the first queued one it's in, the last one it was in. */
   live: number | null;
   scheduled: number | null;
   lastDive: number | null;
@@ -89,7 +89,7 @@ async function describe(p: Prompt, found: OverwriteTarget["found"], stamp: strin
   const newest = dailies.reduce((n, d) => Math.max(n, d.puzzleNumber), 0);
   const inDives = dailies.filter((d) => d.promptIds.includes(p.id)).map((d) => d.puzzleNumber);
   const last = inDives.length ? Math.max(...inDives) : null;
-  const scheduled = await store.getScheduled();
+  const queued = (await store.getQueue()).dives.find((d) => d.promptIds.includes(p.id));
   return {
     id: p.id,
     text: p.text,
@@ -98,7 +98,7 @@ async function describe(p: Prompt, found: OverwriteTarget["found"], stamp: strin
     found,
     archived: !!p.archivedAt,
     live: last !== null && last === newest ? last : null,
-    scheduled: scheduled?.promptIds.includes(p.id) ? scheduled.puzzleNumber : null,
+    scheduled: queued?.puzzleNumber ?? null,
     lastDive: last,
     stamp,
   };
@@ -109,7 +109,7 @@ export async function runImport(b: ImportRequest, now = Date.now()) {
   if (b.overwrite !== undefined && typeof b.overwrite !== "string") throw new GameError("bad_body");
   if (b.keep !== undefined && typeof b.keep !== "boolean") throw new GameError("bad_body");
   const store = getStore();
-  // a scheduled dive that is due is the live one
+  // a queued dive that is due is the live one
   await goLive(now);
 
   const parsed = parseImport(b.text);

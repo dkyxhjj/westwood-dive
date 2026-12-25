@@ -944,6 +944,21 @@
   flex: 1 1 11rem;
 }
 
+/* Up next on the Schedule tab: one row per queued dive, each opening to its prompts */
+.admin .dv-queued {
+  padding-top: 0.75rem;
+  border-top: 1px solid rgb(15 31 58 / 0.15);
+}
+.admin .dv-queued > summary {
+  cursor: pointer;
+}
+.admin .dv-queued .st-caption {
+  margin-left: 0.5rem;
+}
+.admin .dv-queued[open] > ol {
+  margin: 0.5rem 0 0.75rem;
+}
+
 .admin .dv-format summary,
 .admin .dv-past summary {
   cursor: pointer;

@@ -24,7 +24,9 @@ interface Data {
   totals: Record<string, number>;
   marks: Record<string, ReviewMark>;
   ratings: Record<string, Rating>;
-  scheduled: ScheduledDive | null;
+  /** Queued dives, by number. */
+  queue: ScheduledDive[];
+  queueVersion: number;
   adminEpoch: number;
   settings: Record<string, string>;
   /** Referral codes by code. */
@@ -38,7 +40,7 @@ interface Data {
 function empty(): Data {
   const prompts: Record<string, Prompt> = {};
   for (const p of SEED_PROMPTS) prompts[p.id] = stampRankTiers(structuredClone(p));
-  return { prompts, deletedPrompts: {}, dailies: {}, runs: {}, played: {}, counts: {}, submissions: [], finals: {}, unmatched: {}, reports: {}, tallied: {}, totals: {}, marks: {}, ratings: {}, scheduled: null, adminEpoch: 0, settings: {}, referralCodes: {}, referrals: {}, referralOpens: {}, reportColors: {} };
+  return { prompts, deletedPrompts: {}, dailies: {}, runs: {}, played: {}, counts: {}, submissions: [], finals: {}, unmatched: {}, reports: {}, tallied: {}, totals: {}, marks: {}, ratings: {}, queue: [], queueVersion: 0, adminEpoch: 0, settings: {}, referralCodes: {}, referrals: {}, referralOpens: {}, reportColors: {} };
 }
 
 /** Brings a prompt saved by an earlier version up to date. Hand-set tiers are kept. */
@@ -69,8 +71,10 @@ export class LocalStore implements Store {
     this.data = empty();
     if (file && fs.existsSync(file)) {
       try {
-        const loaded = JSON.parse(fs.readFileSync(file, "utf8")) as Partial<Data>;
+        const { scheduled, ...loaded } = JSON.parse(fs.readFileSync(file, "utf8")) as Partial<Data> & { scheduled?: ScheduledDive | null };
         this.data = { ...empty(), ...loaded, prompts: { ...empty().prompts, ...(loaded.prompts ?? {}) } };
+        // saved when there could only be one scheduled dive: it is the first in the queue
+        if (scheduled && !loaded.queue) this.data.queue = [scheduled];
         for (const id of Object.keys(this.data.deletedPrompts)) delete this.data.prompts[id];
         for (const [id, p] of Object.entries(this.data.prompts)) this.data.prompts[id] = upgrade(p);
         // runs saved before every run was counted (a run counts once, so this is safe to repeat)
@@ -124,10 +128,10 @@ export class LocalStore implements Store {
   private usageOf(id: string): PromptUsage {
     const dailies = Object.values(this.data.dailies);
     const live = dailies.reduce<Daily | undefined>((a, d) => (!a || d.puzzleNumber > a.puzzleNumber ? d : a), undefined);
-    const s = this.data.scheduled;
+    const s = this.data.queue.find((q) => q.promptIds.includes(id));
     const blockedBy = live?.promptIds.includes(id)
       ? { puzzleNumber: live.puzzleNumber, at: live.publishedAt, scheduled: false }
-      : s?.promptIds.includes(id)
+      : s
         ? { puzzleNumber: s.puzzleNumber, at: s.at, scheduled: true }
         : null;
     const dives = dailies.filter((d) => d.promptIds.includes(id)).length;
@@ -190,36 +194,37 @@ export class LocalStore implements Store {
     return Object.values(this.data.dailies).sort((a, b) => a.puzzleNumber - b.puzzleNumber);
   }
 
-  async getScheduled() {
-    return this.data.scheduled ?? undefined;
+  async getQueue() {
+    return { dives: structuredClone(this.data.queue), version: this.data.queueVersion };
   }
-  async addScheduled(s: ScheduledDive) {
-    if (this.data.scheduled) return false;
-    this.data.scheduled = s;
+  async saveQueue(version: number, live: number, dives: ScheduledDive[]) {
+    // nothing is awaited between the checks and the change
+    if (version !== this.data.queueVersion) return false;
+    const newest = Object.values(this.data.dailies).reduce((n, d) => Math.max(n, d.puzzleNumber), 0);
+    if (newest !== live) return false;
+    const ok = (id: string) => Object.hasOwn(this.data.prompts, id) && this.data.prompts[id].status === "approved" && !this.data.prompts[id].archivedAt;
+    if (!dives.every((d) => d.promptIds.every(ok))) return false;
+    this.data.queue = structuredClone(dives).sort((a, b) => a.puzzleNumber - b.puzzleNumber);
+    this.data.queueVersion++;
     this.persist();
     return true;
   }
-  async setScheduledTime(at: number) {
-    if (!this.data.scheduled) return false;
-    this.data.scheduled = { ...this.data.scheduled, at };
-    this.persist();
-    return true;
-  }
-  async removeScheduled() {
-    const had = !!this.data.scheduled;
-    this.data.scheduled = null;
-    this.persist();
-    return had;
-  }
-  async publishScheduled(now: number, force: boolean) {
+  async publishScheduled(now: number, first?: number) {
     // nothing is awaited between the check and the change
-    const s = this.data.scheduled;
-    if (!s || (!force && s.at > now)) return undefined;
-    this.data.scheduled = null;
-    const daily: Daily = { date: `dive-${s.puzzleNumber}`, puzzleNumber: s.puzzleNumber, promptIds: s.promptIds, publishedAt: force ? now : s.at };
-    this.data.dailies[daily.date] = daily;
+    const q = this.data.queue;
+    const due = first === undefined ? q.filter((s) => s.at <= now) : q[0]?.puzzleNumber === first ? [q[0]] : [];
+    if (due.length === 0) return [];
+    this.data.queue = q.filter((s) => !due.includes(s));
+    this.data.queueVersion++;
+    const published: Daily[] = [];
+    for (const s of due) {
+      const daily: Daily = { date: `dive-${s.puzzleNumber}`, puzzleNumber: s.puzzleNumber, promptIds: s.promptIds, publishedAt: first === undefined ? s.at : now };
+      if (this.data.dailies[daily.date]) continue;
+      this.data.dailies[daily.date] = daily;
+      published.push(daily);
+    }
     this.persist();
-    return daily;
+    return published;
   }
 
   async listRuns(date: string) {

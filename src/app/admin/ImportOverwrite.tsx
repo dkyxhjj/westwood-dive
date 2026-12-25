@@ -7,7 +7,7 @@ import type { PromptStatus } from "@/lib/types";
 /** Where the prompt is used, as one line. */
 function diveLine(t: OverwriteTarget): string {
   if (t.live !== null) return `In live Dive #${t.live}`;
-  if (t.scheduled !== null) return `In scheduled Dive #${t.scheduled}`;
+  if (t.scheduled !== null) return `In queued Dive #${t.scheduled}`;
   if (t.lastDive !== null) return `Used in Dive #${t.lastDive}`;
   return "Not in a dive yet";
 }

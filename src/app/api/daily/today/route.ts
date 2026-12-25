@@ -23,8 +23,8 @@ export async function GET() {
       previous: dive && dive.puzzleNumber > 1 ? dive.puzzleNumber - 1 : null,
       /** The admin's "Remind me" switch. */
       reminders: await remindersOn(),
-      // only the time: nothing else about a scheduled dive is public
-      nextAt: (await getStore().getScheduled())?.at ?? null,
+      // only the first queued time: nothing else about the queue is public
+      nextAt: (await getStore().getQueue()).dives[0]?.at ?? null,
     });
   });
 }
