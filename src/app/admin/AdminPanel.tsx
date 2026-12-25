@@ -11,6 +11,7 @@ import { MatchTest } from "./MatchTest";
 import { PromptToast, type Toast } from "./PromptToast";
 import { ReviewTab } from "./ReviewTab";
 import { ScheduleTab } from "./ScheduleTab";
+import { PlayersTab } from "./PlayersTab";
 import { StatsTab } from "./StatsTab";
 import { TierChip } from "./Tier";
 import { SettingsTab } from "./SettingsTab";
@@ -37,6 +38,11 @@ export function AdminPanel() {
 
   const [reportCount, setReportCount] = useState(0);
   const [stats, setStats] = useState<{ total: number; dive: number } | null>(null);
+  /** The dive Stats and Players show (null: the current one), kept while switching tabs. */
+  const [dive, setDive] = useState<number | null>(null);
+  /** Every dive number, newest first, from the Stats summary. */
+  const [dives, setDives] = useState<number[]>([]);
+  const gotDives = useCallback((next: number[]) => setDives((had) => (had.join() === next.join() ? had : next)), []);
 
   useEffect(() => {
     call("/api/admin/prompts")
@@ -71,12 +77,12 @@ export function AdminPanel() {
           Sign out
         </button>
       </div>
-      {/* two rows, the same on every screen; tabs in a row share its width */}
-      <nav aria-label="Admin sections" className="admin-tabs paper flex flex-col gap-2 p-1.5 text-sm">
+      {/* two rows of four, the same on every screen; every tab is the same width */}
+      <nav aria-label="Admin sections" className="admin-tabs paper flex flex-col gap-2 p-1.5">
         {TAB_ROWS.map((row) => (
-          <div key={row[0]} className={`grid gap-x-1.5 ${row.length === 4 ? "grid-cols-4" : "grid-cols-3"}`}>
+          <div key={row[0]} className="grid grid-cols-4 gap-x-1.5">
             {row.map((t) => (
-              <button key={t} onClick={() => setTab(t)} aria-current={tab === t ? "page" : undefined} className={`relative min-h-11 min-w-0 whitespace-nowrap px-0 capitalize text-navy ${tab === t ? "chunk bg-gold" : "tab"}`}>
+              <button key={t} onClick={() => setTab(t)} aria-current={tab === t ? "page" : undefined} className={`admin-tab relative min-h-11 min-w-0 whitespace-nowrap px-0 capitalize text-navy ${tab === t ? "chunk bg-gold" : "tab"}`}>
                 {t}
                 {t === "reports" && reportCount > 0 && (
                   <>
@@ -98,7 +104,8 @@ export function AdminPanel() {
       )}
       {tab === "review" && <ReviewTab onMsg={setMsg} />}
       {tab === "reports" && <Reports onMsg={setMsg} onCount={setReportCount} />}
-      {tab === "stats" && <StatsTab onMsg={setMsg} />}
+      {tab === "stats" && <StatsTab dive={dive} dives={dives} onPick={setDive} onDives={gotDives} onPlayers={() => setTab("players")} onMsg={setMsg} />}
+      {tab === "players" && <PlayersTab dive={dive} dives={dives} onPick={setDive} onDives={gotDives} onMsg={setMsg} />}
       {tab === "prompts" && <Prompts onMsg={setMsg} onSaved={showToast} view={viewing} onViewed={viewed} onSchedule={() => setTab("schedule")} />}
       {tab === "schedule" && <ScheduleTab onMsg={setMsg} />}
       {tab === "import" && <Import onMsg={setMsg} onSaved={showToast} />}
