@@ -173,14 +173,17 @@ campus-building,Ackermann Union,now:ackerman,extra letter counts at once
 campus-building,Engneering V,now:eng5,the slip is in the long word; the short last word V is in the name
 campus-building,Melnits,now:melnitz,one slip counts at once
 campus-building,Bunches,now:bunche,extra final s on a long name is an ordinary one-slip typo
-campus-building,Engineering VII,ask:eng6,last word VII is not a word of Engineering VI so it is only offered
-campus-building,Engineering IIV,ask:eng4,last word IIV is not a word of Engineering IV so it is only offered
-campus-building,Boelter Hal,ask:boelter,last word hal is 3 letters and not a word of the name
+campus-building,Engineering VII,ask:eng6,last word VII is a Roman numeral not in Engineering VI so it is only offered
+campus-building,Engineering IIV,ask:eng4,last word IIV is 3 letters and Engineering IV ends in a 2-letter word
+campus-building,Boelter Hal,now:boelter,last word hal is 3 letters and the name ends in a 4-letter word
 campus-building,Cerckhoff,ask:kerckhoff,one slip but the first letter changed
 campus-building,Kirckhofff,ask:kerckhoff,two slips are only offered
 campus-building,Pauly,ask:pauley,5 letters is too short to count a typo
 campus-building,Royse,ask:royce,5 letters is too short to count a typo
 campus-building,Kaplin Hal,ask:kaplan,two slips are only offered
+campus-building,Royce Hal,now:royce,last word hal is 3 letters and the name ends in a 4-letter word
+campus-building,Life Science 1,ask:lifesci,last word is a digit
+campus-building,Life Science B,ask:lifesci,last word is one letter
 campus-building,csni,ask:cnsi,weak: two neighbours swapped in a 4-letter abbreviation
 campus-building,ryl,ask:yrl,weak: two neighbours swapped in a 3-letter abbreviation
 campus-building,Dodds,ask:dodd,weak: one extra final s

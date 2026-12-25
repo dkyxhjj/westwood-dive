@@ -55,11 +55,26 @@ export function maxEdits(len: number): number {
   return 2;
 }
 
+/** A Roman numeral, as typed in a name ("iv", "xii"). */
+const ROMAN = /^(?=[mdclxvi])m*(c[md]|d?c{0,3})(x[cl]|l?x{0,3})(i[xv]|v?i{0,3})$/;
+
+/**
+ * Whether the typed last word lets a one-slip typo count at once. A word of the matched name
+ * always does. Otherwise: 1 or 2 letters, a digit or a Roman numeral never do (so "Engineering V"
+ * or "Engineering 5" doesn't become "Engineering IV"); 3 letters only when the name's last word
+ * has 4 or more ("Boelter Hal"); 4 or more letters always do.
+ */
+export function lastWordCounts(last: string, name: string[]): boolean {
+  if (name.includes(last)) return true;
+  if (last.length <= 2 || /\p{N}/u.test(last) || ROMAN.test(last)) return false;
+  if (last.length === 3) return (name.at(-1)?.length ?? 0) >= 4;
+  return true;
+}
+
 /**
  * Whether a match counts the moment it's submitted: the answer's own name, a listed alias, or a
  * clear-winner typo of one slip, when what was typed has 6 or more letters, keeps the name's first
- * letter, and ends in a word of 3 letters or fewer only if that word is in the name too (so
- * "Engineering V" doesn't become "Engineering IV"). Anything else near gets "Did you mean".
+ * letter, and its last word passes `lastWordCounts`. Anything else near gets "Did you mean".
  */
 export function countsAtOnce(m: MatchResult): boolean {
   if (!m.ok) return false;
@@ -67,11 +82,10 @@ export function countsAtOnce(m: MatchResult): boolean {
   if (m.distance !== 1 || !m.via) return false;
   const typed = m.via.typed.join("");
   const name = m.via.name.join("");
-  const last = m.via.typed.at(-1)!;
-  return typed.length >= 6 && typed[0] === name[0] && (last.length > 3 || m.via.name.includes(last));
+  return typed.length >= 6 && typed[0] === name[0] && lastWordCounts(m.via.typed.at(-1)!, m.via.name);
 }
 
-/** Edits allowed for a weak match of this length: one more than a typo gets from 7 letters on. */
+/** Edits allowed for a weak match of this length: 2 for 7 to 11 letters, 3 for 12 or more. */
 export function weakEdits(len: number): number {
   if (len < 7) return 0;
   if (len <= 11) return 2;
