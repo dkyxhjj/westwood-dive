@@ -6,8 +6,8 @@ import { checkPrompt, parseGuesses } from "@/lib/promptCheck";
 import { importText } from "@/lib/importOverwrite";
 import { runImport, type ImportRequest } from "@/lib/importPrompt";
 import { addAlias, deleteAnswer, getPromptOr404, withEditedAnswer, withNewAnswer, type EditAnswerInput, type NewAnswerInput } from "@/lib/content";
-import { compileMatcher } from "@/lib/matcher";
 import { normalize } from "@/lib/normalize";
+import { promptRow } from "@/lib/promptList";
 import { byUse, pickable, playerCount, PROMPTS_PER_DIVE, editQueuedDive, moveQueuedDive, publishNewDive, publishScheduledNow, queueDive, removePrompt, removeQueuedDive, replaceCurrentDive, restorePrompt, useCounts } from "@/lib/schedule";
 import { TIERS } from "@/lib/scoring";
 import { savedTheme, THEME_SETTING } from "@/lib/activeTheme";
@@ -70,15 +70,24 @@ async function GETx(req: Request, ctx: Ctx) {
     return json({ ...(await store.promptUsage(p.id)), answers: activeAnswers(p).length });
   }
 
-  if (section === "prompts") {
-    const prompts = await store.listPrompts();
-    const uses = useCounts(await store.listDailies());
-    return json({
-      normalMin: MIN_ANSWERS_TO_APPROVE,
-      prompts: prompts
-        .sort(byUse(uses))
-        .map((p) => ({ ...p, answers: activeAnswers(p), minAnswers: minAnswersFor(p), timesUsed: uses.get(p.id) ?? 0, warnings: compileMatcher(p).warnings })),
-    });
+  // GET /api/admin/prompts/{id}  one prompt with its answers, and its row in the list
+  if (section === "prompts" && path.length === 2) {
+    const [p, dailies] = await Promise.all([getPromptOr404(path[1]), store.listDailies()]);
+    return json({ prompt: { ...p, answers: activeAnswers(p) }, row: promptRow(p, useCounts(dailies).get(p.id) ?? 0) });
+  }
+  if (section === "prompts" && path.length === 1) {
+    // GET /api/admin/prompts?ids=a,b  those prompts with their answers (Test this dive); unknown ids are left out
+    const ids = new URL(req.url).searchParams.get("ids");
+    if (ids !== null) {
+      const wanted = [...new Set(ids.split(","))].filter(Boolean);
+      if (wanted.length > PROMPTS_PER_DIVE) throw new GameError("bad_body");
+      const found = await Promise.all(wanted.map((id) => store.getPrompt(id)));
+      return json({ prompts: found.filter((p) => !!p).map((p) => ({ ...p, answers: activeAnswers(p) })) });
+    }
+    // GET /api/admin/prompts  the list, without answers: every list together is megabytes
+    const [prompts, dailies] = await Promise.all([store.listPrompts(), store.listDailies()]);
+    const uses = useCounts(dailies);
+    return json({ normalMin: MIN_ANSWERS_TO_APPROVE, prompts: prompts.sort(byUse(uses)).map((p) => promptRow(p, uses.get(p.id) ?? 0)) });
   }
 
   // GET /api/admin/review?dive=N&view=open|filtered|archived|dismissed&all=1

@@ -34,10 +34,10 @@ async function call(handler: typeof POST, path: string[], body?: object) {
   return { status: res.status, body: await res.json() };
 }
 const addInPrompts = (answerId: string, alias: string) => call(POST, ["prompts", "halls", "aliases"], { answerId, alias });
-/** The prompt as the admin's Prompts tab gets it after reloading. */
+/** The prompt as the admin's Prompts tab gets it when it's opened. */
 const listed = async (answerId: string) => {
-  const { body } = await call(GET, ["prompts"]);
-  const answers: Answer[] = body.prompts.find((p: { id: string }) => p.id === "halls").answers;
+  const { body } = await call(GET, ["prompts", "halls"]);
+  const answers: Answer[] = body.prompt.answers;
   return answers.find((a) => a.id === answerId)!.aliases.map((a) => a.text);
 };
 /** A player types `text` on the dive's first prompt; returns the answer it was taken as. */

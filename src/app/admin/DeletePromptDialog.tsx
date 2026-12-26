@@ -72,7 +72,7 @@ export function DeletePromptDialog({
           </p>
         )}
         {usage && !blocked && archive && (
-          <p>Players have seen it, so it will be archived, not deleted: past results, reveals, streaks and stats stay the same. It leaves the Prompts list and the dive builder, and you can restore it from Show archived.</p>
+          <p>Players have seen it, so it will be archived, not deleted: past results, reveals, streaks and stats stay the same. It moves to the Archive list and leaves the dive builder, and you can restore it from there.</p>
         )}
         {usage && !blocked && !archive && <p>This permanently deletes the prompt and its answer list. This can&apos;t be undone.</p>}
         {error && <p className="text-error">{error}</p>}

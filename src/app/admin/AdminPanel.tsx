@@ -19,6 +19,7 @@ import { num, plural } from "./stats/shared";
 import { FIRST_TAB, TAB_ROWS, type Tab } from "./tabs";
 import { DiveCard, Views } from "./Water";
 import { ApiError, btn, call, post, primary, danger, dangerOutline } from "./shared";
+import { shelfOf, tierList, type PromptRow, type Shelf } from "@/lib/promptList";
 import { TIERS } from "@/lib/scoring";
 import type { PreviewRow, Problem } from "@/lib/importAnswers";
 import type { OverwritePlan, OverwriteTarget } from "@/lib/importPrompt";
@@ -45,7 +46,7 @@ export function AdminPanel() {
   const gotDives = useCallback((next: number[]) => setDives((had) => (had.join() === next.join() ? had : next)), []);
 
   useEffect(() => {
-    call("/api/admin/prompts")
+    call("/api/admin/session")
       .then(() => setAuthed(true))
       .catch(() => setAuthed(false));
   }, []);
@@ -320,112 +321,137 @@ function CompleteSetBox({ checked, min, onChange }: { checked: boolean; min?: nu
   );
 }
 
-type AdminPrompt = Prompt & { warnings: string[]; minAnswers: number; timesUsed: number };
+const SHELVES: { id: Shelf; name: string; line: string; sand: string; empty: string }[] = [
+  { id: "new", name: "Unused", line: "not used yet", sand: "Never in a dive, A to Z. Once a prompt is in a dive it moves to Used by itself.", empty: "Every prompt has been used." },
+  { id: "used", name: "Used", line: "used in a dive", sand: "Sorted by how many dives each prompt has been in, fewest first, then A to Z.", empty: "No prompt has been in a dive yet." },
+  { id: "archive", name: "Archive", line: "in the archive", sand: "Archived or retired. They can't go in a dive, but past results still use them.", empty: "The archive is empty." },
+];
 
 function Prompts({ onMsg, onSaved, view, onViewed, onSchedule }: { onMsg: (m: string) => void; onSaved: (t: Toast) => void; view: string | null; onViewed: () => void; onSchedule: () => void }) {
-  const [prompts, setPrompts] = useState<AdminPrompt[] | null>(null);
-  const [deleting, setDeleting] = useState<AdminPrompt | null>(null);
-  /** Lists only archived prompts (deleted after being played), each with Restore. */
-  const [showArchived, setShowArchived] = useState(false);
+  const [prompts, setPrompts] = useState<PromptRow[] | null>(null);
+  /** The prompts opened so far, with their answers. */
+  const [full, setFull] = useState<Record<string, Prompt>>({});
+  /** The prompt whose answers couldn't be loaded, and why. */
+  const [failed, setFailed] = useState<{ id: string; why: string } | null>(null);
+  const [deleting, setDeleting] = useState<PromptRow | null>(null);
+  const [shelf, setShelf] = useState<Shelf>("new");
   const [open, setOpen] = useState<string | null>(null);
-  const [adding, setAdding] = useState<AdminPrompt | null>(null);
+  const [adding, setAdding] = useState<PromptRow | null>(null);
   const [normalMin, setNormalMin] = useState<number>();
   const [query, setQuery] = useState("");
   const load = useCallback(
     () =>
-      call<{ normalMin: number; prompts: AdminPrompt[] }>("/api/admin/prompts").then((d) => {
+      call<{ normalMin: number; prompts: PromptRow[] }>("/api/admin/prompts").then((d) => {
         setNormalMin(d.normalMin);
         setPrompts(d.prompts);
       }),
     [],
   );
   useEffect(() => {
-    void load();
-  }, [load]);
+    load().catch((e: Error) => onMsg(e.message));
+  }, [load, onMsg]);
+  /** One prompt again from the server, its answers and its row; the others are left alone. */
+  const reload = useCallback(async (id: string) => {
+    const { prompt, row } = await call<{ prompt: Prompt; row: PromptRow }>(`/api/admin/prompts/${id}`);
+    setFull((all) => ({ ...all, [id]: prompt }));
+    setPrompts((all) => all && all.map((p) => (p.id === id ? row : p)));
+  }, []);
+  const openPrompt = useCallback(
+    (id: string) => {
+      setFailed(null);
+      reload(id).catch((e: Error) => setFailed({ id, why: e.message }));
+    },
+    [reload],
+  );
+  const missing = open && !full[open] ? open : null;
+  useEffect(() => {
+    if (missing) openPrompt(missing);
+  }, [missing, openPrompt]);
   const loaded = !!prompts;
   useEffect(() => {
     if (!view || !loaded) return;
     setQuery("");
-    setShowArchived(!!prompts?.find((p) => p.id === view)?.archivedAt);
+    const viewed = prompts?.find((p) => p.id === view);
+    if (viewed) setShelf(shelfOf(viewed));
     setOpen(view);
     onViewed();
     requestAnimationFrame(() => document.getElementById(`prompt-${view}`)?.scrollIntoView({ block: "start" }));
   }, [view, loaded, onViewed]);
-  async function run(f: () => Promise<unknown>) {
+  async function run(id: string, f: () => Promise<unknown>) {
     try {
       await f();
-      await load();
+      await reload(id);
     } catch (e) {
       onMsg((e as Error).message);
     }
   }
   /** Changes a prompt's own fields, then says so. */
-  function save(p: AdminPrompt, change: { status?: string; text?: string; sourceNote?: string; completeSet?: boolean }) {
-    void run(async () => {
+  function save(p: PromptRow, change: { status?: string; text?: string; sourceNote?: string; completeSet?: boolean }) {
+    void run(p.id, async () => {
       await call(`/api/admin/prompts/${p.id}`, { method: "PATCH", body: JSON.stringify(change) });
       onSaved({
         kind: change.status ? statusSave(change.status) : "updated",
         promptId: p.id,
         text: change.text?.trim() || p.text,
         category: p.category,
-        tiers: p.answers.map((a) => a.tier ?? a.rankTier),
+        tiers: tierList(p.tiers),
       });
     });
   }
-  const toast = (p: AdminPrompt, kind: Toast["kind"]) => onSaved({ kind, promptId: p.id, text: p.text, category: p.category, tiers: p.answers.map((a) => a.tier ?? a.rankTier) });
-  function restore(p: AdminPrompt) {
-    void run(async () => {
+  const toast = (p: PromptRow, kind: Toast["kind"]) => onSaved({ kind, promptId: p.id, text: p.text, category: p.category, tiers: tierList(p.tiers) });
+  function restore(p: PromptRow) {
+    void run(p.id, async () => {
       await call(`/api/admin/prompts/${p.id}/restore`, { method: "POST" });
       toast(p, "restored");
     });
   }
-  if (!prompts) return null;
-  const archivedCount = prompts.filter((p) => p.archivedAt).length;
-  const listed = prompts.filter((p) => !!p.archivedAt === showArchived);
-  const shown = new Set(listed.filter((p) => promptMatches(p, query)).map((p) => p.id));
+  if (!prompts) return <p className="st-quiet">Loading the prompts…</p>;
+  const on = SHELVES.find((s) => s.id === shelf)!;
+  const listed = prompts.filter((p) => shelfOf(p) === shelf);
+  // while searching, each list's number is how many of it match, so a match elsewhere can be found
+  const matches = prompts.filter((p) => promptMatches(p, query));
+  const shown = new Set(matches.filter((p) => shelfOf(p) === shelf).map((p) => p.id));
   return (
     <>
       <DiveCard
         label="Prompts"
         big={num(listed.length)}
         line={
-          showArchived
-            ? `archived ${listed.length === 1 ? "prompt" : "prompts"}`
-            : `${listed.length === 1 ? "prompt" : "prompts"}: ${(["approved", "draft", "retired"] as const)
+          shelf === "archive"
+            ? `${listed.length === 1 ? "prompt" : "prompts"} ${on.line}`
+            : `${listed.length === 1 ? "prompt" : "prompts"} ${on.line}${listed.length ? ": " : ""}${(["approved", "draft"] as const)
                 .map((s) => [listed.filter((p) => p.status === s).length, s] as const)
                 .filter(([n]) => n > 0)
                 .map(([n, s]) => `${num(n)} ${s}`)
                 .join(", ")}`
         }
-        sand={<p>{showArchived ? "Archived prompts were deleted after being in a dive. Past results still use them." : "Sorted by how many dives each prompt has been in, fewest first, then A to Z."}</p>}
+        sand={<p>{on.sand}</p>}
       >
         <div className="dv-tools">
           <SearchBar value={query} onChange={setQuery} label="Search prompts by text or category" shown={shown.size} total={listed.length} noun="prompts" />
-          <label className="dv-check">
-            <input type="checkbox" className="h-4 w-4 accent-navy" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} />
-            Show archived ({archivedCount})
-          </label>
         </div>
-        {shown.size === 0 && listed.length > 0 && <p className="st-pcard dv-empty">No prompts match.</p>}
-        {showArchived && listed.length === 0 && <p className="st-pcard dv-empty">No archived prompts.</p>}
+        <Views label="Which prompts" value={shelf} onPick={setShelf} options={SHELVES.map((s) => [s.id, s.name, matches.filter((p) => shelfOf(p) === s.id).length])} />
+        {shown.size === 0 && listed.length > 0 && <p className="st-pcard dv-empty">{matches.length ? "No match in this list." : "No prompts match."}</p>}
+        {listed.length === 0 && <p className="st-pcard dv-empty">{on.empty}</p>}
         <ul className="dv-list">
           {listed.map((p) => {
-            const untiered = p.answers.filter((a) => !a.tier && !a.rankTier).length;
+            const untiered = p.tiers.none ?? 0;
             const isOpen = open === p.id;
+            const whole = full[p.id];
             return (
               <li key={p.id} id={`prompt-${p.id}`} className="st-pcard dv-prompt" data-picked={isOpen || undefined} hidden={!shown.has(p.id)}>
                 <button className="dv-open" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : p.id)}>
                   <span className="min-w-0 flex-1">
-                    {(p.completeSet || untiered > 0 || p.timesUsed === 0) && (
+                    {(p.completeSet || untiered > 0 || (p.timesUsed === 0 && shelf !== "new")) && (
                       <span className="st-pills mb-1">
-                        {p.timesUsed === 0 && <span className="st-pilltag st-pill-easy">Never used</span>}
+                        {p.timesUsed === 0 && shelf !== "new" && <span className="st-pilltag st-pill-easy">Never used</span>}
                         {p.completeSet && <span className="st-pilltag dv-pill-plain">Complete set</span>}
                         {untiered > 0 && <span className="st-pilltag st-pill-tough">{untiered} need a tier</span>}
                       </span>
                     )}
                     <span className="st-ptext block">{p.text}</span>
                     <span className="st-caption block">
-                      {p.category} · {plural(p.answers.length, "answer")} · <span className="whitespace-nowrap">as of {p.asOf}</span>
+                      {p.category} · {plural(p.answerCount, "answer")} · <span className="whitespace-nowrap">as of {p.asOf}</span>
                       {p.timesUsed > 0 && ` · used ${p.timesUsed === 1 ? "once" : `${p.timesUsed} times`}`}
                       {p.lastUsedOn ? ` · last used ${p.lastUsedOn}` : ""}
                     </span>
@@ -440,7 +466,7 @@ function Prompts({ onMsg, onSaved, view, onViewed, onSchedule }: { onMsg: (m: st
                     <option value="approved">approved</option>
                     <option value="retired">retired</option>
                   </select>
-                  {p.status === "draft" && p.answers.length < p.minAnswers && <span className="text-xs text-error">{p.minAnswers - p.answers.length} more to approve</span>}
+                  {p.status === "draft" && p.answerCount < p.minAnswers && <span className="text-xs text-error">{p.minAnswers - p.answerCount} more to approve</span>}
                   {p.archivedAt ? (
                     <>
                       <span className="st-caption ml-auto">Archived {new Date(p.archivedAt).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "America/Los_Angeles" })}</span>
@@ -449,13 +475,30 @@ function Prompts({ onMsg, onSaved, view, onViewed, onSchedule }: { onMsg: (m: st
                       </button>
                     </>
                   ) : (
-                    <button className={`${dangerOutline} ml-auto`} aria-label={`Delete “${p.text}”`} onClick={() => setDeleting(p)}>
-                      Delete
-                    </button>
+                    // a used prompt that is retired is in the archive already
+                    !(p.timesUsed > 0 && p.status === "retired") && (
+                      <button className={`${dangerOutline} ml-auto`} aria-label={`${p.timesUsed > 0 ? "Archive" : "Delete"} “${p.text}”`} onClick={() => setDeleting(p)}>
+                        {p.timesUsed > 0 ? "Archive" : "Delete"}
+                      </button>
+                    )
                   )}
                 </div>
                 {p.warnings.length > 0 && <p className="text-xs text-error">{p.warnings.join(" · ")}</p>}
-                {isOpen && (
+                {isOpen && !whole && (
+                  <div className="dv-inside" aria-live="polite">
+                    {failed?.id === p.id ? (
+                      <>
+                        <p className="text-error">{failed.why}</p>
+                        <button className={`${btn} self-start`} onClick={() => openPrompt(p.id)}>
+                          Try again
+                        </button>
+                      </>
+                    ) : (
+                      <p className="text-muted">Loading the answers…</p>
+                    )}
+                  </div>
+                )}
+                {isOpen && whole && (
                   <div className="dv-inside flex flex-col gap-4 text-sm">
                     <label className="flex flex-col gap-1 text-xs text-muted">
                       Prompt name
@@ -464,14 +507,14 @@ function Prompts({ onMsg, onSaved, view, onViewed, onSchedule }: { onMsg: (m: st
                     <CompleteSetBox checked={!!p.completeSet} min={normalMin} onChange={(completeSet) => save(p, { completeSet })} />
                     <label className="flex flex-col gap-1 text-xs text-muted">
                       Source note
-                      <textarea defaultValue={p.sourceNote} rows={3} onBlur={(e) => e.target.value !== p.sourceNote && save(p, { sourceNote: e.target.value })} className="field p-2 text-sm" />
+                      <textarea defaultValue={whole.sourceNote} rows={3} onBlur={(e) => e.target.value !== whole.sourceNote && save(p, { sourceNote: e.target.value })} className="field p-2 text-sm" />
                     </label>
-                    <p className="text-xs text-muted">Filler words: {p.fillers.join(", ") || "none"}</p>
-                    <MatchTest prompt={p} onChanged={load} />
+                    <p className="text-xs text-muted">Filler words: {whole.fillers.join(", ") || "none"}</p>
+                    <MatchTest prompt={whole} onChanged={() => reload(p.id)} />
                     <button className={`${primary} self-start`} onClick={() => setAdding(p)}>
                       Add answer
                     </button>
-                    <AnswerList promptId={p.id} answers={p.answers} onChanged={load} />
+                    <AnswerList promptId={p.id} answers={whole.answers} onChanged={() => reload(p.id)} />
                   </div>
                 )}
               </li>
@@ -503,7 +546,7 @@ function Prompts({ onMsg, onSaved, view, onViewed, onSchedule }: { onMsg: (m: st
           onClose={() => setAdding(null)}
           onSave={async (fields) => {
             await call(`/api/admin/prompts/${adding.id}/answers`, { method: "POST", body: JSON.stringify(fields) });
-            await load();
+            await reload(adding.id);
           }}
         />
       )}

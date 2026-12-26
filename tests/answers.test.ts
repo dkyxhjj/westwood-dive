@@ -91,8 +91,9 @@ describe("deleting an answer", () => {
     expect((await prompt()).answers.find((a) => a.id === "a0")).toMatchObject({ canonical: "Royce Quad", hidden: true });
     expect(activeAnswers(await prompt())).toHaveLength(5);
     expect(await matches("Royce Quad")).toBeNull();
-    const listed = await (await GET(new Request("http://test"), { params: Promise.resolve({ path: ["prompts"] }) })).json();
-    expect(listed.prompts.find((p: { id: string }) => p.id === "spots").answers).toHaveLength(5);
+    const listed = await (await GET(new Request("http://test"), { params: Promise.resolve({ path: ["prompts", "spots"] }) })).json();
+    expect(listed.prompt.answers).toHaveLength(5);
+    expect(listed.row.answerCount).toBe(5);
     await publishNewDive(await freshSeven()); // closes the first dive
     const reveal = await getReveal("1");
     expect(reveal.prompts[0].top.map((a) => a.answer)).toEqual(["Royce Quad"]);

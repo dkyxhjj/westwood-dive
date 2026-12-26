@@ -12,8 +12,8 @@ export const runCheck = (promptIds: string[]) => call<{ reports: SentReport[] }>
 
 /** Saves the answer's aliases without this one, read afresh so no newer alias is lost. */
 export async function removeAlias(promptId: string, answerId: string, text: string) {
-  const { prompts } = await call<{ prompts: Prompt[] }>("/api/admin/prompts");
-  const answer = prompts.find((p) => p.id === promptId)?.answers.find((a) => a.id === answerId);
+  const { prompt } = await call<{ prompt: Prompt }>(`/api/admin/prompts/${promptId}`);
+  const answer = prompt.answers.find((a) => a.id === answerId);
   if (!answer) throw new Error("That answer is no longer there.");
   const aliases = answer.aliases.map((x) => x.text).filter((t) => t !== text);
   await call(`/api/admin/prompts/${promptId}/answers/${answerId}`, { method: "PATCH", body: JSON.stringify({ aliases }) });
