@@ -54,8 +54,8 @@ export function DiveTest({ number, ids, lastDive, onClose }: { number: number; i
   async function load() {
     setLoadError(null);
     try {
-      const { prompts: all } = await call<{ prompts: Prompt[] }>("/api/admin/prompts");
-      setPrompts(new Map(all.filter((p) => ids.includes(p.id)).map((p) => [p.id, p])));
+      const { prompts: found } = await call<{ prompts: Prompt[] }>(`/api/admin/prompts?ids=${ids.map(encodeURIComponent).join()}`);
+      setPrompts(new Map(found.map((p) => [p.id, p])));
     } catch (e) {
       setLoadError((e as Error).message);
     }
@@ -121,11 +121,10 @@ export function DiveTest({ number, ids, lastDive, onClose }: { number: number; i
   }
   /** After a change is saved: that prompt again from the server, its matcher, every guess and the list check. */
   async function reload(id: string) {
-    const { prompts: all } = await call<{ prompts: Prompt[] }>("/api/admin/prompts");
-    const fresh = all.find((p) => p.id === id);
+    const { prompt: fresh } = await call<{ prompt: Prompt }>(`/api/admin/prompts/${id}`);
     setPrompts((was) => {
       const next = new Map(was);
-      if (fresh) next.set(id, fresh);
+      next.set(id, fresh);
       return next;
     });
   }
