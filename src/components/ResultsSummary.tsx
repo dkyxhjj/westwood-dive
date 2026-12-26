@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useState } from "react";
 import { AllAnswers } from "./AllAnswers";
 import type { FinishSummary } from "@/store/game";
@@ -75,7 +74,8 @@ export function YourAnswers({ summary, details }: { summary: FinishSummary; deta
   );
 }
 
-export function ResultsSummary({ summary, onReplay, revealOpen, nextAt }: { summary: FinishSummary; onReplay?: () => void; revealOpen?: boolean; nextAt?: number | null }) {
+/** What a practice run scored. `onBack` goes to the finished page of the run that counted. */
+export function ResultsSummary({ summary, onReplay, onBack, nextAt }: { summary: FinishSummary; onReplay?: () => void; onBack?: () => void; nextAt?: number | null }) {
   const theme = useTierTheme();
   const rc = isReportCard(theme);
   const results = RESULTS[theme.results];
@@ -121,17 +121,12 @@ export function ResultsSummary({ summary, onReplay, revealOpen, nextAt }: { summ
         </section>
       </div>
 
-      {!revealOpen && summary.token && <RateDive key={`rate-${summary.runId}`} runId={summary.runId} token={summary.token} />}
+      {summary.token && <RateDive key={`rate-${summary.runId}`} runId={summary.runId} token={summary.token} />}
 
       <div className="flex flex-col items-center gap-2">
         <div className="w-full">
           <ShareButton text={shareOf(theme, summary, referral?.link)} />
         </div>
-        {revealOpen && (
-          <a href="#reveal" className="text-sm text-link underline underline-offset-4">
-            See the answers
-          </a>
-        )}
       </div>
 
       <YourAnswers summary={summary} details={details} />
@@ -167,20 +162,20 @@ export function ResultsSummary({ summary, onReplay, revealOpen, nextAt }: { summ
             Practice again
           </button>
         )}
-        <Link href={`/results/${summary.puzzleNumber}`} className="chunk w-full bg-cream px-6 py-2.5 text-center font-semibold text-navy">
-          Results page
-        </Link>
+        {onBack && (
+          <button type="button" onClick={onBack} className="chunk w-full bg-cream px-6 py-2.5 text-center font-semibold text-navy">
+            Back to your results
+          </button>
+        )}
         <ReportMissed key={`report-${summary.runId}`} {...report} ghost />
       </div>
 
-      {!revealOpen && (
-        <div className="flex flex-col items-center gap-1.5 text-center">
-          <p className="rounded-full border-2 border-navy bg-[#fff8e7] px-3 py-0.5 font-display text-sm font-medium text-navy" aria-live="off">
-            {nextAt ? <Countdown at={nextAt} /> : "Next dive coming soon"}
-          </p>
-          <p className="text-sm text-[#fff8e7]/70">This dive&apos;s full reveal opens when it&apos;s out.</p>
-        </div>
-      )}
+      <div className="flex flex-col items-center gap-1.5 text-center">
+        <p className="rounded-full border-2 border-navy bg-[#fff8e7] px-3 py-0.5 font-display text-sm font-medium text-navy" aria-live="off">
+          {nextAt ? <Countdown at={nextAt} /> : "Next dive coming soon"}
+        </p>
+        <p className="text-sm text-[#fff8e7]/70">This dive&apos;s full reveal opens when it&apos;s out.</p>
+      </div>
     </div>
   );
 }

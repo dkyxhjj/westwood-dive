@@ -76,10 +76,10 @@ describe("the finished screen", () => {
         children: createElement(DoneView, { played: { ...played, token: "t" }, streak: null, mine: { dives: 1, average: 300 }, runs: null, copy: "idle", onShare: () => {}, onPractice: () => {} }),
       }),
     ).replace(/<!-- -->/g, "");
-    const order = ["Report card", "Your answers", ">Share<", "How was this dive", "Next dive", "Practice run", "How to play", "Full results"].map((t) => html.indexOf(t));
+    const order = ["Report card", "Your answers", ">Share<", "How was this dive", "Next dive", "Practice run", "How to play"].map((t) => html.indexOf(t));
     expect(order).not.toContain(-1);
     expect(order).toEqual([...order].sort((a, b) => a - b));
-    expect(html).not.toMatch(/Share result|See all answers|Your dives|Dives played|Friends invited/);
+    expect(html).not.toMatch(/Full results|See answers|href="\/results|Share result|See all answers|Your dives|Dives played|Friends invited/);
     expect(html.match(/>Share/g)).toHaveLength(1);
     // everything on it turns cream
     expect(html).toContain("rc-page");

@@ -62,7 +62,9 @@ describe("results page", () => {
     for (const text of ["Your answers", "Dive #1", first, "Zorbleville", "line-through", "No match", "Out of air", "No answer", "+0", "Report a missed answer", "6 missed"]) expect(html).toContain(text);
     for (const s of summary.slots) expect(html).toContain(s.prompt.replace(/&/g, "&amp;"));
     expect(html).not.toContain("truncate");
-    expect(html).not.toContain("See the answers");
-    expect(renderToStaticMarkup(createElement(ResultsSummary, { summary, revealOpen: true }))).toContain("#reveal");
+    expect(html).not.toContain("/results/");
+    // only once there's a counted run to go back to
+    expect(html).not.toContain("Back to your results");
+    expect(renderToStaticMarkup(createElement(ResultsSummary, { summary, onBack: () => {} }))).toContain("Back to your results");
   });
 });

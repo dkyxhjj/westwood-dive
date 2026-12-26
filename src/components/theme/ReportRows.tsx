@@ -26,6 +26,8 @@ function ReportRow({ played, index, detail }: { played: FinishSummary; index: nu
     : typed
       ? `You typed “${typed}”, which isn't on the list.`
       : null;
+  // under the list, except on a miss, where it comes first
+  const report = <ReportMissed runId={played.runId} date={played.date} token={played.token} link promptId={detail?.promptId} promptText={slot.prompt} />;
   return (
     <li className="rc-row">
       <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="flex min-h-12 w-full items-center gap-2 py-2 text-left">
@@ -47,8 +49,9 @@ function ReportRow({ played, index, detail }: { played: FinishSummary; index: nu
       {open && (
         <div className="flex flex-col gap-2 pb-3 pt-1">
           {line && <p className="text-sm font-semibold">{line}</p>}
-          {!slot.tier && <ReportMissed runId={played.runId} date={played.date} token={played.token} link promptId={detail?.promptId} promptText={slot.prompt} />}
+          {!slot.tier && report}
           <AnswerList dive={played.puzzleNumber} index={index} version={played.version ?? 1} Rows={GradeTabs} />
+          {slot.tier && report}
         </div>
       )}
     </li>

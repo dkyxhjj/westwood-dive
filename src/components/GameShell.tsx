@@ -498,7 +498,7 @@ export function GameShell() {
           {g.summary.counted ? (
             <DoneScreen nextAt={today?.nextAt} reminders={!!today?.reminders} roasts={!!today?.roasts} played={g.summary} streak={shown} onPractice={startDive} />
           ) : (
-            <ResultsSummary summary={g.summary} onReplay={startDive} nextAt={today?.nextAt} />
+            <ResultsSummary summary={g.summary} onReplay={startDive} onBack={played?.counted ? g.reset : undefined} nextAt={today?.nextAt} />
           )}
         </div>
         {leaving?.toDone &&
