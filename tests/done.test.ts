@@ -64,7 +64,7 @@ describe("the finished screen", () => {
     const html = renderToStaticMarkup(
       createElement(TierThemeProvider, { id: "report-card", children: createElement(DoneView, { played: full, streak: null, mine: { dives: 1, average: 370 }, runs: null, betterThan: 62, copy: "idle", onShare: () => {}, onPractice: () => {} }) }),
     ).replace(/<!-- -->/g, "");
-    for (const text of ["Report card", "Overall grade B", "Grade A+", "/700", "Avg this dive: 370"]) expect(html, text).toContain(text);
+    for (const text of ["Report card", "Overall grade C", "Grade A+", "/700", "Avg this dive: 370"]) expect(html, text).toContain(text);
     expect(html).not.toMatch(/Full dive|Better than|You 305|Avg 370/);
     expect(render({ dives: 1, average: null }, null, "report-card")).not.toContain("Avg this dive");
   });

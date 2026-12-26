@@ -4,11 +4,11 @@ import type { TierName } from "./types";
 /** The overall grade's score ranges, as points out of OVERALL_OUT_OF. Highest first. */
 export const OVERALL_OUT_OF = 700;
 export const OVERALL_FLOORS: { tier: TierName | null; from: number }[] = [
-  { tier: "Legendary", from: 400 }, // A+ 400+
-  { tier: "Epic", from: 325 }, // A 325–399
-  { tier: "Rare", from: 250 }, // B 250–324
-  { tier: "Uncommon", from: 150 }, // C 150–249
-  { tier: "Common", from: 50 }, // D 50–149
+  { tier: "Legendary", from: 500 }, // A+ 500+
+  { tier: "Epic", from: 425 }, // A 425–499
+  { tier: "Rare", from: 350 }, // B 350–424
+  { tier: "Uncommon", from: 200 }, // C 200–349
+  { tier: "Common", from: 50 }, // D 50–199
   { tier: null, from: 0 }, // F 0–49
 ];
 
