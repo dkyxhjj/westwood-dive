@@ -69,17 +69,18 @@ describe("the finished screen", () => {
     expect(render({ dives: 1, average: null }, null, "report-card")).not.toContain("Avg this dive");
   });
 
-  it("orders a report card's page: card, rating, share, stats, answers, links", () => {
+  it("orders a report card's page: card, share, rating, next dive, links, with each answer on the card once", () => {
     const html = renderToStaticMarkup(
       createElement(TierThemeProvider, {
         id: "report-card",
         children: createElement(DoneView, { played: { ...played, token: "t" }, streak: null, mine: { dives: 1, average: 300 }, runs: null, copy: "idle", onShare: () => {}, onPractice: () => {} }),
       }),
     ).replace(/<!-- -->/g, "");
-    // the next dive's countdown sits right under Share result, before the stats
-    const order = ["Report card", "How was this dive", "Share result", "Next dive", "Streak", "Your answers", "See answers", "Practice run", "How to play"].map((t) => html.indexOf(t));
+    const order = ["Report card", "Your answers", ">Share<", "How was this dive", "Next dive", "Practice run", "How to play", "Full results"].map((t) => html.indexOf(t));
     expect(order).not.toContain(-1);
     expect(order).toEqual([...order].sort((a, b) => a - b));
+    expect(html).not.toMatch(/Share result|See all answers|Your dives|Dives played|Friends invited/);
+    expect(html.match(/>Share/g)).toHaveLength(1);
     // everything on it turns cream
     expect(html).toContain("rc-page");
   });
@@ -91,10 +92,11 @@ describe("the finished screen", () => {
           id: "report-card",
           children: createElement(DoneView, { played, streak: { last: played.puzzleNumber, current, best: 3 }, mine: null, runs: null, reminders, copy: "idle", onShare: () => {}, onPractice: () => {} }),
         }),
-      ).replace(/<!-- -->/g, "");
+      ).replace(/<!-- -->|<\/?span[^>]*>/g, "");
     const html = view(1);
     expect(html).toContain(`Play Dive #${played.puzzleNumber + 1} to make it a 2-dive streak`);
-    expect(html.indexOf("Share result")).toBeLessThan(html.indexOf("to make it a"));
+    expect(html.indexOf(">Share<")).toBeLessThan(html.indexOf("to make it a"));
+    expect(view(7)).toContain("to make it an 8-dive streak");
     expect(view(4)).toContain("to make it a 5-dive streak");
     expect(view(0)).not.toContain("to make it a");
     expect(view(0)).not.toMatch(/keep your streak/i);

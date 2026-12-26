@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { TierChip } from "./TierChip";
 import { useTierTheme } from "./theme/TierThemeProvider";
 import { isReportCard } from "@/lib/tierThemes";
@@ -62,26 +62,35 @@ export function AnswerRows({ list }: { list: List }) {
 }
 
 /**
- * The "See all answers" toggle under one prompt. The server decides whether this player may have
- * the list. `version` hides a list from a newer version of the dive than the result beside it.
+ * One prompt's whole list, asked for each time it's shown so the percentages are current. The
+ * server decides whether this player may have it. `version` hides a list from a newer version of
+ * the dive than the result beside it.
  */
-export function AllAnswers({ dive, index, version }: { dive: number; index: number; version?: number }) {
-  const [open, setOpen] = useState(false);
+export function AnswerList({ dive, index, version }: { dive: number; index: number; version?: number }) {
   const [list, setList] = useState<List | null>(null);
   const [error, setError] = useState("");
-  const rc = isReportCard(useTierTheme());
+  useEffect(() => {
+    let live = true;
+    void (async () => {
+      const res = await fetch(`/api/answers?dive=${dive}&prompt=${index}`).catch(() => null);
+      const data = await res?.json().catch(() => null);
+      if (!live) return;
+      if (!res?.ok || !data) setError(data?.error === "list_locked" ? "Finish a run on this dive to see its answers." : "Couldn't load the answers. Try again.");
+      else if (version !== undefined && data.version !== version) setError("This dive was replaced, so its old list is gone.");
+      else setList(data);
+    })();
+    return () => {
+      live = false;
+    };
+  }, [dive, index, version]);
+  return error ? <p className="text-sm">{error}</p> : list ? <AnswerRows list={list} /> : <p className="text-sm text-muted">Loading…</p>;
+}
 
-  async function toggle() {
-    setOpen(!open);
-    if (open) return;
-    // asked for again each time it's opened, so the percentages are current
-    setError("");
-    const res = await fetch(`/api/answers?dive=${dive}&prompt=${index}`).catch(() => null);
-    const data = await res?.json().catch(() => null);
-    if (!res?.ok) setError(data?.error === "list_locked" ? "Finish a run on this dive to see its answers." : "Couldn't load the answers. Try again.");
-    else if (version !== undefined && data.version !== version) setError("This dive was replaced, so its old list is gone.");
-    else setList(data);
-  }
+/** The "See all answers" toggle under one prompt. */
+export function AllAnswers({ dive, index, version }: { dive: number; index: number; version?: number }) {
+  const [open, setOpen] = useState(false);
+  const rc = isReportCard(useTierTheme());
+  const toggle = () => setOpen(!open);
 
   return (
     <div className={rc ? "px-4 pb-4" : "px-3 pb-3"}>
@@ -99,7 +108,7 @@ export function AllAnswers({ dive, index, version }: { dive: number; index: numb
       )}
       {open && (
         <div className="mt-2">
-          {error ? <p className="text-sm">{error}</p> : list ? <AnswerRows list={list} /> : <p className="text-sm text-muted">Loading…</p>}
+          <AnswerList dive={dive} index={index} version={version} />
         </div>
       )}
     </div>

@@ -8,13 +8,15 @@ import { FullDiveBadge } from "./FullDiveBadge";
 import { RankLine, useRank } from "./RankLine";
 import { RateDive } from "./RateDive";
 import { Countdown } from "./Countdown";
-import { cardColor, FriendsInvited, InviteCard } from "./referral/InviteCard";
+import { cardColor, InviteCard, InviteRow } from "./referral/InviteCard";
 import { refreshReferral, useReferral } from "./referral/useReferral";
 import type { MyReferral } from "@/lib/referrals";
-import { FriendResult, shareOf, useDetails, YourAnswers } from "./ResultsSummary";
+import { FriendResult, shareOf } from "./ResultsSummary";
 import { tierLine } from "./ScoreSquares";
 import { RESULTS } from "./theme/parts";
-import { Roast } from "./theme/Roast";
+import { ReportRows } from "./theme/ReportRows";
+import { Roast, ShareRun, useRoast } from "./theme/Roast";
+import { aStreak, Tomorrow } from "./Tomorrow";
 import { countShareTap } from "@/lib/shareTap";
 import { useTierTheme } from "./theme/TierThemeProvider";
 import { isReportCard } from "@/lib/tierThemes";
@@ -64,7 +66,7 @@ function ComeBack({ dive, streak, nextAt, reminders }: { dive: number; streak: n
       </p>
       {streak > 0 && (
         <p className="streak-next text-sm font-semibold text-heading">
-          Play Dive #{dive + 1} to make it a {streak + 1}-dive streak
+          Play Dive #{dive + 1} to make it {aStreak(streak + 1)}
         </p>
       )}
       {reminders && <RemindMe />}
@@ -171,10 +173,10 @@ export function DoneView({
   const results = RESULTS[theme.results];
   const { Head, Tally, Corner } = results;
   const rc = isReportCard(theme);
-  // only a report card lists the answers here
-  const details = useDetails(played.runId, rc ? played.token : undefined);
   // the bear's roast: a counted run, Report Card, and the admin's switch on; its bear replaces the corner one
   const roasting = rc && roasts && played.counted && played.slots.length > 0;
+  const roast = useRoast(played, roasting);
+  const text = shareOf(theme, played, referral?.link);
   const stats = (
     <>
       <div className="flex w-full items-stretch gap-2">
@@ -202,11 +204,10 @@ export function DoneView({
         <section className={`paper pool-card relative w-full overflow-hidden ${results.bare ? results.card : "px-3 pb-8 pt-5"}`} style={cardColor(referral, rc)}>
           {results.wave && <Wave />}
           <div className="relative flex flex-col items-center gap-2">
-            <Head slots={played.slots} total={played.totalScore} max={played.maxScore} average={mine?.average ?? null} runId={played.runId} />
-            {rc && <FriendsInvited me={referral} />}
+            <Head slots={played.slots} total={played.totalScore} max={played.maxScore} average={mine?.average ?? null} runId={played.runId} rows={rc ? <ReportRows played={played} /> : undefined} />
             <Tally slots={played.slots} />
             <FriendResult summary={played} />
-            {roasting && <Roast key={`roast-${played.runId}`} played={played} text={shareOf(theme, played, referral?.link)} onShared={() => countShareTap("roast", played.puzzleNumber)} />}
+            {roasting && <Roast key={`roast-${played.runId}`} played={played} pick={roast.pick} />}
             {!results.bare && (
               <>
                 <FullDiveBadge slots={played.slots} />
@@ -219,31 +220,38 @@ export function DoneView({
       </div>
 
       {rc ? (
-        // the rating right under the report card, where players see it; then sharing, the stats and the answers
+        // one Share right under the card, then the rating until it's given, tomorrow, the invite and the small links
         <>
+          <ShareRun key={`share-${played.runId}`} {...roast} text={text} copy={copy} onScore={onShare} onRoast={() => countShareTap("roast", played.puzzleNumber)} />
           {played.token && <RateDive key={`rate-${played.runId}`} runId={played.runId} token={played.token} />}
-          {share}
-          {stats}
-          <YourAnswers summary={played} details={details} />
+          <Tomorrow dive={played.puzzleNumber} streak={streak} nextAt={nextAt} reminders={reminders} />
+          {referral && <InviteRow me={referral} onColor={onColor} />}
+          <nav aria-label="More" className="rc-more">
+            <button type="button" onClick={onPractice}>
+              Practice run
+            </button>
+            <Link href="/how-to-play">How to play</Link>
+            <Link href={`/results/${played.puzzleNumber}`}>Full results</Link>
+          </nav>
         </>
       ) : (
         <>
           {stats}
           {share}
+          <Link href={`/results/${played.puzzleNumber}`} className="chunk w-full bg-cream px-6 py-2.5 font-semibold text-navy">
+            See answers
+          </Link>
+          <nav aria-label="More" className="mt-3 grid w-full grid-cols-2 gap-3">
+            <button onClick={onPractice} className="ghost-btn">
+              Practice run
+              <span className="ghost-btn-sub">doesn&apos;t count</span>
+            </button>
+            <Link href="/how-to-play" className="ghost-btn">
+              How to play
+            </Link>
+          </nav>
         </>
       )}
-      <Link href={`/results/${played.puzzleNumber}`} className="chunk w-full bg-cream px-6 py-2.5 font-semibold text-navy">
-        See answers
-      </Link>
-      <nav aria-label="More" className="mt-3 grid w-full grid-cols-2 gap-3">
-        <button onClick={onPractice} className="ghost-btn">
-          Practice run
-          <span className="ghost-btn-sub">doesn&apos;t count</span>
-        </button>
-        <Link href="/how-to-play" className="ghost-btn">
-          How to play
-        </Link>
-      </nav>
     </div>
   );
 }

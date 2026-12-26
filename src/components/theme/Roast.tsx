@@ -10,9 +10,10 @@ import { Mascot } from "./Mascot";
 import { useTierTheme } from "./TierThemeProvider";
 
 /** The roast saved for this run (or picked now), read after the page shows. Running twice picks once. */
-function useRoastPick(played: FinishSummary): RoastPick | null {
+function useRoastPick(played: FinishSummary, on: boolean): RoastPick | null {
   const [pick, setPick] = useState<{ runId: string; pick: RoastPick | null } | null>(null);
   useEffect(() => {
+    if (!on) return;
     let storage: Storage | null = null;
     try {
       storage = window.localStorage;
@@ -20,8 +21,8 @@ function useRoastPick(played: FinishSummary): RoastPick | null {
       // blocked: the pick comes from a hash of the run id instead
     }
     setPick({ runId: played.runId, pick: rememberRoast(played.runId, played.slots, storage) });
-  }, [played.runId, played.slots]);
-  return pick?.runId === played.runId ? pick.pick : null;
+  }, [on, played.runId, played.slots]);
+  return on && pick?.runId === played.runId ? pick.pick : null;
 }
 
 /**
@@ -88,22 +89,46 @@ function SaveDialog({ file, onClose }: { file: File; onClose: () => void }) {
   );
 }
 
-/**
- * The bear's roast at the foot of a counted run's report card, and "Share the roast". The line
- * is ordinary text, `{x}` included (never HTML: in the typed group it's what the player typed).
- * The shared picture hides `{x}` behind a bar. `text` is what Share result sends.
- */
-export function Roast({ played, text, onShared }: { played: FinishSummary; text: string; onShared: () => void }) {
-  const pick = useRoastPick(played);
-  const picture = usePicture(played, pick);
-  const [saving, setSaving] = useState<File | null>(null);
+/** The finished page's roast: the line for this run and its picture. `on` is off for practice, Classic and the switch off. */
+export function useRoast(played: FinishSummary, on: boolean) {
+  const picked = useRoastPick(played, on);
+  return { pick: picked, picture: usePicture(played, picked) };
+}
+
+/** The bear's roast at the foot of a counted run's report card: ordinary text, `{x}` included (never HTML). */
+export function Roast({ played, pick }: { played: FinishSummary; pick: RoastPick | null }) {
   if (!pick) return null;
   const x = roastX(pick, played.slots);
   const mood = mascotMood(overallTier(played.totalScore, played.maxScore));
+  return (
+    <div className="rc-roast-wrap w-full">
+      <div className="rc-roast">
+        <Mascot key={mood} mood={mood} size={64} />
+        <p className="rc-roast-bubble">
+          {roastParts(pick.id).map((part, i) => (part === null ? <span key={i}>{x}</span> : part))}
+        </p>
+      </div>
+    </div>
+  );
+}
 
-  async function share() {
+/**
+ * The page's one Share button. With a roast it opens into two, "Share roast" (the picture, answer
+ * hidden behind a bar) and "Share score" (the text); without one it shares the score at once.
+ */
+export function ShareRun({ pick, picture, text, copy, onScore, onRoast }: { pick: RoastPick | null; picture: File | "failed" | null; text: string; copy: "idle" | "copied" | "failed"; onScore: () => void; onRoast: () => void }) {
+  const [open, setOpen] = useState(false);
+  const [saving, setSaving] = useState<File | null>(null);
+  const first = useRef<HTMLDivElement>(null);
+  const choice = !!pick && picture !== "failed";
+  useEffect(() => {
+    // the button just pressed is gone: keep the keyboard's place
+    if (open) first.current?.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus({ preventScroll: true });
+  }, [open]);
+
+  async function shareRoast() {
     if (!(picture instanceof File)) return;
-    onShared();
+    onRoast();
     // no await before this call: iPhones refuse the share sheet after a wait
     if (navigator.canShare?.({ files: [picture] })) {
       try {
@@ -117,20 +142,25 @@ export function Roast({ played, text, onShared }: { played: FinishSummary; text:
     setSaving(picture);
   }
 
+  const button = "chunk min-h-14 bg-gold px-3 text-lg font-medium text-navy disabled:opacity-60";
   return (
-    <div className="rc-roast-wrap w-full">
-      <div className="rc-roast">
-        <Mascot key={mood} mood={mood} size={64} />
-        <p className="rc-roast-bubble">
-          {roastParts(pick.id).map((part, i) => (part === null ? <span key={i}>{x}</span> : part))}
-        </p>
-      </div>
-      {picture !== "failed" && (
-        <button type="button" onClick={share} disabled={!(picture instanceof File)} className="chunk mt-3 w-full bg-gold px-6 py-2.5 font-semibold text-navy disabled:opacity-60">
-          Share the roast
+    <>
+      {choice && open ? (
+        <div ref={first} className="grid w-full grid-cols-2 gap-3">
+          <button type="button" onClick={shareRoast} disabled={!(picture instanceof File)} className={button}>
+            Share roast
+          </button>
+          <button type="button" onClick={onScore} aria-live="polite" className={button}>
+            {copy === "copied" ? "Copied" : "Share score"}
+          </button>
+        </div>
+      ) : (
+        <button type="button" onClick={choice ? () => setOpen(true) : onScore} aria-live="polite" className={`${button} w-full`}>
+          {copy === "copied" ? "Copied" : "Share"}
         </button>
       )}
+      {copy === "failed" && <p className="text-sm">Couldn&apos;t copy. Open Full results and copy the text there.</p>}
       {saving && <SaveDialog file={saving} onClose={() => setSaving(null)} />}
-    </div>
+    </>
   );
 }

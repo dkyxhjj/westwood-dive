@@ -54,8 +54,9 @@ describe("the roast on the finished page", () => {
     expect(view("classic", { roasts: true })).not.toContain("Share the roast");
   });
 
-  it("keeps Share result as it is", () => {
-    expect(view("report-card", { roasts: true })).toContain("Share result");
+  it("has one Share button, roast or not", () => {
+    for (const roasts of [true, false]) expect(view("report-card", { roasts }).match(/>Share/g)).toHaveLength(1);
+    expect(view("classic")).toContain("Share result");
   });
 });
 

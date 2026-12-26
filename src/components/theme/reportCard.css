@@ -43,6 +43,10 @@
   font-family: var(--font-grade); font-size: 0.75rem; font-weight: 800; line-height: 1; color: var(--color-navy);
 }
 
+/* the small links at the foot of the finished page */
+.rc-more { display: flex; flex-wrap: wrap; justify-content: center; column-gap: 1.25rem; }
+.rc-more > * { display: inline-flex; align-items: center; min-height: 2.75rem; font-size: 0.875rem; font-weight: 600; color: #fff8e7; text-decoration: underline; text-underline-offset: 3px; }
+
 /*
  * The roast at the card's foot: the bear on the left, a white speech bubble whose tail points at
  * it. It fades in once; the plain style is the shown frame, so reduced motion just shows it.

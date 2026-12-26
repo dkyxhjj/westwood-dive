@@ -97,8 +97,8 @@ const grade: Badge = {
 export const BADGES: Record<TierTheme["badge"], Badge> = { gem, grade };
 
 interface Results {
-  /** The top of the finished screen: the score, prompt by prompt. */
-  Head: (p: { slots: FinishSummary["slots"]; total: number; max: number; average: number | null; runId?: string }) => React.ReactNode;
+  /** The top of the finished screen: the score, prompt by prompt. `rows` replaces a report card's plain rows. */
+  Head: (p: { slots: FinishSummary["slots"]; total: number; max: number; average: number | null; runId?: string; rows?: React.ReactNode }) => React.ReactNode;
   /** How many of each tier, further down. */
   Tally: (p: { slots: FinishSummary["slots"] }) => React.ReactNode;
   /** Something sitting on the card's top edge, opposite the dive tab. */
@@ -142,7 +142,7 @@ function CardMascot({ total, max }: { total: number; max: number }) {
 }
 
 const reportCard: Results = {
-  Head: function ReportCard({ slots, total, max, average, runId }) {
+  Head: function ReportCard({ slots, total, max, average, runId, rows }) {
     const theme = useTierTheme();
     const overall = styleOf(theme, overallTier(total, max));
     return (
@@ -154,6 +154,7 @@ const reportCard: Results = {
             <GradeBadge style={overall} size={48} tilt={4} seed={slots.length + 2} name={`Overall grade ${overall.label}`} />
           </span>
         </div>
+        {rows ?? (
         <ol className="mt-4">
           {slots.map((s, i) => (
             <li key={i} className="rc-row flex min-h-10 items-center gap-2 py-1">
@@ -165,6 +166,7 @@ const reportCard: Results = {
             </li>
           ))}
         </ol>
+        )}
         {/* the whole dive, between the grades and the total */}
         <DiveProfile slots={slots} max={max} runId={runId} />
         <div className="mt-2 border-t-[3px] border-navy pt-2">
