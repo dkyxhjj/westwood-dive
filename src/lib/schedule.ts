@@ -22,14 +22,14 @@ export function useCounts(dailies: Pick<Daily, "promptIds">[]): Map<string, numb
 
 /** The Prompts tab's order: least used first, then A to Z by text. */
 export function byUse(uses: Map<string, number>) {
-  return (a: Prompt, b: Prompt): number =>
+  return (a: Pick<Prompt, "id" | "text">, b: Pick<Prompt, "id" | "text">): number =>
     (uses.get(a.id) ?? 0) - (uses.get(b.id) ?? 0) ||
     a.text.localeCompare(b.text, "en", { sensitivity: "base", numeric: true }) ||
     (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 }
 
 /** Can go in a dive: approved and not archived. */
-export const pickable = (p: Prompt) => p.status === "approved" && !p.archivedAt;
+export const pickable = (p: Pick<Prompt, "status" | "archivedAt">) => p.status === "approved" && !p.archivedAt;
 
 async function checkPrompts(promptIds: unknown): Promise<string[]> {
   const all = await getStore().listPrompts();
@@ -48,8 +48,7 @@ async function checkPrompts(promptIds: unknown): Promise<string[]> {
 
 /** Players who have started the version of the dive that's up now. */
 export async function playerCount(daily: Daily): Promise<number> {
-  const runs = await getStore().listRuns(daily.date);
-  return new Set(runs.filter((r) => (r.version ?? 1) === (daily.version ?? 1)).map((r) => r.playerId)).size;
+  return getStore().countPlayers(daily.date, daily.version ?? 1);
 }
 
 /**

@@ -3,17 +3,20 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { DiveTest } from "./DiveTest";
 import { DraftDive } from "./DraftDive";
-import { btn, call, primary, danger } from "./shared";
+import { btn, call, last, load as fetchLatest, primary, danger } from "./shared";
 import { plural } from "./stats/shared";
 import { DepthRow, DiveCard } from "./Water";
 import { loadDraft, saveDraft, tidy, type BankPrompt, type Slots } from "@/lib/diveDraft";
 import { nextSlot, pacificDay, pacificDayTime } from "@/lib/time";
 
+const URL = "/api/admin/schedule";
+
 interface Dive {
   puzzleNumber: number;
   promptIds: string[];
   version: number;
-  players: number;
+  /** The live dive only. */
+  players?: number;
   runs: number;
 }
 
@@ -162,7 +165,7 @@ function PromptList({ ids, names }: { ids: string[]; names: Record<string, strin
 }
 
 export function ScheduleTab({ onMsg }: { onMsg: (m: string) => void }) {
-  const [data, setData] = useState<Schedule | null>(null);
+  const [data, setData] = useState<Schedule | null>(() => last<Schedule>(URL) ?? null); // as it was, while the newest loads
   const [draft, setDraft] = useState<Slots | null>(null); // null: not changed since the page loaded
   /** A queued dive whose prompts are being changed, in the draft's place. */
   const [editing, setEditing] = useState<{ number: number; was: string[]; slots: Slots } | null>(null);
@@ -170,11 +173,11 @@ export function ScheduleTab({ onMsg }: { onMsg: (m: string) => void }) {
   const [busy, setBusy] = useState(false);
   /** "Test this dive" is open. */
   const [testing, setTesting] = useState(false);
-  const load = useCallback(() => call<Schedule>("/api/admin/schedule").then(setData), []);
+  const load = useCallback(() => fetchLatest<Schedule>(URL).then(setData), []);
   useEffect(() => {
-    void load();
-  }, [load]);
-  if (!data) return null;
+    load().catch((e: Error) => onMsg(e.message));
+  }, [load, onMsg]);
+  if (!data) return <p className="st-quiet">Loading the schedule…</p>;
 
   // a prompt in a queued dive can't go in another one: only the dive being edited keeps its own
   const bank = data.approved.filter((p) => p.queued === null || p.queued === editing?.number);
@@ -203,7 +206,7 @@ export function ScheduleTab({ onMsg }: { onMsg: (m: string) => void }) {
   const goesLive = current ? `, and Dive #${current.puzzleNumber} closes and its answers are revealed` : "";
 
   function question() {
-    const n = current!.players;
+    const n = current!.players ?? 0;
     const played = n === 0 ? "Nobody has played it yet." : `${n} ${n === 1 ? "player has" : "players have"} already played it. Their old scores stay in history, and everyone can play the new one.`;
     return `Replace the current Dive #${current!.puzzleNumber}? ${played}`;
   }

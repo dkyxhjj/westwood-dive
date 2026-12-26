@@ -2,8 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { btn } from "./shared";
-import { DepthRow } from "./Water";
-import { clearSlot, moveSlot, pick, searchBank, type BankPrompt, type Slots } from "@/lib/diveDraft";
+import { DepthRow, Views } from "./Water";
+import { bankShelf, clearSlot, moveSlot, pick, searchBank, type BankPrompt, type BankShelf, type Slots } from "@/lib/diveDraft";
 
 /** The next dive's slots: choose, swap, clear, and reorder by dragging or with the arrows. */
 export function DraftDive({ slots, bank, onChange }: { slots: Slots; bank: BankPrompt[]; onChange: (slots: Slots) => void }) {
@@ -85,7 +85,10 @@ function Picker({ slot, bank, taken, onPick, onClose }: { slot: number; bank: Ba
     if (!dialog.current?.open) dialog.current?.showModal();
   }, []);
   const categories = [...new Set(bank.map((p) => p.category))].sort();
-  const found = searchBank(bank, query, category);
+  const [shelf, setShelf] = useState<BankShelf>(() => (bank.some((p) => bankShelf(p) === "new") ? "new" : "used"));
+  const matches = searchBank(bank, query, category);
+  const found = matches.filter((p) => bankShelf(p) === shelf);
+  const count = (s: BankShelf) => matches.filter((p) => bankShelf(p) === s).length;
 
   return (
     <dialog ref={dialog} onClose={onClose} aria-label={`Choose prompt ${slot + 1}`} className="paper m-auto w-[min(26rem,calc(100vw-2rem))] p-4 text-navy backdrop:bg-black/50">
@@ -105,8 +108,17 @@ function Picker({ slot, bank, taken, onPick, onClose }: { slot: number; bank: Ba
             </option>
           ))}
         </select>
+        <Views
+          label="Which prompts"
+          value={shelf}
+          onPick={setShelf}
+          options={[
+            ["new", "Unused", count("new")],
+            ["used", "Used", count("used")],
+          ]}
+        />
         <ul className="flex min-h-0 flex-col gap-2 overflow-y-auto p-1">
-          {found.length === 0 && <li className="text-sm text-muted">No approved prompt matches.</li>}
+          {found.length === 0 && <li className="text-sm text-muted">{matches.length > 0 ? "No match in this list." : "No approved prompt matches."}</li>}
           {found.map((p) => {
             const used = taken.includes(p.id);
             return (

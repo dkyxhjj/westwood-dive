@@ -33,16 +33,14 @@ export const HISTORY_DIVES = 8;
 
 /**
  * Total plays (every run started, practice and quits included: the run counter) for the latest
- * HISTORY_DIVES dives, oldest first, in one read. A dive older than those is shown among the eight
+ * HISTORY_DIVES dives, oldest first. A dive older than those is shown among the eight
  * that end on the dive after it. A dive with no runs is 0.
  */
-async function diveHistory(dailies: Daily[], selected: Daily) {
+function historyDives(dailies: Daily[], selected: Daily) {
   const sorted = [...dailies].sort((a, b) => a.puzzleNumber - b.puzzleNumber);
   const at = sorted.findIndex((d) => d.puzzleNumber === selected.puzzleNumber);
   const end = at >= sorted.length - HISTORY_DIVES ? sorted.length : at + 2;
-  const shown = sorted.slice(Math.max(0, end - HISTORY_DIVES), end);
-  const totals = shown.length ? await getStore().getRunTotals(shown.map((d) => d.date)) : {};
-  return shown.map((d) => ({ dive: d.puzzleNumber, plays: totals[d.date] ?? 0 }));
+  return sorted.slice(Math.max(0, end - HISTORY_DIVES), end);
 }
 
 /** The middle of scores given as sorted [score, runs] pairs. */
@@ -60,10 +58,17 @@ export async function diveSummary(number: string | null, now = Date.now()) {
   const store = getStore();
   const { daily, dives, dailies } = await diveFor(number);
   const version = daily.version ?? 1;
-  const { groups } = await store.diveRunGroups(daily.date, version, now);
+  const shown = historyDives(dailies, daily);
   // the same run counter /api/stats/public gives as "dive": every run started, practice and quits included
   const shareKey = shareKeys(daily.date);
-  const totals = await store.getRunTotals(["all", daily.date, shareKey.any, shareKey.result, shareKey.roast]);
+  // none of these needs another, so they're read at once: one at a time adds up
+  const [groups, totals, slots, ratings, asked] = await Promise.all([
+    store.diveRunGroups(daily.date, version, now),
+    store.getRunTotals([...new Set(["all", daily.date, shareKey.any, shareKey.result, shareKey.roast, ...shown.map((d) => d.date)])]),
+    store.diveSlotGroups(daily.date, version, now),
+    store.listRatings(daily.puzzleNumber),
+    Promise.all(daily.promptIds.map((id) => store.getPrompt(id))),
+  ]);
   const sum = (keep: (g: (typeof groups)[number]) => boolean) => groups.filter(keep).reduce((n, g) => n + g.runs, 0);
 
   const finished = groups.filter((g) => g.counted && g.done);
@@ -83,7 +88,6 @@ export async function diveSummary(number: string | null, now = Date.now()) {
   const leftAt = daily.promptIds.map(() => 0);
   for (const g of stopped) if (g.reached > 0) leftAt[Math.min(g.reached, leftAt.length) - 1] += g.runs;
 
-  const slots = await store.diveSlotGroups(daily.date, version, now);
   const played = slots.filter((s) => s.outcome !== "unreached");
   const total = (rows: typeof slots) => rows.reduce((t, s) => t + s.runs, 0);
   const all = total(played);
@@ -93,27 +97,24 @@ export async function diveSummary(number: string | null, now = Date.now()) {
     { name: "Timed out", count: total(played.filter((s) => s.outcome === "timeout")) },
   ].map((t) => ({ ...t, percent: percent(t.count, all) }));
 
-  const prompts = await Promise.all(
-    daily.promptIds.map(async (promptId) => {
-      const prompt = await store.getPrompt(promptId);
-      const rows = played.filter((s) => s.promptId === promptId);
-      const count = total(rows);
-      const picks = new Map<string, number>();
-      for (const s of rows) if (s.outcome === "answered") picks.set(s.answerId!, (picks.get(s.answerId!) ?? 0) + s.runs);
-      const top = [...picks].sort((a, b) => b[1] - a[1])[0];
-      return {
-        promptId,
-        text: prompt?.text ?? promptId,
-        players: count,
-        acceptedPercent: percent(total(rows.filter((s) => s.outcome === "answered")), count),
-        averagePoints: average(rows.reduce((t, s) => t + s.points, 0), count),
-        topAnswer: top ? { name: prompt?.answers.find((a) => a.id === top[0])?.canonical ?? top[0], count: top[1] } : null,
-        misses: total(rows.filter((s) => s.outcome === "miss")),
-      };
-    }),
-  );
+  const prompts = daily.promptIds.map((promptId, i) => {
+    const prompt = asked[i];
+    const rows = played.filter((s) => s.promptId === promptId);
+    const count = total(rows);
+    const picks = new Map<string, number>();
+    for (const s of rows) if (s.outcome === "answered") picks.set(s.answerId!, (picks.get(s.answerId!) ?? 0) + s.runs);
+    const top = [...picks].sort((a, b) => b[1] - a[1])[0];
+    return {
+      promptId,
+      text: prompt?.text ?? promptId,
+      players: count,
+      acceptedPercent: percent(total(rows.filter((s) => s.outcome === "answered")), count),
+      averagePoints: average(rows.reduce((t, s) => t + s.points, 0), count),
+      topAnswer: top ? { name: prompt?.answers.find((a) => a.id === top[0])?.canonical ?? top[0], count: top[1] } : null,
+      misses: total(rows.filter((s) => s.outcome === "miss")),
+    };
+  });
 
-  const ratings = await store.listRatings(daily.puzzleNumber);
   const rated = {
     count: ratings.length,
     average: average(ratings.reduce((t, r) => t + fivePoint(r), 0), ratings.length),
@@ -153,7 +154,7 @@ export async function diveSummary(number: string | null, now = Date.now()) {
     /** Counted runs that were quit or abandoned on each prompt. */
     leftAt,
     /** The latest dives, oldest first, with each one's total plays (the same counter as tiles.plays). */
-    history: await diveHistory(dailies, daily),
+    history: shown.map((d) => ({ dive: d.puzzleNumber, plays: totals[d.date] ?? 0 })),
     quitsAfterMiss: stops ? Math.round((stopped.reduce((t, g) => t + (g.afterMiss ? g.runs : 0), 0) / stops) * 100) : null,
     tiers,
     prompts,
@@ -208,7 +209,7 @@ export async function promptPicks(number: string | null, promptId: string | null
     answers,
     rejected,
     choices: activeAnswers(prompt)
-      .map((a) => ({ id: a.id, canonical: a.canonical, aliases: a.aliases.map((x) => x.text), tier: a.tier }))
+      .map((a) => ({ id: a.id, canonical: a.canonical }))
       .sort((a, b) => a.canonical.localeCompare(b.canonical)),
   };
 }

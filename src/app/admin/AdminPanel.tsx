@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { AnswerDialog } from "./AnswerDialog";
 import { AnswerList } from "./AnswerList";
 import { DeletePromptDialog } from "./DeletePromptDialog";
@@ -18,13 +18,16 @@ import { SettingsTab } from "./SettingsTab";
 import { num, plural } from "./stats/shared";
 import { FIRST_TAB, TAB_ROWS, type Tab } from "./tabs";
 import { DiveCard, Views } from "./Water";
-import { ApiError, btn, call, post, primary, danger, dangerOutline } from "./shared";
+import { ApiError, btn, call, forget, post, primary, danger, dangerOutline } from "./shared";
 import { shelfOf, tierList, type PromptRow, type Shelf } from "@/lib/promptList";
 import { TIERS } from "@/lib/scoring";
 import type { PreviewRow, Problem } from "@/lib/importAnswers";
 import type { OverwritePlan, OverwriteTarget } from "@/lib/importPrompt";
 import { OverwritePanel, PromptPicker } from "./ImportOverwrite";
 import type { Prompt } from "@/lib/types";
+
+/** How old the Reports badge and the runs line may get before changing tabs refreshes them. */
+const COUNTS_MS = 60_000;
 
 export function AdminPanel() {
   const [authed, setAuthed] = useState<boolean | null>(null);
@@ -51,8 +54,11 @@ export function AdminPanel() {
       .catch(() => setAuthed(false));
   }, []);
 
+  // refreshed on changing tabs, but not on every one: they'd slow down the tab being opened
+  const counted = useRef(0);
   useEffect(() => {
-    if (!authed) return;
+    if (!authed || Date.now() - counted.current < COUNTS_MS) return;
+    counted.current = Date.now();
     call<{ count: number }>("/api/admin/reports")
       .then((r) => setReportCount(r.count))
       .catch(() => {});
@@ -72,6 +78,8 @@ export function AdminPanel() {
           className={btn}
           onClick={async () => {
             await call("/api/admin/logout", { method: "POST" });
+            forget();
+            counted.current = 0;
             setAuthed(false);
           }}
         >

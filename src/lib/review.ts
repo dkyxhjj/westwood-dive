@@ -4,7 +4,7 @@
  * is simply gone, and nothing has to run when a dive is published.
  */
 import { GameError } from "./errors";
-import { countsAtOnce, getMatcher } from "./matcher";
+import { countsAtOnce, getMatcher, type CompiledMatcher } from "./matcher";
 import { normalize } from "./normalize";
 import { getStore } from "./store";
 import { activeAnswers, type Prompt, type ReviewMark } from "./types";
@@ -41,9 +41,15 @@ export interface Dismissal {
 }
 
 /** Counted the moment it's typed (`countsAtOnce`): anything else near only gets a "did you mean". */
-function takes(prompt: Prompt, text: string): boolean {
-  return countsAtOnce(getMatcher(prompt).match(text));
+function takes(matcher: CompiledMatcher, text: string): boolean {
+  let known = verdicts.get(matcher);
+  if (!known) verdicts.set(matcher, (known = new Map()));
+  let taken = known.get(text);
+  if (taken === undefined) known.set(text, (taken = countsAtOnce(matcher.match(text))));
+  return taken;
 }
+/** Verdicts so far. A prompt that changes gets a new matcher (`getMatcher`), so they never go stale. */
+const verdicts = new WeakMap<CompiledMatcher, Map<string, boolean>>();
 
 function junkReason(normalized: string, example: string, mostInARun: number): string | undefined {
   if (!/\p{L}/u.test(normalized)) return "No letters";
@@ -56,11 +62,18 @@ function junkReason(normalized: string, example: string, mostInARun: number): st
 /** Everything typed that isn't on an answer list, sorted into views. */
 async function queue() {
   const store = getStore();
-  const prompts = new Map((await store.listPrompts()).map((p) => [p.id, p]));
-  const dailies = await store.listDailies();
+  const [listed, dailies, marks, unmatched, rejected] = await Promise.all([store.listPrompts(), store.listDailies(), store.listReviewMarks(), store.listUnmatched(), store.listRejected()]);
+  const prompts = new Map(listed.map((p) => [p.id, p]));
+  // looked up once a prompt: finding out whether it changed reads its whole list
+  const matchers = new Map<string, CompiledMatcher>();
+  const taken = (prompt: Prompt | undefined, text: string) => {
+    if (!prompt) return false;
+    let m = matchers.get(prompt.id);
+    if (!m) matchers.set(prompt.id, (m = getMatcher(prompt)));
+    return takes(m, text);
+  };
   const numbers = new Map(dailies.map((d) => [d.date, d.puzzleNumber]));
   const current = dailies.at(-1);
-  const marks = await store.listReviewMarks();
 
   const restored = new Set(marks.filter((m) => m.kind === "restored" && m.at >= (current?.publishedAt ?? 0)).map((m) => m.id));
   // keyed by "prompt:input", "*" for every prompt
@@ -69,13 +82,12 @@ async function queue() {
     dismissed.set(key, { key, example, promptText: promptId === null ? null : (prompts.get(promptId)?.text ?? promptId) });
   for (const m of marks) if (m.kind === "dismissed") dismiss(m.id, m.promptId, m.example);
   // handled before there were marks
-  for (const u of await store.listUnmatched()) {
-    const prompt = prompts.get(u.promptId);
-    if (u.resolved && !(prompt && takes(prompt, u.example))) dismiss(`${u.promptId}:${u.normalized}`, u.promptId, u.example);
+  for (const u of unmatched) {
+    if (u.resolved && !taken(prompts.get(u.promptId), u.example)) dismiss(`${u.promptId}:${u.normalized}`, u.promptId, u.example);
   }
 
   const groups = new Map<string, { date: string; promptId: string; normalized: string; lastAt: number; spellings: Map<string, Set<string>>; runs: Map<string, number> }>();
-  for (const r of await store.listRejected()) {
+  for (const r of rejected) {
     const text = r.text.trim();
     if (!text) continue;
     const normalized = normalize(text) || text;
@@ -92,7 +104,7 @@ async function queue() {
     const prompt: Prompt | undefined = prompts.get(g.promptId);
     const example = [...g.spellings].sort((a, b) => b[1].size - a[1].size || a[0].localeCompare(b[0]))[0][0];
     // added since it was typed: the game would take it now
-    if (prompt && takes(prompt, example)) continue;
+    if (taken(prompt, example)) continue;
     const reason = junkReason(g.normalized, example, Math.max(...g.runs.values()));
     const view: ReviewView =
       dismissed.has(`${g.promptId}:${g.normalized}`) || dismissed.has(`*:${g.normalized}`)
@@ -146,19 +158,23 @@ export async function reviewQueue({ dive, view, all }: ReviewQuery) {
     hidden = open.length - shown.length;
   }
 
-  const answers: Record<string, { id: string; canonical: string; aliases: string[]; tier?: string }[]> = {};
+  // names only: every alias of every prompt is megabytes, and only Rename needs them
+  const answers: Record<string, { id: string; canonical: string }[]> = {};
   for (const i of shown) {
     answers[i.promptId] ??= activeAnswers(prompts.get(i.promptId) ?? { answers: [] })
-      .map((a) => ({ id: a.id, canonical: a.canonical, aliases: a.aliases.map((x) => x.text), tier: a.tier }))
+      .map((a) => ({ id: a.id, canonical: a.canonical }))
       .sort((a, b) => a.canonical.localeCompare(b.canonical));
   }
 
   // what those players got accepted on the same prompt afterwards
-  const accepted = (await getStore().runSubmissions([...new Set(shown.flatMap((i) => i.runIds))])).filter((s) => s.answerId !== null);
+  const accepted = new Map<string, string[]>();
+  for (const s of await getStore().acceptedInputs([...new Set(shown.flatMap((i) => i.runIds))])) {
+    const key = `${s.runId} ${s.promptId}`;
+    accepted.set(key, [...(accepted.get(key) ?? []), s.rawText]);
+  }
   const withSubmitted = shown.map(({ runIds, ...item }) => {
-    const runs = new Set(runIds);
     const texts = new Map<string, number>();
-    for (const s of accepted) if (s.promptId === item.promptId && runs.has(s.runId)) texts.set(s.rawText, (texts.get(s.rawText) ?? 0) + 1);
+    for (const id of runIds) for (const text of accepted.get(`${id} ${item.promptId}`) ?? []) texts.set(text, (texts.get(text) ?? 0) + 1);
     return { ...item, submitted: [...texts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([text, n]) => ({ text, players: n })) };
   });
 

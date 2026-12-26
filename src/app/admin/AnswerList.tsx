@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { AnswerRow } from "./AnswerRow";
+import { More } from "./More";
 import { SearchBar } from "./SearchBar";
-import { btn } from "./shared";
 import { answerMatches } from "@/lib/adminSearch";
 import type { Answer } from "@/lib/types";
 
@@ -15,20 +15,11 @@ export function AnswerList({ promptId, answers, onChanged }: { promptId: string;
   const [query, setQuery] = useState("");
   const [limit, setLimit] = useState(STEP);
   const [drawn] = useState(() => new Set<string>());
-  const more = useRef<HTMLLIElement>(null);
 
   const matching = answers.filter((a) => answerMatches(a, query));
   const visible = new Set(matching.slice(0, limit).map((a) => a.id));
   for (const id of visible) drawn.add(id);
   const left = matching.length - visible.size;
-
-  // scrolling near the end adds the next rows; the button does the same without scrolling
-  useEffect(() => {
-    if (!more.current) return;
-    const watch = new IntersectionObserver(([e]) => e.isIntersecting && setLimit((n) => n + STEP), { root: more.current.parentElement, rootMargin: "300px" });
-    watch.observe(more.current);
-    return () => watch.disconnect();
-  }, [limit, left]);
 
   function search(next: string) {
     setQuery(next);
@@ -44,13 +35,7 @@ export function AnswerList({ promptId, answers, onChanged }: { promptId: string;
           .map((a) => (
             <AnswerRow key={a.id} promptId={promptId} answer={a} onChanged={onChanged} hidden={!visible.has(a.id)} />
           ))}
-        {left > 0 && (
-          <li ref={more} className="shrink-0">
-            <button type="button" className={btn} onClick={() => setLimit((n) => n + STEP)}>
-              Show more ({left} left)
-            </button>
-          </li>
-        )}
+        <More boxed drawn={visible.size} left={left} onMore={() => setLimit((n) => n + STEP)} />
       </ul>
     </div>
   );

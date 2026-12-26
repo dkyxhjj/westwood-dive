@@ -1,9 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { pacificTime } from "@/lib/time";
 import { ReviewActions } from "./ReviewActions";
-import { btn, call, danger } from "./shared";
+import { More } from "./More";
+import { btn, call, danger, last, load as fetchLatest } from "./shared";
 import { DivePicker } from "./stats/DivePicker";
 import { num } from "./stats/shared";
 import { DiveCard, Views } from "./Water";
@@ -18,6 +19,9 @@ const VIEWS: [ReviewView, string][] = [
   ["dismissed", "Dismissed"],
 ];
 
+/** Guesses drawn at first, and added each time the end is reached: each has its own list of answers. */
+const STEP = 20;
+
 const EMPTY: Record<ReviewView, string> = {
   open: "Nothing to review.",
   filtered: "Nothing filtered on this dive.",
@@ -29,23 +33,28 @@ export function ReviewTab({ onMsg }: { onMsg: (m: string) => void }) {
   const [view, setView] = useState<ReviewView>("open");
   const [dive, setDive] = useState<number | null>(null);
   const [all, setAll] = useState(false);
-  const [data, setData] = useState<Queue | null>(null);
+  const [loaded, setLoaded] = useState<{ url: string; data: Queue } | null>(null);
+  const [limit, setLimit] = useState(STEP);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
 
   const url = `/api/admin/review?view=${view}${dive === null ? "" : `&dive=${dive}`}${all ? "&all=1" : ""}`;
+  // the newest address asked for: a slow answer for an earlier one is left out
+  const wanted = useRef(url);
   const load = useCallback(
     () =>
-      call<Queue>(url)
-        .then(setData)
+      fetchLatest<Queue>(url)
+        .then((data) => wanted.current === url && setLoaded({ url, data }))
         .catch((e: Error) => onMsg(e.message)),
     [url, onMsg],
   );
   useEffect(() => {
     // a selection never carries over to a list it isn't on
     setSelected(new Set());
+    setLimit(STEP);
+    wanted.current = url;
     void load();
-  }, [load]);
+  }, [load, url]);
 
   async function post(body: object) {
     setBusy(true);
@@ -59,7 +68,9 @@ export function ReviewTab({ onMsg }: { onMsg: (m: string) => void }) {
     setBusy(false);
   }
 
-  if (!data) return null;
+  // a list opened before shows as it was while the newest loads; else the one on screen stays
+  const data = loaded?.url === url ? loaded.data : (last<Queue>(url) ?? loaded?.data);
+  if (!data) return <p className="st-quiet">Loading the guesses…</p>;
   // the list on screen may still be the last view's while the next one loads
   const loading = data.view !== view;
   const items = loading ? [] : data.items;
@@ -155,7 +166,7 @@ export function ReviewTab({ onMsg }: { onMsg: (m: string) => void }) {
 
         {items.length > 0 && (
           <ul className="dv-list">
-            {items.map((u) => (
+            {items.slice(0, limit).map((u) => (
               <li key={u.id} className="st-pcard" data-picked={selected.has(u.id) || undefined}>
                 <div className="flex items-start gap-2.5">
                   <input type="checkbox" aria-label={`Select ${u.example}`} className="mt-1 h-4 w-4 shrink-0 accent-navy" checked={selected.has(u.id)} onChange={() => toggle(u.id)} />
@@ -185,6 +196,7 @@ export function ReviewTab({ onMsg }: { onMsg: (m: string) => void }) {
                 <ReviewActions item={u} choices={data.answers[u.promptId] ?? []} dismissable onDone={load} onMsg={onMsg} />
               </li>
             ))}
+            <More drawn={Math.min(limit, items.length)} left={items.length - limit} onMore={() => setLimit((n) => n + STEP)} />
           </ul>
         )}
       </DiveCard>

@@ -51,7 +51,7 @@ export function PromptPicks({ dive, promptId, averagePoints, misses, onMsg }: { 
           {r.matchesNow ? (
             <p className="text-xs text-muted">Now matches {r.matchesNow}.</p>
           ) : (
-            <ReviewActions item={{ id: r.id, example: r.example, promptText: data.text, promptCategory: data.category }} choices={data.choices} onDone={reload} onMsg={onMsg} />
+            <ReviewActions item={{ id: r.id, promptId, example: r.example, promptText: data.text, promptCategory: data.category }} choices={data.choices} onDone={reload} onMsg={onMsg} />
           )}
         </div>
       ))}

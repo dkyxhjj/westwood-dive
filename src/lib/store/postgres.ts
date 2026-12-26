@@ -171,8 +171,39 @@ export class PgStore implements Store {
     return (await this.run(text, params)).map((row) => row.data as T);
   }
 
+  /** Prompts this instance has read, by id, with the row version each was read at. */
+  private read = new Map<string, { at: string; prompt: Prompt }>();
+
+  /**
+   * All the lists together are megabytes, so only prompts saved since the last read are sent again.
+   * A row's xmin and ctid change with every save, whoever makes it, and reading them is free.
+   */
   async listPrompts() {
-    return (await this.records<Prompt>(`select data from wd_prompts order by id`)).map(upgrade);
+    const before = this.read;
+    const known = Object.fromEntries([...before].map(([id, { at }]) => [id, at]));
+    const rows = await this.run(
+      `select id, at, case when at = $1::jsonb->>id then null else data end as data
+       from (select id, data, xmin::text || ' ' || ctid::text as at from wd_prompts) p order by id`,
+      [JSON.stringify(known)],
+    );
+    this.read = new Map(rows.map((r) => [r.id as string, { at: r.at as string, prompt: r.data ? upgrade(r.data as Prompt) : before.get(r.id as string)!.prompt }]));
+    return [...this.read.values()].map(({ prompt }) => ({ ...prompt }));
+  }
+  async listPromptHeads() {
+    const rows = await this.run(
+      `select id, data->>'text' as text, data->>'category' as category, data->>'status' as status, data->'completeSet' as complete_set, archived_at,
+         (select count(*)::int from jsonb_array_elements(data->'answers') a where coalesce(a->>'hidden', '') <> 'true') as answers
+       from wd_prompts order by id`,
+    );
+    return rows.map((r) => ({
+      id: r.id as string,
+      text: r.text as string,
+      category: r.category as string,
+      status: r.status as Prompt["status"],
+      ...(r.complete_set ? { completeSet: true } : {}),
+      ...(r.archived_at == null ? {} : { archivedAt: Number(r.archived_at) }),
+      answers: Number(r.answers),
+    }));
   }
   async getPrompt(id: string) {
     const [p] = await this.records<Prompt>(`select data from wd_prompts where id = $1`, [id]);
@@ -352,6 +383,10 @@ export class PgStore implements Store {
     );
     return { count: Number(row.n), total: Number(row.total) };
   }
+  async countPlayers(date: string, version: number) {
+    const [row] = await this.run(`select count(distinct data->>'playerId')::int as n from wd_runs where ${OF_VERSION}`, [date, version]);
+    return Number(row.n);
+  }
   async diveRunGroups(date: string, version: number, now: number) {
     // the SQL of isDone, isActive, reached and afterMiss (runState.ts)
     const rows = await this.run(
@@ -375,20 +410,16 @@ export class PgStore implements Store {
        ) b group by counted, done, quit, active, score, reached, after_miss`,
       [date, version, now - IDLE_MS],
     );
-    const [{ players }] = await this.run(`select count(distinct data->>'playerId')::int as players from wd_runs where ${OF_VERSION}`, [date, version]);
-    return {
-      groups: rows.map((r) => ({
-        counted: !!r.counted,
-        done: !!r.done,
-        quit: !!r.quit,
-        active: !!r.active,
-        score: Number(r.score),
-        reached: Number(r.reached),
-        afterMiss: !!r.after_miss,
-        runs: Number(r.runs),
-      })),
-      players: Number(players),
-    };
+    return rows.map((r) => ({
+      counted: !!r.counted,
+      done: !!r.done,
+      quit: !!r.quit,
+      active: !!r.active,
+      score: Number(r.score),
+      reached: Number(r.reached),
+      afterMiss: !!r.after_miss,
+      runs: Number(r.runs),
+    }));
   }
   async diveSlotGroups(date: string, version: number, now: number) {
     const rows = await this.run(
@@ -434,6 +465,14 @@ export class PgStore implements Store {
       `select data from wd_submissions where run_id in (select jsonb_array_elements_text($1::jsonb)) order by (data->>'submittedAt')::bigint`,
       [JSON.stringify(runIds)],
     );
+  }
+  async acceptedInputs(runIds: string[]) {
+    const rows = await this.run(
+      `select run_id, data->>'promptId' as prompt_id, data->>'rawText' as text from wd_submissions
+       where run_id in (select jsonb_array_elements_text($1::jsonb)) and data->>'answerId' is not null order by (data->>'submittedAt')::bigint`,
+      [JSON.stringify(runIds)],
+    );
+    return rows.map((r) => ({ runId: r.run_id as string, promptId: r.prompt_id as string, rawText: r.text as string }));
   }
   async rejectedInputs(date: string, version: number, promptId: string) {
     const rows = await this.run(
