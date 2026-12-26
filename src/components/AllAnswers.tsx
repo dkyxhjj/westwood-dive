@@ -5,7 +5,7 @@ import { TierChip } from "./TierChip";
 import { useTierTheme } from "./theme/TierThemeProvider";
 import { isReportCard } from "@/lib/tierThemes";
 
-interface List {
+export interface List {
   version: number;
   completeSet: boolean;
   found: number;
@@ -64,9 +64,9 @@ export function AnswerRows({ list }: { list: List }) {
 /**
  * One prompt's whole list, asked for each time it's shown so the percentages are current. The
  * server decides whether this player may have it. `version` hides a list from a newer version of
- * the dive than the result beside it.
+ * the dive than the result beside it. `Rows` draws it: one long list unless told otherwise.
  */
-export function AnswerList({ dive, index, version }: { dive: number; index: number; version?: number }) {
+export function AnswerList({ dive, index, version, Rows = AnswerRows }: { dive: number; index: number; version?: number; Rows?: (p: { list: List }) => React.ReactNode }) {
   const [list, setList] = useState<List | null>(null);
   const [error, setError] = useState("");
   useEffect(() => {
@@ -83,7 +83,7 @@ export function AnswerList({ dive, index, version }: { dive: number; index: numb
       live = false;
     };
   }, [dive, index, version]);
-  return error ? <p className="text-sm">{error}</p> : list ? <AnswerRows list={list} /> : <p className="text-sm text-muted">Loading…</p>;
+  return error ? <p className="text-sm">{error}</p> : list ? <Rows list={list} /> : <p className="text-sm text-muted">Loading…</p>;
 }
 
 /** The "See all answers" toggle under one prompt. */

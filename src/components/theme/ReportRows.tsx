@@ -5,6 +5,7 @@ import { tiltOf } from "@/lib/reportCard";
 import { styleOf } from "@/lib/tierThemes";
 import type { FinishSummary } from "@/store/game";
 import { AnswerList } from "../AllAnswers";
+import { GradeTabs } from "./GradeTabs";
 import { useDetails } from "../ResultsSummary";
 import { ReportMissed } from "../ReportMissed";
 import type { SlotDetail } from "../ResultCard";
@@ -44,10 +45,10 @@ function ReportRow({ played, index, detail }: { played: FinishSummary; index: nu
         </svg>
       </button>
       {open && (
-        <div className="flex flex-col gap-2 pb-3">
+        <div className="flex flex-col gap-2 pb-3 pt-1">
           {line && <p className="text-sm font-semibold">{line}</p>}
           {!slot.tier && <ReportMissed runId={played.runId} date={played.date} token={played.token} link promptId={detail?.promptId} promptText={slot.prompt} />}
-          <AnswerList dive={played.puzzleNumber} index={index} version={played.version ?? 1} />
+          <AnswerList dive={played.puzzleNumber} index={index} version={played.version ?? 1} Rows={GradeTabs} />
         </div>
       )}
     </li>
