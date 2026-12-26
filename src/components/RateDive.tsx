@@ -9,10 +9,12 @@ import { isReportCard } from "@/lib/tierThemes";
 export const KEYS = [1, 2, 3, 4, 5];
 /** If the player still hasn't rated this long after the first wiggle, it wiggles once more. */
 export const WIGGLE_AGAIN_MS = 4000;
+/** How long the thank-you line stays. */
+export const THANKS_MS = 3000;
 
 /**
  * "How was this dive?": a pale gold card. A tap saves the rating at once and opens an optional
- * comment; Send, with or without one, or a rating from an earlier visit, folds it to one line.
+ * comment; Send, with or without one, folds it to a thank-you that goes after 3 seconds; a rating from an earlier visit shows nothing.
  * It wiggles when it first scrolls into view, and once more 4 seconds later if nothing is tapped yet.
  * Nothing else on the page waits for it.
  */
@@ -21,6 +23,8 @@ export function RateDive({ runId, token }: { runId: string; token: string }) {
   const [rating, setRating] = useState<number | null>(null);
   const [closed, setClosed] = useState(false);
   const [done, setDone] = useState(false);
+  /** The thank-you line, for THANKS_MS after Send. */
+  const [thanks, setThanks] = useState(false);
   const [comment, setComment] = useState("");
   const [error, setError] = useState("");
   /** How many wiggles have started: each one swaps the animation, which restarts it. */
@@ -35,7 +39,7 @@ export function RateDive({ runId, token }: { runId: string; token: string }) {
       .then((r) => {
         if (!r) return;
         setClosed(!r.open);
-        // rated on an earlier visit: just the thank-you line. A tap made meanwhile wins.
+        // rated on an earlier visit: nothing to show. A tap made meanwhile wins.
         if (r.rating != null && !tapped.current) {
           setRating(r.rating);
           setDone(true);
@@ -78,7 +82,13 @@ export function RateDive({ runId, token }: { runId: string; token: string }) {
     return false;
   }
 
-  if (closed) return null;
+  useEffect(() => {
+    if (!thanks) return;
+    const t = setTimeout(() => setThanks(false), THANKS_MS);
+    return () => clearTimeout(t);
+  }, [thanks]);
+
+  if (closed || (done && !thanks)) return null;
   if (done)
     return (
       <p className="w-full text-center font-semibold" role="status">
@@ -124,7 +134,10 @@ export function RateDive({ runId, token }: { runId: string; token: string }) {
             onSubmit={async (e) => {
               e.preventDefault();
               // the rating already counts: a blank box just closes the card
-              if (!comment.trim() || (await save({ rating, comment }))) setDone(true);
+              if (!comment.trim() || (await save({ rating, comment }))) {
+                setDone(true);
+                setThanks(true);
+              }
             }}
           >
             <input

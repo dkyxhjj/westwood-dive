@@ -107,7 +107,8 @@ function bubblePath(x: number, y: number, w: number, h: number, r: number): Path
 export async function drawRoastPicture({ spec, theme, mood }: { spec: RoastPictureSpec; theme: TierTheme; mood: MascotMood }): Promise<Blob> {
   const family = gradeFamily();
   // the page's fonts first, or the picture comes out in a fallback face
-  await Promise.all([document.fonts.load(`800 88px ${family}`, "Bruin Dive"), document.fonts.load(`700 50px ${family}`, "Report card")]);
+  // (a phone without Arial, as Android, fails the font's fallback face: draw anyway)
+  await Promise.allSettled([document.fonts.load(`800 88px ${family}`, "Bruin Dive"), document.fonts.load(`700 50px ${family}`, "Report card")]);
   await document.fonts.ready;
   const image = await bear(mood);
 
