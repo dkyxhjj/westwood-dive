@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { call } from "../shared";
+import { call, last, load } from "../shared";
 import type { diveSummary } from "@/lib/stats";
 
 export type Summary = Awaited<ReturnType<typeof diveSummary>>;
@@ -20,20 +20,23 @@ export const tipAlign = (i: number, n: number) => (n > 1 && i === 0 ? "start" : 
 /**
  * Loads `url` again whenever it changes; `reload` fetches it once more. With `keep`, the last
  * answer stays while the next loads and `loading` says so; without it, nothing is shown meanwhile,
- * so another dive's or prompt's numbers never pass for this one's.
+ * so another dive's or prompt's numbers never pass for this one's. With `keep`, an address loaded
+ * before also shows its last answer at once, while the newest loads.
  */
 export function useData<T>(url: string, onMsg: OnMsg, keep = false) {
   const [state, setState] = useState<{ url: string; data: T } | null>(null);
   const reload = useCallback(
     () =>
-      call<T>(url)
+      (keep ? load<T>(url) : call<T>(url))
         .then((data) => setState({ url, data }))
         .catch((e: Error) => onMsg(e.message)),
-    [url, onMsg],
+    [url, onMsg, keep],
   );
   useEffect(() => {
     void reload();
   }, [reload]);
+  const before = keep && state?.url !== url ? last<T>(url) : undefined;
+  if (before !== undefined) return [before, reload, false] as const;
   const fresh = state?.url === url;
   return [state && (fresh || keep) ? state.data : null, reload, state !== null && !fresh] as const;
 }

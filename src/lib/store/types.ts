@@ -1,6 +1,11 @@
 import type { SlotOutcome } from "../runState";
 import type { ScheduledDive, Daily, FinalCounts, Prompt, Rating, PromptSlot, Report, ReportStatus, ReviewMark, Run, Submission, TierName, UnmatchedInput } from "../types";
 
+/** What the Schedule tab needs of a prompt. */
+export interface PromptHead extends Pick<Prompt, "id" | "text" | "category" | "status" | "completeSet" | "archivedAt"> {
+  answers: number;
+}
+
 export interface RejectedInput {
   date: string;
   promptId: string;
@@ -101,6 +106,8 @@ export interface RunPage {
 export interface Store {
   // Content
   listPrompts(): Promise<Prompt[]>;
+  /** Every prompt without its answers, only how many still count. */
+  listPromptHeads(): Promise<PromptHead[]>;
   getPrompt(id: string): Promise<Prompt | undefined>;
   savePrompt(p: Prompt): Promise<void>;
   /** Sets (or clears) lastUsedOn and nothing else, so it can't undo an admin's edit. A prompt that is gone stays gone. */
@@ -184,14 +191,19 @@ export interface Store {
   /** How many counted runs of this dive version have finished, and their scores added up. */
   scoreStats(date: string, version: number): Promise<{ count: number; total: number }>;
 
+  /** Players who have started a run of this dive version. */
+  countPlayers(date: string, version: number): Promise<number>;
+
   // Admin statistics. `date` is the dive's id; versions are told apart by the runs.
-  diveRunGroups(date: string, version: number, now: number): Promise<{ groups: RunGroup[]; players: number }>;
+  diveRunGroups(date: string, version: number, now: number): Promise<RunGroup[]>;
   diveSlotGroups(date: string, version: number, now: number): Promise<SlotGroup[]>;
   /** Runs of every version, newest first, and how many match in all. */
   pageRuns(date: string, page: RunPage): Promise<{ runs: Run[]; total: number }>;
   listPlayerRuns(playerId: string): Promise<Run[]>;
   /** What these runs typed, oldest first. */
   runSubmissions(runIds: string[]): Promise<Submission[]>;
+  /** What these runs got accepted, oldest first. */
+  acceptedInputs(runIds: string[]): Promise<Pick<Submission, "runId" | "promptId" | "rawText">[]>;
   /** Every input turned down on this prompt in a counted run. */
   rejectedInputs(date: string, version: number, promptId: string): Promise<{ runId: string; text: string }[]>;
 

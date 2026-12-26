@@ -64,6 +64,10 @@ export function moveSlot(slots: Slots, from: number, to: number): Slots {
   return next;
 }
 
+/** The picker's two lists: prompts no dive has had yet, and the rest. */
+export type BankShelf = "new" | "used";
+export const bankShelf = (p: Pick<BankPrompt, "lastDive">): BankShelf => (p.lastDive === null ? "new" : "used");
+
 export function searchBank(bank: BankPrompt[], query: string, category: string): BankPrompt[] {
   const q = query.trim().toLowerCase();
   return bank.filter((p) => (!category || p.category === category) && (!q || p.text.toLowerCase().includes(q) || p.category.toLowerCase().includes(q)));

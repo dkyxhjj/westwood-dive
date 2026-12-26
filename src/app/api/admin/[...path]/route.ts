@@ -119,27 +119,23 @@ async function GETx(req: Request, ctx: Ctx) {
   }
 
   if (section === "schedule") {
-    const published = [];
-    const dailies = await store.listDailies();
-    const runs = await store.getRunTotals(dailies.map((d) => d.date));
-    for (const d of dailies) {
-      published.push({ runs: runs[d.date], puzzleNumber: d.puzzleNumber, promptIds: d.promptIds, version: d.version ?? 1, players: await playerCount(d) });
-    }
-    const prompts = (await store.listPrompts()).sort(byUse(useCounts(dailies)));
+    const [dailies, prompts, { dives: queue }] = await Promise.all([store.listDailies(), store.listPromptHeads(), store.getQueue()]);
+    const current = dailies.at(-1);
+    // only the live dive's players are asked about, before it's replaced
+    const [runs, players] = await Promise.all([store.getRunTotals(dailies.map((d) => d.date)), current ? playerCount(current) : 0]);
+    const published = dailies.map((d) => ({ runs: runs[d.date], puzzleNumber: d.puzzleNumber, promptIds: d.promptIds, version: d.version ?? 1, ...(d === current ? { players } : {}) }));
+    prompts.sort(byUse(useCounts(dailies)));
     const recent = dailies.slice(-3);
-    const { dives: queue } = await store.getQueue();
-    const approved = prompts
-      .filter(pickable)
-      .map((p) => ({
-        id: p.id,
-        text: p.text,
-        category: p.category,
-        answers: activeAnswers(p).length,
-        completeSet: !!p.completeSet,
-        lastDive: dailies.filter((d) => d.promptIds.includes(p.id)).at(-1)?.puzzleNumber ?? null,
-        recent: recent.some((d) => d.promptIds.includes(p.id)),
-        queued: queue.find((d) => d.promptIds.includes(p.id))?.puzzleNumber ?? null,
-      }));
+    const approved = prompts.filter(pickable).map((p) => ({
+      id: p.id,
+      text: p.text,
+      category: p.category,
+      answers: p.answers,
+      completeSet: !!p.completeSet,
+      lastDive: dailies.filter((d) => d.promptIds.includes(p.id)).at(-1)?.puzzleNumber ?? null,
+      recent: recent.some((d) => d.promptIds.includes(p.id)),
+      queued: queue.find((d) => d.promptIds.includes(p.id))?.puzzleNumber ?? null,
+    }));
     return json({
       published,
       queue,

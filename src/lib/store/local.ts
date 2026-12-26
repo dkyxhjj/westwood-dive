@@ -5,6 +5,7 @@ import { SEED_PROMPTS } from "@/content/prompts";
 import { afterMiss, isActive, isDone, reached, slotOutcome } from "../runState";
 import { stampRankTiers } from "../scoring";
 import { playerTag } from "../security";
+import { activeAnswers } from "../types";
 import type { ScheduledDive, Answer, Daily, FinalCounts, Prompt, Rating, Report, ReportStatus, PromptSlot, ReviewMark, Run, Submission, UnmatchedInput } from "../types";
 import type { PromptOverwrite, PromptRemoval, PromptUsage, Referral, ReferralStats, RunGroup, RunPage, SlotGroup, Store } from "./types";
 
@@ -104,6 +105,9 @@ export class LocalStore implements Store {
 
   async listPrompts() {
     return Object.values(this.data.prompts);
+  }
+  async listPromptHeads() {
+    return Object.values(this.data.prompts).map(({ id, text, category, status, completeSet, archivedAt, answers }) => ({ id, text, category, status, completeSet, archivedAt, answers: activeAnswers({ answers }).length }));
   }
   async getPrompt(id: string) {
     return Object.hasOwn(this.data.prompts, id) ? this.data.prompts[id] : undefined;
@@ -283,9 +287,8 @@ export class LocalStore implements Store {
     return Object.values(this.data.runs).filter((r) => r.date === date && (r.version ?? 1) === version);
   }
   async diveRunGroups(date: string, version: number, now: number) {
-    const runs = this.version(date, version);
     const groups = new Map<string, RunGroup>();
-    for (const r of runs) {
+    for (const r of this.version(date, version)) {
       const g = {
         counted: r.counted,
         done: isDone(r),
@@ -298,7 +301,10 @@ export class LocalStore implements Store {
       const key = JSON.stringify(g);
       groups.set(key, { ...g, runs: (groups.get(key)?.runs ?? 0) + 1 });
     }
-    return { groups: [...groups.values()], players: new Set(runs.map((r) => r.playerId)).size };
+    return [...groups.values()];
+  }
+  async countPlayers(date: string, version: number) {
+    return new Set(this.version(date, version).map((r) => r.playerId)).size;
   }
   async diveSlotGroups(date: string, version: number, now: number) {
     const groups = new Map<string, SlotGroup>();
@@ -325,6 +331,9 @@ export class LocalStore implements Store {
   async runSubmissions(runIds: string[]) {
     const wanted = new Set(runIds);
     return this.data.submissions.filter((s) => wanted.has(s.runId)).sort((a, b) => a.submittedAt - b.submittedAt);
+  }
+  async acceptedInputs(runIds: string[]) {
+    return (await this.runSubmissions(runIds)).filter((s) => s.answerId !== null).map(({ runId, promptId, rawText }) => ({ runId, promptId, rawText }));
   }
   async rejectedInputs(date: string, version: number, promptId: string) {
     const counted = new Set(this.version(date, version).filter((r) => r.counted).map((r) => r.id));
