@@ -11,7 +11,7 @@ import { Countdown } from "./Countdown";
 import { cardColor, InviteCard, InviteRow } from "./referral/InviteCard";
 import { refreshReferral, useReferral } from "./referral/useReferral";
 import type { MyReferral } from "@/lib/referrals";
-import { FriendResult, shareOf } from "./ResultsSummary";
+import { FriendResult, shareOf, useDetails, YourAnswers } from "./ResultsSummary";
 import { tierLine } from "./ScoreSquares";
 import { RESULTS } from "./theme/parts";
 import { ReportRows } from "./theme/ReportRows";
@@ -136,6 +136,20 @@ function AverageBar({ score, average, max }: { score: number; average: number; m
   );
 }
 
+/** Classic's answers, opened in place. A report card has them in its rows. */
+function SeeAnswers({ played }: { played: FinishSummary }) {
+  const [open, setOpen] = useState(false);
+  const details = useDetails(played.runId, open ? played.token : undefined);
+  return (
+    <>
+      <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="chunk w-full bg-cream px-6 py-2.5 font-semibold text-navy">
+        {open ? "Hide answers" : "See answers"}
+      </button>
+      {open && <YourAnswers summary={played} details={details} />}
+    </>
+  );
+}
+
 /** The screen once the current dive is finished. All it shows comes in as props. */
 export function DoneView({
   played,
@@ -191,7 +205,7 @@ export function DoneView({
       <button onClick={onShare} className="chunk w-full bg-gold px-6 py-3 text-lg font-medium text-navy">
         {copy === "copied" ? "Copied" : "Share result"}
       </button>
-      {copy === "failed" && <p className="text-sm">Couldn&apos;t copy. Open See answers and copy the text there.</p>}
+      {copy === "failed" && <p className="select-all whitespace-pre-line break-words text-sm">{text}</p>}
       <ComeBack dive={played.puzzleNumber} streak={streak?.current ?? 0} nextAt={nextAt} reminders={reminders} />
       {referral && <InviteCard me={referral} onColor={onColor} />}
     </>
@@ -231,16 +245,13 @@ export function DoneView({
               Practice run
             </button>
             <Link href="/how-to-play">How to play</Link>
-            <Link href={`/results/${played.puzzleNumber}`}>Full results</Link>
           </nav>
         </>
       ) : (
         <>
           {stats}
           {share}
-          <Link href={`/results/${played.puzzleNumber}`} className="chunk w-full bg-cream px-6 py-2.5 font-semibold text-navy">
-            See answers
-          </Link>
+          <SeeAnswers played={played} />
           <nav aria-label="More" className="mt-3 grid w-full grid-cols-2 gap-3">
             <button onClick={onPractice} className="ghost-btn">
               Practice run

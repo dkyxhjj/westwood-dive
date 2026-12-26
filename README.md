@@ -18,7 +18,7 @@ npm run check:prompts           # matching check on every approved prompt (--all
 npm run build && npm start      # production build
 ```
 
-- Game: `/`  · How to play: `/how-to-play` · Results: `/results/{dive number}` · Admin: `/admin`
+- Game: `/`  · How to play: `/how-to-play` · Admin: `/admin`
 - Data is saved to `data/db.json` (set `WD_STORE=memory` to keep nothing). Delete the file to reset.
 
 ## What's built (PRD MVP scope)

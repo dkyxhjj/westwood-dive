@@ -159,7 +159,7 @@ export function ShareRun({ pick, picture, text, copy, onScore, onRoast }: { pick
           {copy === "copied" ? "Copied" : "Share"}
         </button>
       )}
-      {copy === "failed" && <p className="text-sm">Couldn&apos;t copy. Open Full results and copy the text there.</p>}
+      {copy === "failed" && <p className="select-all whitespace-pre-line break-words text-sm">{text}</p>}
       {saving && <SaveDialog file={saving} onClose={() => setSaving(null)} />}
     </>
   );

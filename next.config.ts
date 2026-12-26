@@ -14,6 +14,8 @@ function campusCredit(): string {
 const nextConfig: NextConfig = {
   // Answer banks live in server-only modules; nothing extra needed here.
   env: { CAMPUS_CREDIT: campusCredit() },
+  // the old results pages: a saved link goes to the game, which shows the current dive's results
+  redirects: async () => [{ source: "/results/:path*", destination: "/", permanent: false }],
 };
 
 export default nextConfig;
